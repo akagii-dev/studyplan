@@ -6,10 +6,11 @@ import { backupSchema } from '../src/domain/backupSchema';
 
 const DATE = '2026-10-21';
 // A minimal progress view: only the fields the offset reads, plus the display text it replaces.
-function row(materialId: string, target: number, recorded: number, unit = '問') {
+function row(materialId: string, target: number, recorded: number, minutesPerUnit = 1) {
   const complete = recorded >= target;
+  const unit = '問';
   return {
-    materialId, round: 0, unit,
+    materialId, round: 0, unit, minutesPerUnit,
     progress: { complete, target, recorded, left: Math.max(0, target - recorded), text: complete ? '完了' : `あと${target - recorded}${unit}`, supplement: '' },
   } as unknown as Parameters<typeof applyOffsets>[0][number];
 }
@@ -21,19 +22,26 @@ it('相殺は選んだ行だけに効き、選ぶまではクリアにしない'
   expect(untouched).toMatchObject({ offsetAvailable: true, offsetChosen: false, offset: 0 });
 
   const [math, english] = applyOffsets(rows, [{ materialId: 'english', round: 0 }]);
-  expect(english.progress).toMatchObject({ complete: true, text: '相殺でクリア', supplement: 'ほかの追加分4問', left: 4, recorded: 6 });
+  expect(english.progress).toMatchObject({ complete: true, text: '相殺でクリア', supplement: 'ほかの追加分4分', left: 4, recorded: 6 });
   expect(english).toMatchObject({ offset: 4, offsetChosen: true });
   // The row that gave its extra keeps its own record and view.
   expect(math.progress).toEqual(rows[0].progress);
 });
 
-it('追加分が足りない・単位が違う場合は相殺しない', () => {
+it('追加分が足りない場合は相殺しない', () => {
   const short = applyOffsets([row('math', 10, 12), row('english', 10, 6)], [{ materialId: 'english', round: 0 }]);
   expect(short[1]).toMatchObject({ offset: 0, offsetChosen: true, offsetAvailable: false });
   expect(short[1].progress.complete).toBe(false);
-  const pages = applyOffsets([row('math', 10, 20), row('reading', 10, 6, 'ページ')], [{ materialId: 'reading', round: 0 }]);
-  expect(pages[1].progress.complete).toBe(false);
-  expect(pages[1].offsetAvailable).toBe(false);
+});
+
+it('相殺は問題数ではなく学習時間（量×1問あたりの分数）で比べる', () => {
+  // 10 extra short-answer questions at 3 min are 30 min: not enough for 2 essays at 25 min (50 min), enough for 1.
+  const two = applyOffsets([row('tanto', 10, 20, 3), row('essay', 3, 1, 25)], [{ materialId: 'essay', round: 0 }]);
+  expect(two[1]).toMatchObject({ offset: 0, offsetMinutes: 50, offsetAvailable: false });
+  expect(two[1].progress.complete).toBe(false);
+  const one = applyOffsets([row('tanto', 10, 20, 3), row('essay', 3, 2, 25)], [{ materialId: 'essay', round: 0 }]);
+  expect(one[1]).toMatchObject({ offset: 25, offsetChosen: true });
+  expect(one[1].progress).toMatchObject({ complete: true, text: '相殺でクリア', supplement: 'ほかの追加分25分' });
 });
 
 it('同じ追加分を二度使わない', () => {

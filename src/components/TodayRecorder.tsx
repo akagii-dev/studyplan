@@ -198,9 +198,9 @@ export function TodayRecorder({ state, update, target }: Props & { target?: Reco
                   <div className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 text-[.875rem] @max-[430px]:mt-1.5">
                     {row.offsetChosen && !row.offset && <span className="text-muted">ほかの追加分が足りないため、相殺していません。</span>}
                     <button type="button" className="min-h-11" disabled={busy || offsetBusy}
-                      aria-label={`${row.materialName} ${row.round + 1}周目の${row.offsetChosen ? '相殺を取り消す' : `残り${row.progress.left}${row.unit}を、ほかの教材の追加分で相殺する`}`}
+                      aria-label={`${row.materialName} ${row.round + 1}周目の${row.offsetChosen ? '相殺を取り消す' : `残り${row.progress.left}${row.unit}（${row.offsetMinutes}分）を、ほかの教材の追加分で相殺する`}`}
                       onClick={() => void offset(row, !row.offsetChosen)}>
-                      {row.offsetChosen ? '相殺を取り消す' : `ほかの追加分で相殺（${row.progress.left}${row.unit}）`}
+                      {row.offsetChosen ? '相殺を取り消す' : `ほかの追加分で相殺（${row.offsetMinutes}分）`}
                     </button>
                   </div>
                 )}

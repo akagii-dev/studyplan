@@ -413,4 +413,4 @@ export const backupSchema = z.object({
   appVersion: text,
   data: state.extend({ resetBackup: state.optional() }),
 });
-export const backupJsonSchema = () => z.toJSONSchema(backupSchema);
+export const backupJsonSchema = () => z.toJSONSchema(backupSchema, { reused: 'ref' });

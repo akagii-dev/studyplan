@@ -14,7 +14,6 @@ import {
   remaining,
 } from '../src/domain/model';
 import { generatePlan } from '../src/domain/planning';
-import AxeBuilder from '@axe-core/playwright';
 import { studentFixture } from './fixtures/student';
 import { multiDayRolloverFixture, adjustmentFixture } from './fixtures/adjustment';
 import { activePlanWork } from '../src/domain/progressAllocation';
@@ -187,7 +186,7 @@ async function navigate(name: string) {
   if (name === 'ホーム') name = '今日';
   if (name === '今日のスケジュール') {
     await main.getByRole('button', { name: '設定', exact: true }).click();
-    await page.getByRole('button', { name: '今日の時間内訳', exact: true }).click();
+    await page.getByRole('button', { name: '今日のスケジュール', exact: true }).click();
     return;
   }
   if (name === '学習カレンダー') {
@@ -325,101 +324,6 @@ test('実機：未消化反映の保存失敗では正本を保持し、復帰�
   });
   expect(await attempts()).toBe(1);
   expect((await storedState()).plan).toEqual(source.plan);
-});
-
-// 区間名の編集は「時刻・通学の内訳を見る」の中にあり、内訳を一時的に外しているため、この試験はスキップする（復活時に test.skip を test に戻す）。
-test.skip('実機：今日の未設定区間に名前を付け、保存・取消・再起動・解除する', async () => {
-  mkdirSync('.test-data', { recursive: true });
-  dataDir = mkdtempSync(resolve('.test-data/outside-labels-'));
-  await launch();
-  const date = today(),
-    seed = studentFixture(date);
-  // This alignment check needs a commute row on weekends as well as weekdays.
-  seed.settings.commute = {
-    ...seed.settings.commute!,
-    mode: 'weekdays',
-    weekdays: [weekday(date)],
-  };
-  seed.plan = generatePlan(seed, date);
-  seed.plan.sessions[0].fixed = true;
-  await seedState(seed, 'outside-labels');
-  await nav('今日のスケジュール');
-  let card = page.locator('.daily-time');
-  await card.locator('summary').click();
-  let row = card.locator('tr[data-kind=outside]').first();
-  const editButton = row.getByRole('button', { name: /を編集$/ });
-  await expect(editButton.locator('svg')).toHaveCount(1);
-  await expect(editButton).toHaveText('');
-  expect((await editButton.boundingBox())!.x).toBeLessThan(
-    (await row.locator('.time-category').boundingBox())!.x,
-  );
-  const availableText = card.locator('tr[data-kind=available]').first().locator('.time-category');
-  expect(
-    Math.abs(
-      (await row.locator('.time-category').boundingBox())!.x -
-        (await availableText.boundingBox())!.x,
-    ),
-  ).toBeLessThan(1);
-  await editButton.focus();
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Shift+Tab');
-  await expect(editButton).toBeFocused();
-  await expect(editButton).toHaveCSS('outline-style', 'solid');
-  await page.keyboard.press('Enter');
-  await row.getByRole('textbox').fill('');
-  await row.getByRole('textbox').press('Enter');
-  await expect(row.getByRole('alert')).toContainText('1〜120文字');
-  await row.getByRole('textbox').fill('自由時間 <読書>');
-  await row.getByRole('textbox').press('Enter');
-  await saved();
-  await expect(row.locator('.time-category')).toHaveText('自由時間 <読書>');
-  await expect(row.getByRole('button', { name: /名前を編集/ })).toBeFocused();
-  const renamed = await storedState();
-  expect(renamed.outsideLabels?.[date]).toHaveLength(1);
-  expect(renamed.settings).toEqual(seed.settings);
-  expect(renamed.plan).toEqual(seed.plan);
-  expect(renamed.records).toEqual(seed.records);
-  await row.getByRole('button', { name: /名前を編集/ }).click();
-  await row.getByRole('textbox').fill('保存しない名前');
-  await row.getByRole('button', { name: '取消', exact: true }).click();
-  expect((await storedState()).outsideLabels).toEqual(renamed.outsideLabels);
-  await launch();
-  await nav('今日のスケジュール');
-  card = page.locator('.daily-time');
-  await card.locator('summary').click();
-  row = card.locator('tr[data-kind=outside]').first();
-  await expect(row.locator('.time-category')).toHaveText('自由時間 <読書>');
-  await page.setViewportSize({ width: 320, height: 800 });
-  await row.getByRole('button', { name: /名前を編集/ }).click();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
-    true,
-  );
-  const axe = await new AxeBuilder({ page })
-    .include('.daily-time')
-    .setLegacyMode()
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(axe.violations).toEqual([]);
-  await row.getByRole('button', { name: '元の名前に戻す' }).click();
-  await saved();
-  expect((await storedState()).outsideLabels?.[date]).toBeUndefined();
-  await expect(row.locator('.time-category')).toHaveText('学習対象外・未設定');
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await row.getByRole('button', { name: /名前を編集/ }).click();
-  await row.getByRole('textbox').fill('朝の支度');
-  await row.getByRole('textbox').press('Enter');
-  await saved();
-  const renamedTextX = (await row.locator('.time-category').boundingBox())!.x;
-  expect(
-    Math.abs((await row.locator('.daily-time-note').boundingBox())!.x - renamedTextX),
-  ).toBeLessThan(1);
-  const commuteRow = card.locator('tr[data-kind=commute]').first();
-  expect(
-    Math.abs(
-      (await commuteRow.locator('.daily-time-note').boundingBox())!.x -
-        (await commuteRow.locator('.time-category').boundingBox())!.x,
-    ),
-  ).toBeLessThan(1);
 });
 
 test('実機：変更したウィンドウサイズを通常終了後の再起動で復元する', async () => {
@@ -588,14 +492,6 @@ test('実機：初期設定 → SQLite保存 → 計画 → 進捗 → 再計画
     lunch: { start: 720, duration: 60 },
     dinner: { start: 1140, duration: 45 },
   });
-  await page
-    .getByRole('region', { name: '睡眠の質問' })
-    .getByRole('button', { name: 'あとで', exact: true })
-    .click();
-  await page
-    .getByRole('region', { name: '風呂の質問' })
-    .getByRole('button', { name: 'あとで', exact: true })
-    .click();
   const focusInput = page.getByLabel('連続で勉強できる最長時間（分）');
   await focusInput.fill('');
   await expect(focusInput).toHaveValue('');
@@ -794,7 +690,7 @@ test('実機：初期設定 → SQLite保存 → 計画 → 進捗 → 再計画
   await expect(page.getByRole('button', { name: '記録する', exact: true })).toBeDisabled();
   await expect(page.locator('.progress-summary')).toContainText('残り 0問');
   await nav('今日のスケジュール');
-  await expect(page.getByRole('region', { name: '1日の可処分時間' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '今日の予定一覧' })).toBeVisible();
   await nav('時間枠・時間割');
   const deferred = page
     .locator('.schedule-review')

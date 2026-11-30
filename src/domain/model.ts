@@ -14,6 +14,9 @@ export interface Round {
   /** Estimated minutes per question, independently configured for each round. */
   minutes: number;
 }
+/** Resizes the rounds to `count`; new rounds start uncompleted at `defaultMinutes` per question. */
+export const resizeRounds = (rounds: Round[], count: number, defaultMinutes: number): Round[] =>
+  Array.from({ length: count }, (_, i) => rounds[i] ?? { completed: 0, minutes: defaultMinutes });
 export interface Material {
   id: string;
   examId: string;
@@ -326,4 +329,85 @@ export function actual(state: AppState, date: string, materialId: string, round:
       (r) => !r.cancelled && r.date === date && r.materialId === materialId && r.round === round,
     )
     .reduce((n, r) => n + r.count, 0);
+}
+
+export function resetSetup(state: AppState, all = false): AppState {
+  if (!all)
+    return {
+      ...state,
+      draft: {
+        ...state.draft,
+        guided: undefined,
+        numberEdits: Object.fromEntries(
+          Object.entries((state.draft.numberEdits ?? {}) as Record<string, unknown>).filter(
+            ([key]) => !key.startsWith('setup/') && !key.startsWith('meals/'),
+          ),
+        ),
+        'outside-sleep': undefined,
+        'outside-bath': undefined,
+        mealStep: 0,
+        mealClock: undefined,
+      },
+      step: 0,
+    };
+  const backup = structuredClone(state);
+  delete backup.resetBackup;
+  return {
+    ...initialState(),
+    theme: state.theme,
+    appearance: state.appearance,
+    uiStyle: state.uiStyle,
+    // The phone keeps its passcode across a reset, so the app must keep it too.
+    screenTime: state.screenTime,
+    sidebarCollapsed: state.sidebarCollapsed,
+    windowSize: state.windowSize,
+    calendarDensity: state.calendarDensity,
+    settingsUpdatedAt: new Date().toISOString(),
+    resetBackup: backup,
+  };
+}
+export function restoreReset(state: AppState): AppState {
+  if (!state.resetBackup) throw new Error('復元できる初期化前のデータがありません。');
+  return structuredClone(state.resetBackup);
+}
+
+export const examColors = [
+  { value: '#287569', name: 'グリーン' },
+  { value: '#6870b5', name: 'パープル' },
+  { value: '#c78341', name: 'オレンジ' },
+  { value: '#b66b7f', name: 'ピンク' },
+  { value: '#4c89ac', name: 'ブルー' },
+  { value: '#bb5555', name: 'レッド' },
+  { value: '#cf765f', name: 'コーラル' },
+  { value: '#ad8a32', name: 'ゴールド' },
+  { value: '#7b963f', name: 'オリーブ' },
+  { value: '#499a78', name: 'ミント' },
+  { value: '#329ca2', name: 'ターコイズ' },
+  { value: '#4375c3', name: 'ロイヤルブルー' },
+  { value: '#8f6ab9', name: 'ラベンダー' },
+  { value: '#b060a0', name: 'モーブ' },
+  { value: '#967359', name: 'ブラウン' },
+  { value: '#748598', name: 'スレート' },
+] as const;
+
+export function parseNumberInput(
+  text: string,
+  min?: number | string,
+  max?: number | string,
+  step: number | string = 1,
+): number {
+  const raw = text.trim();
+  if (!raw) throw new Error('数値を入力してください。空欄のまま確定できません。');
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw) || !Number.isFinite(Number(raw)))
+    throw new Error('数値を入力してください。');
+  const value = Number(raw);
+  if (step !== 'any') {
+    const size = Number(step);
+    const offset = min === undefined ? 0 : Number(min);
+    if (size > 0 && Math.abs((value - offset) / size - Math.round((value - offset) / size)) > 1e-7)
+      throw new Error(size === 1 ? '整数で入力してください。' : `${size}単位で入力してください。`);
+  }
+  if (min !== undefined && value < Number(min)) throw new Error(`${min}以上で入力してください。`);
+  if (max !== undefined && value > Number(max)) throw new Error(`${max}以下で入力してください。`);
+  return value;
 }

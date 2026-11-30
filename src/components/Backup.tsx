@@ -5,7 +5,7 @@ import { BackupFile, MAX_BACKUP_BYTES, parseBackup, backupSummary } from '../dom
 import { loadRestorePoint, validateBackup } from '../store';
 import { dateTime } from '../domain/planAudit';
 import { selectSaveDestination } from '../fileSave';
-import { lanMode } from '../lan';
+import { lanMode } from '../runtime';
 import { confirmCheck } from './ui';
 
 function Summary({ state }: { state: AppState }) {

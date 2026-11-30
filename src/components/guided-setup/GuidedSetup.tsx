@@ -6,10 +6,9 @@ import { Props, useDraft } from '../common';
 import { ResetSetup } from '../ResetSetup';
 import { AvailabilitySteps } from './AvailabilitySteps';
 import { ExamSteps } from './ExamSteps';
-import { FinishSteps } from './FinishSteps';
-import { FocusSteps } from './FocusSteps';
+import { FinishSteps, FocusSteps } from './FinishSteps';
 import { MaterialSteps } from './MaterialSteps';
-import { Addition, Step, Wizard, initialWizard, newExam, newMaterial, newWindow } from './model';
+import { Addition, Step, StepContext, Wizard, initialWizard, newExam, newMaterial, newWindow } from './model';
 import {
   advanceQuestion,
   beginItemEdit,
@@ -18,7 +17,6 @@ import {
   previousQuestion,
   saveAnswer,
 } from './transitions';
-import { StepContext } from './types';
 import { questionCard, questionFooter, wizardOptions } from '../ui';
 export function GuidedSetup({
   state,
@@ -302,14 +300,6 @@ export function GuidedSetup({
                   食事時間を修正する
                 </button>
                 <button onClick={() => onConfigure?.('commute')}>通学時間を修正する</button>
-                <button
-                  onClick={() => {
-                    editItem('outside.sleep');
-                    setEditing(false);
-                  }}
-                >
-                  睡眠・風呂を修正する
-                </button>
                 <button
                   onClick={() => {
                     editItem('focus.block');

@@ -13,9 +13,11 @@ import {
   proposeSettings,
   approve,
 } from '../src/domain/planning';
-import { overlapsBusy, sameSettings } from '../src/domain/planAudit';
-import { dailyTime } from '../src/domain/dailyTime';
+import { overlapsBusy, sameSettings, unavailableEvents } from '../src/domain/planAudit';
 import { fixedTimeIssue } from '../src/domain/planConstraints';
+type Span = { start: number; end: number };
+const overlapMinutes = (a: Span[], b: Span[]) =>
+  a.reduce((n, x) => n + b.reduce((m, y) => m + Math.max(0, Math.min(x.end, y.end) - Math.max(x.start, y.start)), 0), 0);
 const day = '2030-10-07'; // Monday, future date keeps approval tests independent of local time.
 function fixture() {
   const s = initialState();
@@ -99,35 +101,28 @@ describe('通学時間', () => {
       lunch: { start: 750, duration: 60 },
       dinner: { start: 1320, duration: 45 },
     };
-    const d = dailyTime(s.settings, day);
-    expect(d.commutes.map((e) => [e.name, e.start, e.end])).toEqual([
+    const commutes = commuteEvents(s.settings, day);
+    const meals = unavailableEvents(s.settings, day).filter((e) => e.kind === 'meal');
+    expect(commutes.map((e) => [e.name, e.start, e.end])).toEqual([
       ['通学（往路）', 490, 540],
       ['通学（復路）', 810, 860],
     ]);
-    expect(d.commuteMinutes).toBe(100);
-    expect(d.totals.commute).toBe(100);
-    expect(d.totals.mealCommute).toBe(0);
-    expect(d.totals.meal).toBe(135);
-    expect(d.segments).toContainEqual({
-      start: 810,
-      end: 860,
-      kind: 'commute',
-      commuteNames: ['通学（復路）'],
-    });
-    expect(d.segments).toContainEqual({ start: 750, end: 810, kind: 'meal', commuteNames: [] });
-    expect(d.capacity.free).toBe(350);
+    expect(commutes.reduce((n, e) => n + e.end - e.start, 0)).toBe(100);
+    expect(overlapMinutes(commutes, meals)).toBe(0);
+    expect(meals.reduce((n, e) => n + e.end - e.start, 0)).toBe(135);
+    expect(meals.map((e) => [e.start, e.end])).toContainEqual([750, 810]);
+    expect(capacityForDate(s.settings, day).free).toBe(350);
   });
   it.each([0, 10, 30])('食事との重複が%d分でも往復時間と24時間合計を保つ', (overlap) => {
     const s = fixture();
     s.settings.meals = { lunch: { start: 730 - overlap, duration: 60 } };
-    const d = dailyTime(s.settings, day);
-    expect(d.commuteMinutes).toBe(75);
-    expect(d.totals.commute).toBe(75 - overlap);
-    expect(d.totals.mealCommute).toBe(overlap);
-    expect(d.totals.meal).toBe(60 - overlap);
+    const commutes = commuteEvents(s.settings, day);
+    const meals = unavailableEvents(s.settings, day).filter((e) => e.kind === 'meal');
+    expect(commutes.reduce((n, e) => n + e.end - e.start, 0)).toBe(75);
+    expect(overlapMinutes(commutes, meals)).toBe(overlap);
+    expect(meals.reduce((n, e) => n + e.end - e.start, 0)).toBe(60);
     expect(commuteScheduleErrors(s.settings).length > 0).toBe(overlap > 0);
     if (overlap) expect(() => generatePlan(s, day)).toThrow(/食事時間/);
-    expect(Object.values(d.totals).reduce((a, b) => a + b, 0)).toBe(1440);
   });
   it('授業日のみ指定した出発時刻を使い、授業時刻からは推定しない', () => {
     const s = fixture();

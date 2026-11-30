@@ -1,10 +1,9 @@
-import { Warning } from './Warnings';
 import { ReactNode, useMemo } from 'react';
 import { AppState, Plan, addDays, remaining, today } from '../domain/model';
 import { datesBetween, generatePlan, capacityForWeek } from '../domain/planning';
 import { startOfWeek } from '../domain/calendar';
 import { dateTime } from '../domain/planAudit';
-import { duration } from './common';
+import { duration, Warning } from './common';
 import { PLAN_CALCULATION_VERSION, sessionPolicy } from '../domain/sessionPolicy';
 import { nonComparisonSessions } from '../domain/planDisplay';
 

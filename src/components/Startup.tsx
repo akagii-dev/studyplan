@@ -1,8 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { Leaf, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { demoMode } from '../demo';
-import { lanMode } from '../lan';
+import { demoMode, lanMode } from '../runtime';
 import { getLanKey, setLanKey } from '../lanStore';
 
 export function Startup({

@@ -1,10 +1,9 @@
 import { ArrowRight, Check, Plus } from 'lucide-react';
 import { ReactNode } from 'react';
-import { examColors } from '../../domain/appearance';
-import { addDays, priorityName, today } from '../../domain/model';
+import { addDays, priorityName, today, examColors } from '../../domain/model';
 import { Field } from '../common';
-import { newExam } from './model';
-import { QuestionView, StepContext } from './types';
+import { PresetNumberField } from '../setup/fields';
+import { QuestionView, StepContext, newExam } from './model';
 import { answerSummary, choices, wizardOptions } from '../ui';
 
 export function ExamSteps(ctx: StepContext): QuestionView | undefined {
@@ -107,21 +106,15 @@ export function ExamSteps(ctx: StepContext): QuestionView | undefined {
     case 'exam.reviewDays':
       title = '復習に何日間、取っておきますか？';
       content = (
-        <>
-          <div className={choices}>
-            {[7, 14, 21].map((n) =>
-              choice(`${n}日`, w.exam.reviewDays === n, () => exam({ reviewDays: n })),
-            )}
-          </div>
-          <Field label="復習期間（日）">
-            <input
-              type="number"
-              min="1"
-              value={w.exam.reviewDays}
-              onChange={(e) => exam({ reviewDays: +e.target.value })}
-            />
-          </Field>
-        </>
+        <PresetNumberField
+          presets={[7, 14, 21]}
+          suffix="日"
+          value={w.exam.reviewDays}
+          onChange={(n) => exam({ reviewDays: n })}
+          choice={choice}
+          label="復習期間（日）"
+          min={1}
+        />
       );
       valid =
         Number.isInteger(w.exam.reviewDays) &&

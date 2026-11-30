@@ -1,14 +1,12 @@
-import { clock } from '../../domain/model';
-import { outsideNames } from '../../domain/dailyTimeDisplay';
 import { ArrowRight } from 'lucide-react';
 import { ReactNode } from 'react';
 import { setupIssues } from '../../domain/setupIssues';
-import { Field } from '../common';
+import { MealSetup } from '../Meals';
 import { RegistrationStatus } from '../RegistrationStatus';
 import { SetupImpact } from '../SetupImpact';
-import { newWindow } from './model';
-import { QuestionView, StepContext } from './types';
-import { answerSummary, choicesLarge, statusBox } from '../ui';
+import { BufferSelector, PresetNumberField } from '../setup/fields';
+import { QuestionView, StepContext, newWindow } from './model';
+import { answerSummary, statusBox } from '../ui';
 
 export function FinishSteps(ctx: StepContext): QuestionView | undefined {
   const {
@@ -38,17 +36,15 @@ export function FinishSteps(ctx: StepContext): QuestionView | undefined {
           <button className="primary" onClick={ctx.onEditItems}>
             別の項目を修正する
           </button>
-          {state.plan && w.editScope !== 'outside' && (
+          {state.plan && (
             <div className={statusBox}>
               <h3>計画に未反映</h3>
               <p>確定した変更は保存済みです。計画の更新は案を確認した後に行います。</p>
             </div>
           )}
-          {w.editScope !== 'outside' && (
-            <button className="primary" onClick={onGenerate}>
-              この変更を含めて計画を見直す
-            </button>
-          )}
+          <button className="primary" onClick={onGenerate}>
+            この変更を含めて計画を見直す
+          </button>
         </>
       );
       break;
@@ -81,30 +77,13 @@ export function FinishSteps(ctx: StepContext): QuestionView | undefined {
       content = (
         <>
           <p>週全体（月〜日）の割当上限に適用します。日ごとの余裕時間は予約しません。</p>
-          <div className={choicesLarge}>
-            {[0.1, 0.2, 0.3].map((b) =>
-              choice(
-                `${b * 100}%${b === 0.2 ? '（初期値）' : ''}`,
-                !otherBuffer && state.settings.buffer === b,
-                () => {
-                  setOtherBuffer(false);
-                  setting('buffer', b);
-                },
-              ),
-            )}
-            {choice('その他', otherBuffer, () => setOtherBuffer(true))}
-          </div>
-          {otherBuffer && (
-            <Field label="余裕率（%）">
-              <input
-                type="number"
-                min="0"
-                max="99"
-                value={Math.round(state.settings.buffer * 100)}
-                onChange={(e) => setting('buffer', +e.target.value / 100)}
-              />
-            </Field>
-          )}
+          <BufferSelector
+            buffer={state.settings.buffer}
+            other={otherBuffer}
+            onOther={setOtherBuffer}
+            onBuffer={(b) => setting('buffer', b)}
+            choice={choice}
+          />
           <p className="hint">20%は初期値です。自由に変更できます。</p>
         </>
       );
@@ -123,21 +102,6 @@ export function FinishSteps(ctx: StepContext): QuestionView | undefined {
               連続で最長 {state.settings.block}分 → 休憩 {state.settings.rest}分 → 勉強 · 余裕率{' '}
               {Math.round(state.settings.buffer * 100)}%
             </p>
-            {state.outsideTime && Object.keys(state.outsideTime).length > 0 && (
-              <p>
-                生活時間（表示のみ）：
-                {Object.entries(state.outsideTime)
-                  .map(
-                    ([key, value]) =>
-                      outsideNames[key as keyof typeof outsideNames] +
-                      ' ' +
-                      clock(value!.start) +
-                      '〜' +
-                      clock((value!.start + value!.duration) % 1440),
-                  )
-                  .join(' ／ ')}
-              </p>
-            )}
           </div>
           <SetupImpact
             settings={state.settings}
@@ -162,6 +126,58 @@ export function FinishSteps(ctx: StepContext): QuestionView | undefined {
         </>
       );
       break;
+    default:
+      return undefined;
+  }
+  return { title, content, valid };
+}
+
+export function FocusSteps(ctx: StepContext): QuestionView | undefined {
+  const { w, state, update, go, choice, setting } = ctx;
+  let title: string,
+    content: ReactNode,
+    valid = true;
+  switch (w.step) {
+    case 'focus.total': // Continue older in-progress setup at the new meal questions.
+    case 'meals':
+      title = '食事の時間も確保しましょう';
+      content = <MealSetup state={state} update={update} onDone={() => go('focus.block')} />;
+      break;
+    case 'outside.sleep': // Older drafts may still be on the removed life-time questions.
+    case 'outside.bath':
+    case 'focus.block':
+      title = '最長で何分続けて勉強できますか？';
+      content = (
+        <PresetNumberField
+          presets={[25, 50, 60]}
+          suffix="分"
+          value={state.settings.block}
+          onChange={(n) => setting('block', n)}
+          choice={choice}
+          label="連続で勉強できる最長時間（分）"
+          min={1}
+          max={1440}
+        />
+      );
+      valid = state.settings.block > 0 && state.settings.block <= 1440;
+      break;
+    case 'focus.rest':
+      title = '間に何分、休憩しますか？';
+      content = (
+        <PresetNumberField
+          presets={[5, 10, 15]}
+          suffix="分"
+          value={state.settings.rest}
+          onChange={(n) => setting('rest', n)}
+          choice={choice}
+          label="ブロック間の休憩（分）"
+          min={1}
+          max={1440}
+        />
+      );
+      valid = state.settings.rest >= 1 && state.settings.rest <= 1440;
+      break;
+
     default:
       return undefined;
   }

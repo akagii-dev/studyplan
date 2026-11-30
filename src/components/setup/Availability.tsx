@@ -1,14 +1,13 @@
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AvailabilityTarget } from '../../app/SettingsHub';
-import { WindowRule, addDays, clock, minutes, today, uid } from '../../domain/model';
+import { WindowRule, addDays, clock, today, uid } from '../../domain/model';
 import { validateSettings } from '../../domain/planning';
-import { ClassNames } from '../ClassNames';
 import { Empty, Field, Props, useDraft, weekdays } from '../common';
 import { ScheduleReview } from '../SetupImpact';
-import { TimetablePreview } from '../TimetablePreview';
 import { ClassCancellations } from './ClassCancellations';
-import { badge, choices, deleteConfirm, split, timetableGrid, timetableRow } from '../ui';
+import { DateRangeFields, TimeRangeFields, TimetableEditor, WeekdayPicker, toggleClassWindow, updatePeriodStart } from './fields';
+import { badge, choices, deleteConfirm, split } from '../ui';
 
 function DeleteAction({ label, onDelete }: { label: string; onDelete: () => Promise<void> }) {
   const [confirming, setConfirming] = useState(false);
@@ -75,40 +74,12 @@ export function Availability({ state, update, focusTarget }: Props & { focusTarg
     }));
     err('');
   }
-  const toggleClass = (day: number, start: number) => {
-    void update((s) => {
-      const existing = s.settings.windows.find(
-        (w) =>
-          w.kind === 'class' &&
-          w.weekdays[0] === day &&
-          w.start === start &&
-          w.from === period.from &&
-          w.to === period.to,
-      );
-      return {
-        ...s,
-        settings: {
-          ...s.settings,
-          windows: existing
-            ? s.settings.windows.filter((w) => w.id !== existing.id)
-            : [
-                ...s.settings.windows,
-                {
-                  id: uid(),
-                  name: '大学の授業',
-                  kind: 'class',
-                  from: period.from,
-                  to: period.to,
-                  weekdays: [day],
-                  start,
-                  end: Math.min(1440, start + 100),
-                },
-              ],
-        },
-        proposal: null,
-      };
-    });
-  };
+  const toggleClass = (day: number, start: number) =>
+    void update((s) => ({
+      ...s,
+      settings: toggleClassWindow(s.settings, day, start, period.from, period.to),
+      proposal: null,
+    }));
   return (
     <>
       <div className={split}>
@@ -141,73 +112,33 @@ export function Availability({ state, update, focusTarget }: Props & { focusTarg
               onChange={(e) => set({ ...form, name: e.target.value })}
             />
           </Field>
-          <div className="two">
-            <Field label="適用開始日">
-              <input
-                type="date"
-                value={form.from}
-                onChange={(e) => set({ ...form, from: e.target.value })}
-              />
-            </Field>
-            <Field label="適用終了日">
-              <input
-                type="date"
-                value={form.to}
-                onChange={(e) => set({ ...form, to: e.target.value })}
-              />
-            </Field>
-          </div>
+          <DateRangeFields
+            from={form.from}
+            to={form.to}
+            onFrom={(from) => set({ ...form, from })}
+            onTo={(to) => set({ ...form, to })}
+          />
           <Field label="曜日">
-            <div className={choices}>
-              {weekdays.map((w, i) => (
-                <button
-                  key={i}
-                  aria-pressed={form.weekdays.includes(i)}
-                  className={form.weekdays.includes(i) ? 'selected' : ''}
-                  onClick={() =>
-                    set({
-                      ...form,
-                      weekdays: form.weekdays.includes(i)
-                        ? form.weekdays.filter((d) => d !== i)
-                        : [...form.weekdays, i],
-                    })
-                  }
-                >
-                  {w}
-                </button>
-              ))}
-            </div>
+            <WeekdayPicker days={form.weekdays} onChange={(days) => set({ ...form, weekdays: days })} />
           </Field>
-          <div className="two">
-            <Field
-              label={form.kind === 'study' ? '勉強できる開始時刻' : '授業・予定の開始時刻'}
-              hint={
-                form.kind === 'study'
-                  ? 'この時刻より前には学習を入れません。'
-                  : 'この時刻から学習不可です。'
-              }
-            >
-              <input
-                type="time"
-                value={clock(form.start)}
-                onChange={(e) => set({ ...form, start: minutes(e.target.value) })}
-              />
-            </Field>
-            <Field
-              label={form.kind === 'study' ? '勉強できる終了時刻' : '授業・予定の終了時刻'}
-              hint={
-                form.kind === 'study'
-                  ? 'この時刻より後には学習を入れません。'
-                  : 'この時刻まで学習不可です。'
-              }
-            >
-              <input
-                type="time"
-                value={clock(form.end)}
-                onChange={(e) => set({ ...form, end: minutes(e.target.value) })}
-              />
-            </Field>
-          </div>
+          <TimeRangeFields
+            start={form.start}
+            end={form.end}
+            onStart={(start) => set({ ...form, start })}
+            onEnd={(end) => set({ ...form, end })}
+            startLabel={form.kind === 'study' ? '勉強できる開始時刻' : '授業・予定の開始時刻'}
+            endLabel={form.kind === 'study' ? '勉強できる終了時刻' : '授業・予定の終了時刻'}
+            startHint={
+              form.kind === 'study'
+                ? 'この時刻より前には学習を入れません。'
+                : 'この時刻から学習不可です。'
+            }
+            endHint={
+              form.kind === 'study'
+                ? 'この時刻より後には学習を入れません。'
+                : 'この時刻まで学習不可です。'
+            }
+          />
           {error && (
             <p className="error" role="alert">
               {error}
@@ -262,92 +193,33 @@ export function Availability({ state, update, focusTarget }: Props & { focusTarg
         <p>
           1コマ100分。開始時刻は各行で設定できます。時間割の適用期間を切り替えて、授業期間と休暇を区別します。
         </p>
-        <div className="two">
-          <Field label="時間割の適用開始">
-            <input
-              data-settings-target="class"
-              type="date"
-              value={period.from}
-              onChange={(e) => setPeriod({ ...period, from: e.target.value })}
-            />
-          </Field>
-          <Field label="時間割の適用終了">
-            <input
-              type="date"
-              value={period.to}
-              min={period.from}
-              onChange={(e) => setPeriod({ ...period, to: e.target.value })}
-            />
-          </Field>
-        </div>
-        <div className={`${timetableGrid} grid-cols-[160px_repeat(5,1fr)] gap-[9px]`}>
-          <div>時限 / 開始</div>
-          {[1, 2, 3, 4, 5].map((d) => (
-            <b key={d}>{weekdays[d]}</b>
-          ))}
-          {state.settings.periods.map((start, i) => (
-            <div className={timetableRow} key={i}>
-              <label>
-                {i + 1}限
-                <input
-                  aria-label={`${i + 1}限の開始`}
-                  type="time"
-                  value={clock(start)}
-                  onChange={(e) => {
-                    const v = minutes(e.target.value);
-                    if (!Number.isFinite(v) || v + 100 > 1440) return;
-                    void update((s) => ({
-                      ...s,
-                      settings: {
-                        ...s.settings,
-                        periods: s.settings.periods.map((p, j) => (i === j ? v : p)),
-                        windows: s.settings.windows.map((w) =>
-                          w.kind === 'class' &&
-                          w.start === start &&
-                          w.from === period.from &&
-                          w.to === period.to
-                            ? { ...w, start: v, end: v + 100 }
-                            : w,
-                        ),
-                      },
-                      proposal: null,
-                    }));
-                  }}
-                />
-              </label>
-              {[1, 2, 3, 4, 5].map((day) => {
-                const selected = state.settings.windows.some(
-                  (w) =>
-                    w.kind === 'class' &&
-                    w.weekdays[0] === day &&
-                    w.start === start &&
-                    w.from === period.from &&
-                    w.to === period.to,
-                );
-                return (
-                  <button
-                    key={day}
-                    disabled={!period.from || period.to < period.from}
-                    aria-label={`${weekdays[day]}曜${i + 1}限`}
-                    aria-pressed={selected}
-                    className={selected ? 'class-selected' : ''}
-                    onClick={() => toggleClass(day, start)}
-                  >
-                    {selected ? (
-                      <span>
-                        授業<small>学習不可</small>
-                      </span>
-                    ) : (
-                      '＋'
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        <ClassNames state={state} update={update} from={period.from} to={period.to} />
-        <TimetablePreview settings={state.settings} from={period.from} to={period.to} />
+        <DateRangeFields
+          from={period.from}
+          to={period.to}
+          onFrom={(from) => setPeriod({ ...period, from })}
+          onTo={(to) => setPeriod({ ...period, to })}
+          fromLabel="時間割の適用開始"
+          toLabel="時間割の適用終了"
+          fromTarget="class"
+          minEnd
+        />
+        <TimetableEditor
+          state={state}
+          update={update}
+          from={period.from}
+          to={period.to}
+          className="grid-cols-[160px_repeat(5,1fr)] gap-[9px]"
+          empty="＋"
+          disabled={!period.from || period.to < period.from}
+          onToggle={toggleClass}
+          onPeriodStart={(index, value) =>
+            void update((s) => ({
+              ...s,
+              settings: updatePeriodStart(s.settings, index, value, period.from, period.to),
+              proposal: null,
+            }))
+          }
+        />
         <details>
           <summary>
             登録済みの授業（全期間）{' '}
@@ -412,22 +284,14 @@ export function Availability({ state, update, focusTarget }: Props & { focusTarg
           </button>
         </div>
         {exception.end !== 1440 && (
-          <div className="two">
-            <Field label="予定の開始時刻">
-              <input
-                type="time"
-                value={clock(exception.start)}
-                onChange={(e) => setException({ ...exception, start: minutes(e.target.value) })}
-              />
-            </Field>
-            <Field label="予定の終了時刻">
-              <input
-                type="time"
-                value={clock(exception.end)}
-                onChange={(e) => setException({ ...exception, end: minutes(e.target.value) })}
-              />
-            </Field>
-          </div>
+          <TimeRangeFields
+            start={exception.start}
+            end={exception.end}
+            onStart={(start) => setException({ ...exception, start })}
+            onEnd={(end) => setException({ ...exception, end })}
+            startLabel="予定の開始時刻"
+            endLabel="予定の終了時刻"
+          />
         )}
         <button
           data-submit

@@ -1,4 +1,3 @@
-import { Warning } from './Warnings';
 import { ScheduleKind, Settings } from '../domain/model';
 import {
   answerSchedule,
@@ -8,7 +7,7 @@ import {
   scheduleStatus,
   setupIssues,
 } from '../domain/setupIssues';
-import { Props } from './common';
+import { Props, Warning } from './common';
 import { StudyCoverageGap } from '../domain/studyCoverage';
 import { badge } from './ui';
 

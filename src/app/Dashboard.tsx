@@ -1,6 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { Props, duration } from '../components/common';
-import { ShortfallDetails } from '../components/ShortfallDetails';
+import { Props, duration, ShortfallDetails } from '../components/common';
 import { StudyNote } from '../components/StudyNote';
 import { LoginBonus, RewardProgress } from '../components/Rewards';
 import { ScreenTimePanel } from '../components/ScreenTimePanel';
@@ -57,7 +56,7 @@ export function Dashboard({
       <section className="card dashboard-today max-w-[900px] pt-3">
         <div className="dashboard-today-actions mb-4">
           <button type="button" onClick={() => navigate('today')}>
-            今日のスケジュール・時間内訳
+            今日のスケジュール
           </button>
         </div>
         <TodayRecorder state={state} update={update} target={recordTarget} />

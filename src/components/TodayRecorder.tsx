@@ -1,7 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ProgressValue } from './ProgressValue';
 import { studyInputLabel } from '../domain/studyProgress';
-import { Props } from './common';
+import { Props, ProgressValue } from './common';
 import { remaining, today } from '../domain/model';
 import { StudyRecordForm, StudyCountInput } from './StudyRecordForm';
 import { useRecordInput, useStudyRecord } from '../hooks/useStudyRecord';

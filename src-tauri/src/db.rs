@@ -64,15 +64,13 @@ pub fn validate(data: &Value) -> Result<(), String> {
         static COMMUTE_SCHEMA: std::sync::OnceLock<jsonschema::Validator> =
             std::sync::OnceLock::new();
         let schema = COMMUTE_SCHEMA.get_or_init(|| {
-            let schema: Value =
-                serde_json::from_str(include_str!("../../src/domain/backupSchema.json"))
-                    .expect("bundled schema");
+            let schema = crate::backup::subschema(
+                crate::backup::raw_schema(),
+                &["properties", "data", "properties", "settings", "properties", "commute"],
+            );
             jsonschema::options()
                 .should_validate_formats(true)
-                .build(
-                    &schema["properties"]["data"]["properties"]["settings"]["properties"]
-                        ["commute"],
-                )
+                .build(&schema)
                 .expect("commute schema")
         });
         if !schema.is_valid(commute)

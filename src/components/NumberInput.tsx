@@ -9,8 +9,7 @@ import {
   ChangeEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { AppState } from '../domain/model';
-import { parseNumberInput } from '../domain/numeric';
+import { AppState, parseNumberInput } from '../domain/model';
 import type { Update } from './common';
 
 type Edit = { text: string; base: string };

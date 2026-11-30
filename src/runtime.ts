@@ -1,4 +1,7 @@
-import { lanMode } from './lan';
+export const demoMode = import.meta.env.MODE === 'demo';
+/** LAN is a transport for the shared SQLite store, never an offline study-data store. */
+export const lanMode = import.meta.env.MODE === 'lan';
+export const lanBase = '/studyplan-lan/';
 
 /** HTTPS may cache the static shell; LAN HTTP works without Service Worker. */
 export function startLanRuntime(): void {

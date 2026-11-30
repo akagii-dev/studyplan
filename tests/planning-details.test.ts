@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { initialState, addDays } from '../src/domain/model';
+import { initialState, addDays, parseNumberInput } from '../src/domain/model';
 import {
   approve,
   capacityForDate,
@@ -8,7 +8,6 @@ import {
   propose,
 } from '../src/domain/planning';
 import { overlapsBusy, stalePlan } from '../src/domain/planAudit';
-import { parseNumberInput } from '../src/domain/numeric';
 import { approve as approveWithContext, propose as proposeWithContext, proposeRestart as proposeRestartWithContext, restartSourceFingerprint } from '../src/domain/planner/proposal';
 import { refreshProposal, releaseFixedAndRefresh } from '../src/domain/repairPlan';
 import { restartFixture } from './fixtures/adjustment';

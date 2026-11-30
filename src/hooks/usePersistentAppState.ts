@@ -10,7 +10,7 @@ import {
   planningInputMessage,
 } from '../domain/setupIssues';
 import { exportBackup, isRevisionConflict, loadRevision, loadState, restoreBackup, saveState } from '../store';
-import { lanMode } from '../lan';
+import { lanMode } from '../runtime';
 import { useCloseAfterSave } from './useCloseAfterSave';
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

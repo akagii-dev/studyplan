@@ -21,7 +21,7 @@ import {
   subtractIntervals,
   undoPlan,
 } from '../src/domain/planning';
-import { correctProgress, recordProgress } from '../src/domain/progress';
+import { correctProgress, recordProgress } from '../src/domain/progressAdjustment';
 import { currentTerms, termItemLabel } from '../src/domain/terms';
 const from = '2026-09-21';
 function fixture(): AppState {

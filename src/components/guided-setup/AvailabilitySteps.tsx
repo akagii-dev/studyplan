@@ -2,13 +2,12 @@ import { ArrowRight, Plus } from 'lucide-react';
 import { ReactNode } from 'react';
 import { clock, minutes, today, uid } from '../../domain/model';
 import { scheduleCount } from '../../domain/setupIssues';
-import { ClassNames } from '../ClassNames';
 import { Field, weekdays } from '../common';
 import { SkipImpact } from '../SetupImpact';
-import { TimetablePreview } from '../TimetablePreview';
 import { newWindow } from './model';
-import { QuestionView, StepContext } from './types';
-import { answerSummary, choices, timetableGrid, timetableRow, wizardOptions } from '../ui';
+import { DateRangeFields, TimeRangeFields, TimetableEditor, WeekdayPicker, toggleClassWindow, updatePeriodStart, validPeriodStart } from '../setup/fields';
+import { QuestionView, StepContext } from './model';
+import { answerSummary, choices, wizardOptions } from '../ui';
 
 export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
   const {
@@ -35,23 +34,13 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
           ? 'この時間の設定を、いつまで使いますか？'
           : 'この定期予定の期間は？';
       content = (
-        <div className="two">
-          <Field label="適用開始日">
-            <input
-              type="date"
-              value={w.window.from}
-              onChange={(e) => win({ from: e.target.value })}
-            />
-          </Field>
-          <Field label="適用終了日">
-            <input
-              type="date"
-              min={w.window.from}
-              value={w.window.to}
-              onChange={(e) => win({ to: e.target.value })}
-            />
-          </Field>
-        </div>
+        <DateRangeFields
+          from={w.window.from}
+          to={w.window.to}
+          onFrom={(from) => win({ from })}
+          onTo={(to) => win({ to })}
+          minEnd
+        />
       );
       valid = !!w.window.from && w.window.from <= w.window.to;
       break;
@@ -59,17 +48,12 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
     case 'busy.days':
       title = w.step === 'window.days' ? 'どの曜日に勉強できますか？' : '何曜日の予定ですか？';
       content = (
-        <div className={`${choices} weekday-choices grid! grid-cols-[repeat(7,1fr)] [&_.wizard-choice]:px-0 [&_.wizard-choice]:py-[15px] [&_.wizard-choice>span]:pr-0 [&_.wizard-choice>svg]:hidden`}>
-          {weekdays.map((label, i) =>
-            choice(label, w.window.weekdays.includes(i), () =>
-              win({
-                weekdays: w.window.weekdays.includes(i)
-                  ? w.window.weekdays.filter((d) => d !== i)
-                  : [...w.window.weekdays, i],
-              }),
-            ),
-          )}
-        </div>
+        <WeekdayPicker
+          days={w.window.weekdays}
+          onChange={(days) => win({ weekdays: days })}
+          choice={choice}
+          className={`${choices} weekday-choices grid! grid-cols-[repeat(7,1fr)] [&_.wizard-choice]:px-0 [&_.wizard-choice]:py-[15px] [&_.wizard-choice>span]:pr-0 [&_.wizard-choice>svg]:hidden`}
+        />
       );
       valid = w.window.weekdays.length > 0;
       break;
@@ -80,36 +64,24 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
           ? '何時から何時まで勉強できますか？'
           : '予定は何時から何時までですか？';
       content = (
-        <div className="two">
-          <Field
-            label={w.step === 'window.time' ? '勉強できる開始時刻' : '予定の開始時刻'}
-            hint={
-              w.step === 'window.time'
-                ? 'これより前には学習を入れません。'
-                : 'ここから学習不可です。'
-            }
-          >
-            <input
-              type="time"
-              value={clock(w.window.start)}
-              onChange={(e) => win({ start: minutes(e.target.value) })}
-            />
-          </Field>
-          <Field
-            label={w.step === 'window.time' ? '勉強できる終了時刻' : '予定の終了時刻'}
-            hint={
-              w.step === 'window.time'
-                ? 'これより後には学習を入れません。'
-                : 'ここまで学習不可です。'
-            }
-          >
-            <input
-              type="time"
-              value={clock(w.window.end)}
-              onChange={(e) => win({ end: minutes(e.target.value) })}
-            />
-          </Field>
-        </div>
+        <TimeRangeFields
+          start={w.window.start}
+          end={w.window.end}
+          onStart={(start) => win({ start })}
+          onEnd={(end) => win({ end })}
+          startLabel={w.step === 'window.time' ? '勉強できる開始時刻' : '予定の開始時刻'}
+          endLabel={w.step === 'window.time' ? '勉強できる終了時刻' : '予定の終了時刻'}
+          startHint={
+            w.step === 'window.time'
+              ? 'これより前には学習を入れません。'
+              : 'ここから学習不可です。'
+          }
+          endHint={
+            w.step === 'window.time'
+              ? 'これより後には学習を入れません。'
+              : 'ここまで学習不可です。'
+          }
+        />
       );
       valid = w.window.start >= 0 && w.window.end > w.window.start && w.window.end <= 1440;
       break;
@@ -183,23 +155,15 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
     case 'class.period':
       title = 'この時間割は、いつの期間ですか？';
       content = (
-        <div className="two">
-          <Field label="時間割の適用開始">
-            <input
-              type="date"
-              value={w.classFrom}
-              onChange={(e) => patch({ classFrom: e.target.value })}
-            />
-          </Field>
-          <Field label="時間割の適用終了">
-            <input
-              type="date"
-              min={w.classFrom}
-              value={w.classTo}
-              onChange={(e) => patch({ classTo: e.target.value })}
-            />
-          </Field>
-        </div>
+        <DateRangeFields
+          from={w.classFrom}
+          to={w.classTo}
+          onFrom={(classFrom) => patch({ classFrom })}
+          onTo={(classTo) => patch({ classTo })}
+          fromLabel="時間割の適用開始"
+          toLabel="時間割の適用終了"
+          minEnd
+        />
       );
       valid = !!w.classFrom && w.classFrom <= w.classTo;
       break;
@@ -218,21 +182,10 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
                     value={clock(t)}
                     onChange={(e) => {
                       const v = minutes(e.target.value);
-                      if (v >= 0 && v + 100 <= 1440)
+                      if (validPeriodStart(v))
                         void update((s) => ({
                           ...s,
-                          settings: {
-                            ...s.settings,
-                            periods: s.settings.periods.map((a, j) => (j === i ? v : a)),
-                            windows: s.settings.windows.map((rule) =>
-                              rule.kind === 'class' &&
-                              rule.start === t &&
-                              rule.from === w.classFrom &&
-                              rule.to === w.classTo
-                                ? { ...rule, start: v, end: v + 100 }
-                                : rule,
-                            ),
-                          },
+                          settings: updatePeriodStart(s.settings, i, v, w.classFrom, w.classTo),
                           proposal: null,
                         }));
                     }}
@@ -255,71 +208,21 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
       title = '授業があるコマを押してください。';
       content = (
         <>
-          <div className={`${timetableGrid} grid-cols-[85px_repeat(5,1fr)] gap-2 [&_.timetable-row>span]:text-[12px] [&_small]:block`}>
-            <div>時限</div>
-            {[1, 2, 3, 4, 5].map((d) => (
-              <b key={d}>{weekdays[d]}</b>
-            ))}
-            {state.settings.periods.map((t, i) => (
-              <div className={timetableRow} key={i}>
-                <span>
-                  {i + 1}限 <small>{clock(t)}</small>
-                </span>
-                {[1, 2, 3, 4, 5].map((day) => {
-                  const found = state.settings.windows.find(
-                    (x) =>
-                      x.kind === 'class' &&
-                      x.start === t &&
-                      x.weekdays[0] === day &&
-                      x.from === w.classFrom &&
-                      x.to === w.classTo,
-                  );
-                  return (
-                    <button
-                      key={day}
-                      className={found ? 'class-selected' : ''}
-                      aria-label={`${weekdays[day]}曜${i + 1}限`}
-                      aria-pressed={!!found}
-                      onClick={() =>
-                        void update((s) => ({
-                          ...s,
-                          settings: {
-                            ...s.settings,
-                            windows: found
-                              ? s.settings.windows.filter((x) => x.id !== found.id)
-                              : [
-                                  ...s.settings.windows,
-                                  {
-                                    id: uid(),
-                                    kind: 'class',
-                                    name: '大学の授業',
-                                    from: w.classFrom,
-                                    to: w.classTo,
-                                    weekdays: [day],
-                                    start: t,
-                                    end: t + 100,
-                                  },
-                                ],
-                          },
-                          proposal: null,
-                        }))
-                      }
-                    >
-                      {found ? (
-                        <span>
-                          授業<small>学習不可</small>
-                        </span>
-                      ) : (
-                        <Plus size={14} />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-          <ClassNames state={state} update={update} from={w.classFrom} to={w.classTo} />
-          <TimetablePreview settings={state.settings} from={w.classFrom} to={w.classTo} />
+          <TimetableEditor
+            state={state}
+            update={update}
+            from={w.classFrom}
+            to={w.classTo}
+            className="grid-cols-[85px_repeat(5,1fr)] gap-2 [&_.timetable-row>span]:text-[12px] [&_small]:block"
+            empty={<Plus size={14} />}
+            onToggle={(day, start) =>
+              void update((s) => ({
+                ...s,
+                settings: toggleClassWindow(s.settings, day, start, w.classFrom, w.classTo),
+                proposal: null,
+              }))
+            }
+          />
         </>
       );
       break;
@@ -445,26 +348,14 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
     case 'exception.time':
       title = '何時から何時まで予定がありますか？';
       content = (
-        <div className="two">
-          <Field label="予定の開始時刻">
-            <input
-              type="time"
-              value={clock(w.exception.start)}
-              onChange={(e) =>
-                patch({ exception: { ...w.exception, start: minutes(e.target.value) } })
-              }
-            />
-          </Field>
-          <Field label="予定の終了時刻">
-            <input
-              type="time"
-              value={clock(w.exception.end)}
-              onChange={(e) =>
-                patch({ exception: { ...w.exception, end: minutes(e.target.value) } })
-              }
-            />
-          </Field>
-        </div>
+        <TimeRangeFields
+          start={w.exception.start}
+          end={w.exception.end}
+          onStart={(start) => patch({ exception: { ...w.exception, start } })}
+          onEnd={(end) => patch({ exception: { ...w.exception, end } })}
+          startLabel="予定の開始時刻"
+          endLabel="予定の終了時刻"
+        />
       );
       valid = w.exception.start >= 0 && w.exception.end > w.exception.start;
       break;

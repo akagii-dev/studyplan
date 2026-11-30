@@ -1,8 +1,7 @@
-import { AppState, Progress, addDays } from './model';
+import { AppState, Progress, addDays, isDateKey, remaining } from './model';
 import { retainStudyDayBaselines } from './calendarQuantity';
 import { compactHistory } from './planHistory';
 import { stalePlan } from './planAudit';
-import { recordProgress, correctProgress } from './progress';
 import { PlanningContext } from './planner/context';
 import { allocateProgress, prepareAdjustment } from './progressAllocation';
 import { samePlanningSettings } from './planAudit';
@@ -12,6 +11,35 @@ import {
   appendProgressReceipt,
   planChanges,
 } from './progressReceipt';
+
+export function recordProgress(state: AppState, entry: Progress): AppState {
+  if (state.records.some((r) => r.id === entry.id)) return state;
+  validateEntry(state, entry);
+  return { ...state, records: [...state.records, entry] };
+}
+function validateEntry(state: AppState, entry: Progress) {
+  const m = state.settings.materials.find((m) => m.id === entry.materialId);
+  if (!m || !m.rounds[entry.round]) throw new Error('教材と周回を選択してください。');
+  if (!Number.isInteger(entry.count) || entry.count < 0)
+    throw new Error('問題数は0以上の整数にしてください。');
+  if (entry.count > remaining(state, entry.materialId, entry.round))
+    throw new Error('残り問題数を超えています。');
+  if (!isDateKey(entry.date)) throw new Error('記録日を指定してください。');
+}
+export function correctProgress(
+  state: AppState,
+  id: string,
+  count: number,
+  cancelled = false,
+  updatedAt = new Date().toISOString(),
+): AppState {
+  const old = state.records.find((r) => r.id === id);
+  if (!old) throw new Error('記録がありません。');
+  const without = { ...state, records: state.records.filter((r) => r.id !== id) };
+  const entry = { ...old, count, cancelled, updatedAt };
+  if (!cancelled) validateEntry(without, entry);
+  return { ...state, records: state.records.map((r) => (r.id === id ? entry : r)) };
+}
 
 export interface ProgressAdjustmentResult {
   recordId: string;

@@ -1,10 +1,11 @@
 import { ArrowRight, Plus } from 'lucide-react';
 import { ReactNode } from 'react';
 import { Field } from '../common';
-import { newMaterial } from './model';
-import { QuestionView, StepContext } from './types';
+import { resizeRounds } from '../../domain/model';
+import { PresetNumberField } from '../setup/fields';
+import { QuestionView, StepContext, newMaterial } from './model';
 import { MAX_MINUTES_PER_UNIT } from '../../domain/materialConstraints';
-import { answerSummary, choices, wizardOptions } from '../ui';
+import { answerSummary, wizardOptions } from '../ui';
 
 export function MaterialSteps(ctx: StepContext): QuestionView | undefined {
   const { w, state, mode, mat, go, choice, saveAndGo, savingItem } = ctx;
@@ -54,36 +55,18 @@ export function MaterialSteps(ctx: StepContext): QuestionView | undefined {
     case 'material.rounds':
       title = 'この教材を何周しますか？';
       content = (
-        <>
-          <div className={choices}>
-            {[1, 2, 3].map((n) =>
-              choice(`${n}周`, w.material.rounds.length === n, () =>
-                mat({
-                  rounds: Array.from(
-                    { length: n },
-                    (_, i) => w.material.rounds[i] ?? { completed: 0, minutes: 2 },
-                  ),
-                }),
-              ),
-            )}
-          </div>
-          <Field label="周回数">
-            <input
-              type="number"
-              min="1"
-              max="20"
-              value={w.material.rounds.length}
-              onChange={(e) =>
-                mat({
-                  rounds: Array.from(
-                    { length: Math.min(20, Math.max(1, +e.target.value)) },
-                    (_, i) => w.material.rounds[i] ?? { completed: 0, minutes: 2 },
-                  ),
-                })
-              }
-            />
-          </Field>
-        </>
+        <PresetNumberField
+          presets={[1, 2, 3]}
+          suffix="周"
+          value={w.material.rounds.length}
+          onChange={(n) =>
+            mat({ rounds: resizeRounds(w.material.rounds, Math.min(20, Math.max(1, n)), 2) })
+          }
+          choice={choice}
+          label="周回数"
+          min={1}
+          max={20}
+        />
       );
       break;
     case 'material.completed': {

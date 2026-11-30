@@ -1,10 +1,9 @@
-import { Warning } from './Warnings';
 import { useState, useEffect, useMemo, useRef, useId, useLayoutEffect } from 'react';
 import { RefreshCw, Undo2, CheckCircle2 } from 'lucide-react';
 import { Session, today, clock } from '../domain/model';
 import { shortDate, shortDayLabel } from '../domain/calendar';
 import { approve, propose, proposeSettings, restartProposalStaleReason, undoPlan } from '../domain/planning';
-import { Empty, Props, duration } from './common';
+import { Empty, Props, duration, Warning } from './common';
 import { SetupImpact } from './SetupImpact';
 import { PLAN_CALCULATION_VERSION } from '../domain/sessionPolicy';
 import { requirePlanningInputs, setupIssues } from '../domain/setupIssues';

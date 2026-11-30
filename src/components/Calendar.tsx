@@ -1,8 +1,5 @@
 import { useGameUi } from '../app/uiStyle';
-import { ScheduleViewSwitch } from './ScheduleViewSwitch';
 import { progressView } from '../domain/progressView';
-import { ProgressValue } from './ProgressValue';
-import { Warning } from './Warnings';
 import { useState, useEffect, useLayoutEffect, useRef, useId, type CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight, CalendarDays, Settings } from 'lucide-react';
 import {
@@ -17,12 +14,10 @@ import {
 import { datesBetween } from '../domain/planner/intervals';
 import { blockingEvents, overlapsBusy } from '../domain/planAudit';
 import { moveCalendarDate, startOfWeek, shortDayLabel } from '../domain/calendar';
-import { DailyTime } from './DailyTime';
 import { CalendarQuantityDetails } from './CalendarQuantity';
 import { calendarDisplayQuantity, materialUnit } from '../domain/calendarQuantity';
 import { CalendarDaySummary } from './CalendarDaySummary';
-import { renameOutsideRange } from '../domain/dailyTimeDisplay';
-import { Empty, Field, Props, duration, weekdays } from './common';
+import { Empty, Field, Props, duration, weekdays, ScheduleViewSwitch, ProgressValue, Warning } from './common';
 import { StudyCoverageNotice } from './SetupImpact';
 import { displayPlanSessions } from '../domain/planDisplay';
 import { periodButton } from './ui';/** Floating panel heading with its close button at the end. */
@@ -37,7 +32,6 @@ const detailRow =
 
 export function Calendar({
   state,
-  update,
   onRecord,
   onReplan,
   onFuture,
@@ -292,7 +286,7 @@ export function Calendar({
     const study = all.filter((x) => x.date === date);
     return (
       <>
-        <section className="card today-schedule max-w-[900px] [&+.daily-time]:mt-6" aria-label="今日の予定一覧">
+        <section className="card today-schedule max-w-[900px]" aria-label="今日の予定一覧">
           <h2>
             {date}（{weekdays[weekday(date)]}）
           </h2>
@@ -319,15 +313,6 @@ export function Calendar({
             <p className="hint">まだ報告はありません。</p>
           )}
         </section>
-        <DailyTime
-          settings={state.settings}
-          date={date}
-          outsideTime={state.outsideTime}
-          outsideLabels={state.outsideLabels?.[date]}
-          onRenameOutside={(start, end, title) =>
-            update((s) => renameOutsideRange(s, date, start, end, title))
-          }
-        />
       </>
     );
   }

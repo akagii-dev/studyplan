@@ -168,13 +168,13 @@ ESLintでも計算層からのUI・保存・日時生成への依存を禁止す
 
 SQLiteのテーブル・保存キーは維持する。任意項目 departureTimesConfirmed を共有スキーマへ追加し、旧データの読込を許容する。旧授業日方式は再確認まで以前の自動時刻を表示するが、新しい計画生成・承認は止める。通学下書きの flowVersion: 2 で質問順の変更を識別し、旧下書きは値を保持して最初から確認する。承認済み計画・実績は自動変更しない。
 
-## 生活時間の表示
+## 画面の構成と生活時間の保存項目
 
-`dailyTimeDisplay.ts` は既存 `dailyTime` の未設定区間だけを睡眠・風呂へ分ける純粋な表示変換。設定は `AppState.outsideTime` に保存し、計算用 `Settings` へ含めない。`OutsideTimeSetup.tsx` は任意設定・開始・終了の質問と下書き保存を担当し、`FocusSteps.tsx` が初期設定の流れへ組み込む。`DailyTime.tsx` は通学・食事を円グラフと凡例だけでまとめ、詳細は元の分類を維持する。
+24時間の時間内訳（円グラフ・睡眠・風呂・区間名の編集）の画面と計算（`dailyTime*`・`DailyTime*`・`OutsideTime*`・`OutsideLabelEditor`）は廃止した。`AppState.outsideTime`・`outsideLabels` と旧下書きは旧データを読むための任意項目として共有スキーマに残し、計算用 `Settings` へは含めない。
 
-`DailyTimeChart.tsx` は円弧と中心の学習可能量を表示する。実寸に基づく文字拡大時の配置切替も表示層で完結し、計算層へ依存を追加しない。
+設定入力のうち複数画面で同じ形のもの（曜日・日付範囲・時刻範囲・時間割グリッドと授業コマの更新・余裕率・プリセット付き数値入力）は `src/components/setup/fields.tsx`、周回数の増減は `resizeRounds()`（`domain/model.ts`）を、設定画面・初期設定・項目別の修正で共有する。余裕率の設定画面は `setup/Focus.tsx`、初期設定の連続時間・休憩の質問は `guided-setup/FinishSteps.tsx` にある。警告・進捗値・予定の表示切替・未配置の一覧は `components/common.tsx` に置く。
 
-`OutsideLabelEditor.tsx` は未設定区間の名前の編集・取消を担当し、`dailyTimeDisplay.ts` が日付別の表示名の更新と未設定区間への適用を担う。`calendarSummary.ts` は承認済み計画の日合計を純粋に集計し、`CalendarDaySummary.tsx` が密度に応じて表示する。個別予定の操作は `Calendar.tsx` に残す。初期設定の項目編集の開始と終了判定は `transitions.ts` に置き、`GuidedSetup.tsx` は項目選択と画面の組み立てを担当する。
+`calendarQuantity.ts` の `calendarDaySummary` は承認済み計画の日合計を純粋に集計し、`CalendarDaySummary.tsx` が密度に応じて表示する。個別予定の操作は `Calendar.tsx` に残す。初期設定の項目編集の開始と終了判定は `transitions.ts` に置き、`GuidedSetup.tsx` は項目選択と画面の組み立てを担当する。
 
 `setupIssues.ts` の `PlanningInputError` は計画作成を止めた必須入力条件と基準日を保持する。`usePersistentAppState.ts` は設定が保存されるたびにその条件を純粋な `planningInputIssues()` で再評価し、残っている内容だけを上部のエラー表示へ渡す。一般の操作・保存エラーとは追跡状態を分ける。
 
@@ -187,7 +187,7 @@ SQLiteのテーブル・保存キーは維持する。任意項目 departureTime
 
 ### 記録フォーム・休講の境界
 
-`dailyWaterfill`と`generatePlan`は実枠・保持境界・週予算・周回順序を共有する。
+`generatePlan`は実枠・保持境界・週予算・周回順序を共有する。
 
 記録フォームは`StudyRecordForm`・`useStudyRecord`を共用する。`StudyRecordMemory`はAppのreloadEpochより上で、入力・記録ID・送信ロックと入力世代を共有する。`useSyncExternalStore`で再mount後もbusyと入力変更を通知し、旧フォーム完了が新対象を上書きしない。Appの対象変更・明示復元も共通通知APIを使う。保存キューとrevisionは`usePersistentAppState`が所有し、対応する記録の保存確認だけで旧保存失敗通知を解除する。
 

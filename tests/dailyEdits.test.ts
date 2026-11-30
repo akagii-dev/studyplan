@@ -2,10 +2,8 @@ import { expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CalendarDaySummary } from '../src/components/CalendarDaySummary';
-import { initialState, addDays } from '../src/domain/model';
-import { dailyTime } from '../src/domain/dailyTime';
-import { dailyTimeDisplay, renameOutsideRange } from '../src/domain/dailyTimeDisplay';
-import { calendarDaySummary } from '../src/domain/calendarSummary';
+import { initialState, resetSetup, restoreReset } from '../src/domain/model';
+import { calendarDaySummary } from '../src/domain/calendarQuantity';
 import { initialWizard } from '../src/components/guided-setup/model';
 import {
   advanceQuestion,
@@ -16,7 +14,6 @@ import {
 import { studentFixture } from './fixtures/student';
 import { generatePlan } from '../src/domain/planner/generate';
 import { parseBackup } from '../src/domain/backup';
-import { resetSetup, restoreReset } from '../src/domain/reset';
 
 const date = '2030-10-07';
 it('6試験の日合計を省略せず、分割した枠と復習を同じ試験へまとめる', () => {
@@ -86,44 +83,8 @@ it('6試験の日合計を省略せず、分割した枠と復習を同じ試験
   expect(html.match(/data-exam=/g)).toHaveLength(6);
   expect(html.match(/10問<\/strong>/g)).toHaveLength(6);
 });
-it('日付と区間ごとの名前を保存・解除し、他の日や学習量を変更しない', () => {
-  const original = initialState();
-  const a = renameOutsideRange(original, date, 0, 60, '家事');
-  const b = renameOutsideRange(a, date, 60, 120, '読書');
-  const c = renameOutsideRange(b, date, 30, 90, ' 自由時間 ');
-  expect(c.outsideLabels?.[date]).toEqual([
-    { start: 0, end: 30, title: '家事' },
-    { start: 30, end: 90, title: '自由時間' },
-    { start: 90, end: 120, title: '読書' },
-  ]);
-  const day = dailyTime(c.settings, date);
-  const view = dailyTimeDisplay(day.segments, c.outsideTime, c.outsideLabels?.[date]);
-  expect(view.totals).toEqual({ ...day.totals, sleep: 0, bath: 0 });
-  expect(view.segments.slice(0, 3).map((x) => x.title)).toEqual(['家事', '自由時間', '読書']);
-  expect(c.outsideLabels?.[addDays(date, 1)]).toBeUndefined();
-  expect(c.settings).toEqual(original.settings);
-  expect(c.plan).toEqual(original.plan);
-  expect(c.records).toEqual(original.records);
-  expect(renameOutsideRange(c, date, 30, 90, null).outsideLabels?.[date]).toHaveLength(2);
-  expect(original.outsideLabels).toBeUndefined();
-});
-it('設定変更後は学習・睡眠・風呂へ独自の名前を流用しない', () => {
-  let s = renameOutsideRange(initialState(), date, 0, 120, '外出');
-  s = { ...s, outsideTime: { sleep: { start: 0, duration: 60 } } };
-  const view = dailyTimeDisplay(
-    dailyTime(s.settings, date).segments,
-    s.outsideTime,
-    s.outsideLabels?.[date],
-  );
-  expect(view.segments[0]).toMatchObject({ kind: 'sleep' });
-  expect(view.segments[0].title).toBeUndefined();
-  expect(view.segments[1]).toMatchObject({ kind: 'outside', title: '外出', start: 60, end: 120 });
-  expect(() => renameOutsideRange(s, date, 0, 120, '名前')).toThrow('設定が変わりました');
-  expect(() => renameOutsideRange(s, date, 120, 180, ' ')).toThrow('1〜120文字');
-  expect(() => renameOutsideRange(s, date, 120, 180, 'x'.repeat(121))).toThrow('1〜120文字');
-});
 it('表示名をバックアップと初期化の復元に含める', () => {
-  const s = renameOutsideRange(initialState(), date, 0, 120, '<家事>');
+  const s = { ...initialState(), outsideLabels: { [date]: [{ start: 0, end: 120, title: '<家事>' }] } };
   const backup = {
     format: 'StudyPlanBackup',
     version: 1,

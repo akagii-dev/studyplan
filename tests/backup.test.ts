@@ -2,8 +2,9 @@ import { expect, it } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { backupJsonSchema } from '../src/domain/backupSchema';
 import { parseBackup } from '../src/domain/backup';
-import { initialState } from '../src/domain/model';
-import { resetSetup, restoreReset } from '../src/domain/reset';
+import { initialState, OutsideTime, resetSetup, restoreReset } from '../src/domain/model';
+import { generatePlan } from '../src/domain/planner/generate';
+import { studentFixture } from './fixtures/student';
 
 const packet = () => ({
   format: 'StudyPlanBackup',
@@ -214,4 +215,24 @@ it('日付に依存しないタームとメモ・旧項目なし・削除をバ�
     file.data.studyNote = note;
     expect(() => parseBackup(JSON.stringify(file))).toThrow(/studyNote/);
   }
+});
+it('廃止した生活時間の表示設定は計画結果を変えず、初期化の復元に含める', () => {
+  const date = '2030-10-07';
+  const s = studentFixture(date);
+  const context = { date, minute: 0, timestamp: date + 'T00:00:00Z', idPrefix: 'same' };
+  const before = generatePlan(s, date, false, 0, 'balanced', context);
+  s.outsideTime = { sleep: { start: 1380, duration: 480 } };
+  expect(generatePlan(s, date, false, 0, 'balanced', context)).toEqual(before);
+  const reset = resetSetup(s, true);
+  expect(reset.outsideTime).toBeUndefined();
+  expect(restoreReset(reset).outsideTime).toEqual(s.outsideTime);
+});
+it('廃止した生活時間の旧バックアップ・入力途中を読み込み、不正値は拒否する', () => {
+  const file = packet();
+  expect(parseBackup(JSON.stringify(file)).data.outsideTime).toBeUndefined();
+  file.data.outsideTime = { sleep: { start: 1380, duration: 480 } };
+  file.data.draft['outside-bath'] = { phase: 'start', start: '', end: '' };
+  expect(parseBackup(JSON.stringify(file)).data).toEqual(file.data);
+  file.data.outsideTime = { sleep: { start: 0, duration: -1 } } as OutsideTime;
+  expect(() => parseBackup(JSON.stringify(file))).toThrow();
 });

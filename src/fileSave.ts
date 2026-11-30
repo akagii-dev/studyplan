@@ -1,6 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
-import { lanMode } from './lan';
+import { lanMode } from './runtime';
 
 /** Native picker on desktop; a browser download filename on LAN. */
 export async function selectSaveDestination(options: Parameters<typeof save>[0]): Promise<string | null> {

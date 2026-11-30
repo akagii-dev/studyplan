@@ -2,8 +2,7 @@ import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { version } from '../../package.json';
 import { Props } from '../components/common';
 import { today, weekday } from '../domain/model';
-import { demoMode } from '../demo';
-import { lanMode } from '../lan';
+import { demoMode, lanMode } from '../runtime';
 import { Page, navigation, pageNames, pageTitles } from './navigation';
 import { UiStyleProvider } from './uiStyle';
 /** A text tab in the top bar; the current page is underlined. On phones the tabs move to a bottom bar. */

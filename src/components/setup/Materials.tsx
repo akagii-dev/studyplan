@@ -1,14 +1,62 @@
 import { BookOpen, Pencil, Plus } from 'lucide-react';
-import { useState } from 'react';
-import { Material, completed, uid } from '../../domain/model';
+import { CSSProperties, useEffect, useRef, useState } from 'react';
+import { Material, completed, resizeRounds, uid } from '../../domain/model';
 import { validateSettings } from '../../domain/planning';
-import { minimumRetainedRounds } from '../../domain/revision';
+import { MAX_ROUNDS, minimumRetainedRounds, setRoundCounts } from '../../domain/revision';
 import { MAX_MINUTES_PER_UNIT } from '../../domain/materialConstraints';
 import { inTerms, materialTermGroups } from '../../domain/terms';
-import { MAX_ROUNDS, setRoundCounts } from '../../domain/roundCounts';
-import { AnimatedProgress } from '../AnimatedProgress';
 import { Empty, Field, Props, useDraft } from '../common';
 import { badge, check, iconButton } from '../ui';
+function useVisibleProgress<T extends Element>(animate = true) {
+  const ref = useRef<T>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!animate) return;
+    const element = ref.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [animate]);
+  return { ref, visible };
+}
+function AnimatedProgress({
+  value,
+  max,
+  label,
+  color,
+  animate = true,
+}: {
+  value: number;
+  max: number;
+  label: string;
+  color?: string;
+  animate?: boolean;
+}) {
+  const { ref, visible } = useVisibleProgress<HTMLDivElement>(animate);
+  const percent = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
+  return (
+    <div
+      ref={ref}
+      className="mx-0 my-3 h-2 w-full overflow-hidden rounded-[8px] bg-soft game:h-3 game:rounded-none game:[clip-path:polygon(6px_0,100%_0,calc(100%-6px)_100%,0_100%)]"
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+    >
+      <span
+        className="block h-full w-full origin-left bg-accent [transform:scaleX(var(--progress,0))] [transition:transform_700ms_cubic-bezier(0.2,0.7,0.25,1)] motion-reduce:[transition:none]"
+        style={{ '--progress': visible || !animate ? percent / 100 : 0, background: color } as CSSProperties}
+      />
+    </div>
+  );
+}
 export function Materials({ state, update, onAdd }: Props & { onAdd: () => void }) {
   const blank: Material = {
     id: '',
@@ -113,13 +161,7 @@ export function Materials({ state, update, onAdd }: Props & { onAdd: () => void 
                   err('初期完了・記録・開始済み予定・固定予定のある周回は減らせません。');
                   return;
                 }
-                set({
-                  ...form,
-                  rounds: Array.from(
-                    { length: n },
-                    (_, i) => form.rounds[i] ?? { completed: 0, minutes: form.rounds[0].minutes },
-                  ),
-                });
+                set({ ...form, rounds: resizeRounds(form.rounds, n, form.rounds[0].minutes) });
                 err('');
               }}
             />

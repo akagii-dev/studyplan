@@ -1,8 +1,7 @@
 import { expect, it } from 'vitest';
 import { removeFinishedExams } from '../src/domain/finishedExams';
 import { addDays, type AppState } from '../src/domain/model';
-import { calendarQuantity } from '../src/domain/calendarQuantity';
-import { calendarDaySummary } from '../src/domain/calendarSummary';
+import { calendarDaySummary, calendarQuantity } from '../src/domain/calendarQuantity';
 import { samePlanningSettings } from '../src/domain/planAudit';
 import { generatePlan } from '../src/domain/planner/generate';
 import { recordAndAdjust, reconcilePlanning } from '../src/domain/progressAdjustment';

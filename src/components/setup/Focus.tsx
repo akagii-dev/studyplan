@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { sessionPolicy } from '../../domain/sessionPolicy';
 import { Field, Props } from '../common';
+import { BufferSelector } from './fields';
 export function Focus({ state, update }: Props) {
   const s = state.settings;
   const patch = (key: string, value: number) =>
@@ -64,6 +66,28 @@ export function Focus({ state, update }: Props) {
           />
         </Field>
       </details>
+    </section>
+  );
+}
+
+export function Buffer({ state, update }: Props) {
+  const s = state.settings;
+  const [other, setOther] = useState(![0.1, 0.2, 0.3].includes(s.buffer));
+  return (
+    <section className="card max-w-[780px]">
+      <h2>どのくらい余裕を残しますか？</h2>
+      <p>
+        週全体（月〜日）の学習可能時間から、計画に割り当てずに残す割合です。曜日ごとの余裕時間は予約しません。
+      </p>
+      <BufferSelector
+        buffer={s.buffer}
+        other={other}
+        onOther={setOther}
+        onBuffer={(buffer) =>
+          void update((x) => ({ ...x, settings: { ...x.settings, buffer }, proposal: null }))
+        }
+      />
+      <div className="note">20%は初期値です。自由に変更できます。</div>
     </section>
   );
 }

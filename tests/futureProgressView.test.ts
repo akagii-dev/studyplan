@@ -144,7 +144,7 @@ it('詳細カレンダーは日付選択前に常設の日一覧・可処分時�
   expect(html).toContain('calendar-grid');
   const todayHtml = renderToStaticMarkup(createElement(Calendar, { ...props, todayOnly: true }));
   expect(todayHtml).toContain('today-schedule');
-  expect(todayHtml).toContain('daily-time');
+  expect(todayHtml).not.toContain('daily-time');
 });
 it('標準表示は今日を含む週で、前日に選んだ手動範囲は復元しない', () => {
   const { state } = fixture(0);

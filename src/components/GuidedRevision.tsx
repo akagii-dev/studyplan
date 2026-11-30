@@ -1,5 +1,4 @@
 import { runBusyTask } from '../hooks/busyTask';
-import { Warning } from './Warnings';
 import { MAX_MINUTES_PER_UNIT } from '../domain/materialConstraints';
 import { useState } from 'react';
 import { CommuteEditor } from './CommuteSettings';
@@ -13,6 +12,7 @@ import {
   mealKeys,
   mealNames,
   defaultMeals,
+  resizeRounds,
 } from '../domain/model';
 import {
   beginRevision,
@@ -24,13 +24,14 @@ import {
   minimumRetainedRounds,
 } from '../domain/revision';
 import { proposeSettings, validateSettings } from '../domain/planning';
-import { Field, Props, weekdays } from './common';
+import { Field, Props, weekdays, Warning } from './common';
+import { WeekdayPicker } from './setup/fields';
 import { NumericDraftProvider } from './NumberInput';
 import { TimetablePreview } from './TimetablePreview';
 import { sessionPolicy } from '../domain/sessionPolicy';
 import { StudyCoverageNotice } from './SetupImpact';
 import { beginStudyCoverageRepair, beginStudyGoalReview } from '../domain/repairPlan';
-import { choices, questionCard, questionFooter, wizardOptions } from './ui';
+import { questionCard, questionFooter, wizardOptions } from './ui';
 
 const topics: [RevisionTopic, string][] = [
   ['exam', '試験・目標日'],
@@ -234,10 +235,7 @@ export function GuidedRevision({ state, update, onClose }: Props & { onClose: ()
       max: 20,
       set: (s, v) => {
         const target = s.materials.find((x) => x.id === m.id)!;
-        target.rounds = Array.from(
-          { length: Number(v) },
-          (_, i) => target.rounds[i] ?? { completed: 0, minutes: target.rounds[0].minutes },
-        );
+        target.rounds = resizeRounds(target.rounds, Number(v), target.rounds[0].minutes);
       },
     });
     m.rounds.forEach((r, i) =>
@@ -528,30 +526,14 @@ export function GuidedRevision({ state, update, onClose }: Props & { onClose: ()
               {item?.name ?? '全試験で共通の設定'} · {d.index + 1} / {questions.length}
             </small>
             {q.type === 'weekdays' ? (
-              <div className={choices}>
-                {weekdays.map((name, day) => {
-                  const selected = d.settings.windows
-                    .find((w) => w.id === d.itemId)!
-                    .weekdays.includes(day);
-                  return (
-                    <button
-                      key={day}
-                      aria-pressed={selected}
-                      className={selected ? 'selected' : ''}
-                      onClick={() =>
-                        change((s) => {
-                          const w = s.windows.find((w) => w.id === d.itemId)!;
-                          w.weekdays = selected
-                            ? w.weekdays.filter((x) => x !== day)
-                            : [...w.weekdays, day];
-                        })
-                      }
-                    >
-                      {name}
-                    </button>
-                  );
-                })}
-              </div>
+              <WeekdayPicker
+                days={d.settings.windows.find((w) => w.id === d.itemId)!.weekdays}
+                onChange={(days) =>
+                  change((s) => {
+                    s.windows.find((w) => w.id === d.itemId)!.weekdays = days;
+                  })
+                }
+              />
             ) : (
               <Field
                 label={q.label}

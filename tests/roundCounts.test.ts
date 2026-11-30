@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { setRoundCounts } from '../src/domain/roundCounts';
+import { setRoundCounts } from '../src/domain/revision';
 import { studentFixture } from './fixtures/student';
 
 const from = '2030-10-07';

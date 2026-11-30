@@ -9,7 +9,6 @@ import {
   propose,
   undoPlan,
 } from '../src/domain/planning';
-import { dailyTime } from '../src/domain/dailyTime';
 const monday = '2030-10-07';
 function fixture() {
   const s = initialState();
@@ -110,10 +109,8 @@ describe('週全体の余裕率', () => {
     ).toBe(360);
     expect(p.sessions.some((x) => x.date === addDays(monday, 4))).toBe(false);
     expect(p.shortfalls.reduce((n, x) => n + x.count, 0)).toBe(2560);
-    const d = dailyTime(s.settings, monday);
-    expect(d.totals.rest).toBe(20);
-    expect(d.totals.available).toBe(360);
-    expect(Object.keys(d.totals)).not.toContain('buffer');
+    expect(c.free - c.focus).toBe(20);
+    expect(c.focus).toBe(360);
   });
   it('期限前の一日に日割り上限を超えて配置できる', () => {
     const s = fixture();

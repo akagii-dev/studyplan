@@ -1,10 +1,8 @@
 import type { CSSProperties } from 'react';
-import { calendarDisplayQuantity } from '../domain/calendarQuantity';
+import { calendarDaySummary, calendarDisplayQuantity } from '../domain/calendarQuantity';
 import { progressView } from '../domain/progressView';
-import { ProgressValue } from './ProgressValue';
 import { AppState, CalendarDensity, today } from '../domain/model';
-import { calendarDaySummary } from '../domain/calendarSummary';
-import { duration } from './common';
+import { duration, ProgressValue } from './common';
 
 export function CalendarDaySummary({
   state,

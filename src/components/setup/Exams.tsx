@@ -1,7 +1,6 @@
 import { Check, GraduationCap, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { examColors } from '../../domain/appearance';
-import { Exam, addDays, priorityName, today, uid } from '../../domain/model';
+import { Exam, addDays, priorityName, today, uid, examColors } from '../../domain/model';
 import { validateSettings } from '../../domain/planning';
 import { Empty, Field, Props, useDraft } from '../common';
 import { badge, choices, iconButton } from '../ui';

@@ -1,9 +1,8 @@
 import { useConfirmedRecordRetry } from '../hooks/useStudyRecord';
 import { useEffect, useRef, type ComponentPropsWithRef } from 'react';
-import { completed, remaining, type AppState } from '../domain/model';
+import { completed, remaining, type AppState, parseNumberInput } from '../domain/model';
 import { materialUnit } from '../domain/calendarQuantity';
 import { studyInputLabel } from '../domain/studyProgress';
-import { parseNumberInput } from '../domain/numeric';
 import { Field } from './common';
 
 /** One Enter submits one record; composition and held keys never submit. */

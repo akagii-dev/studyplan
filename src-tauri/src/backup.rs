@@ -6,16 +6,49 @@ use std::{collections::HashSet, io::Write, path::Path, sync::OnceLock};
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 static SCHEMA: OnceLock<jsonschema::Validator> = OnceLock::new();
 
+/// The bundled backup schema. Repeated definitions are shared through `#/$defs/*` references.
+pub(crate) fn raw_schema() -> &'static Value {
+    static RAW: OnceLock<Value> = OnceLock::new();
+    RAW.get_or_init(|| {
+        serde_json::from_str(include_str!("../../src/domain/backupSchema.json"))
+            .expect("bundled backup schema")
+    })
+}
+/// Follows local `#/$defs/<name>` references (bounded, so a cycle cannot loop forever).
+pub(crate) fn resolve_ref<'a>(root: &'a Value, mut node: &'a Value) -> &'a Value {
+    for _ in 0..64 {
+        let target = node
+            .get("$ref")
+            .and_then(Value::as_str)
+            .and_then(|path| path.strip_prefix("#/$defs/"))
+            .and_then(|name| root.get("$defs")?.get(name));
+        match target {
+            Some(next) => node = next,
+            None => break,
+        }
+    }
+    node
+}
+/// A self-contained schema for the node at `path`; `$defs` stays attached for inner references.
+pub(crate) fn subschema(root: &Value, path: &[&str]) -> Value {
+    let mut node = resolve_ref(root, root);
+    for key in path {
+        node = resolve_ref(root, &node[*key]);
+    }
+    let mut schema = node.clone();
+    schema["$schema"] = root["$schema"].clone();
+    schema["$defs"] = root["$defs"].clone();
+    schema
+}
+fn build(schema: &Value) -> jsonschema::Validator {
+    jsonschema::options()
+        .should_validate_formats(true)
+        .build(schema)
+        .expect("valid backup schema")
+}
+
 pub fn check(file: &Value) -> Result<(), String> {
-    let schema = SCHEMA.get_or_init(|| {
-        let schema: Value =
-            serde_json::from_str(include_str!("../../src/domain/backupSchema.json"))
-                .expect("bundled backup schema");
-        jsonschema::options()
-            .should_validate_formats(true)
-            .build(&schema)
-            .expect("valid backup schema")
-    });
+    let schema = SCHEMA.get_or_init(|| build(raw_schema()));
     if let Some(error) = schema.iter_errors(file).next() {
         return Err(format!("保存形式に合わない値があります（{}）。値を修正してください。現在のデータは変更していません。", error.instance_path()));
     }
@@ -39,21 +72,11 @@ pub fn check_data_known(data: &Value, known_history: usize) -> Result<(), String
         jsonschema::Validator,
     )> = OnceLock::new();
     let (full, known, item) = DATA_SCHEMAS.get_or_init(|| {
-        let schema: Value =
-            serde_json::from_str(include_str!("../../src/domain/backupSchema.json"))
-                .expect("bundled backup schema");
-        let mut data = schema["properties"]["data"].clone();
-        data["$schema"] = schema["$schema"].clone();
+        let root = raw_schema();
+        let data = subschema(root, &["properties", "data"]);
         let mut light = data.clone();
         light["properties"]["history"] = json!({"type":"array"});
-        let mut plan = data["properties"]["history"]["items"].clone();
-        plan["$schema"] = schema["$schema"].clone();
-        let build = |schema: &Value| {
-            jsonschema::options()
-                .should_validate_formats(true)
-                .build(schema)
-                .expect("valid backup schema")
-        };
+        let plan = subschema(root, &["properties", "data", "properties", "history", "items"]);
         (build(&data), build(&light), build(&plan))
     });
     let invalid = |path: String| {
@@ -346,6 +369,46 @@ mod tests {
         data["settings"]["materials"] = json!([{"id":"m","examId":"e","name":"教材","order":1,"total":7,"rounds":[{"completed":0,"minutes":3}]}]);
         data["plan"] = json!({"id":"p","createdAt":"2026-09-20T00:00:00Z","from":"2026-09-20","sessions":[{"id":"s","date":"2026-09-21","start":540,"end":540,"examId":"e","materialId":"m","round":0,"count":0,"fixed":false,"kind":"study"}],"capacities":[],"shortfalls":[],"conflicts":[],"progressBaseline":{"records":{},"sessions":{"s":{"count":5,"end":555}},"shortfalls":{}}});
         data
+    }
+    #[test]
+    fn shared_defs_schema_resolves_for_file_data_history_and_commute() {
+        let root = raw_schema();
+        assert!(root["$defs"].is_object());
+        let commute = subschema(root, &["properties", "data", "properties", "settings", "properties", "commute"]);
+        assert_eq!(commute["type"], "object");
+        assert!(commute["$defs"].is_object() && commute["$schema"].is_string());
+        let plan = subschema(root, &["properties", "data", "properties", "history", "items"]);
+        assert_eq!(plan["type"], "object");
+        let cyclic = json!({"$defs":{"a":{"$ref":"#/$defs/b"},"b":{"$ref":"#/$defs/a"}}});
+        resolve_ref(&cyclic, &cyclic["$defs"]["a"]);
+
+        assert!(check(&file()).is_ok());
+        let mut bad = file();
+        bad["data"]["settings"]["block"] = json!(-1);
+        assert!(check(&bad).is_err());
+        assert!(check_data(&state()).is_ok());
+        let mut bad = state();
+        bad["settings"]["rest"] = json!(-1);
+        assert!(check_data(&bad).is_err());
+
+        let mut data = consumed_state();
+        data["history"] = json!([data["plan"].clone(), data["plan"].clone()]);
+        assert!(check_data_known(&data, 0).is_ok());
+        assert!(check_data_known(&data, 1).is_ok());
+        data["history"][1]["sessions"][0]["count"] = json!(-1);
+        assert!(check_data_known(&data, 0).is_err());
+        let error = check_data_known(&data, 1).unwrap_err();
+        assert!(error.contains("/data/history/1"), "{error}");
+        data["history"][0]["createdAt"] = json!(5);
+        data["history"][1]["sessions"][0]["count"] = json!(0);
+        assert!(check_data_known(&data, 0).is_err());
+        assert!(check_data_known(&data, 1).is_ok(), "known items are not re-evaluated");
+
+        let mut data = state();
+        data["settings"]["commute"] = json!({"enabled":true,"mode":"classDays","from":"2026-09-21","to":"2026-12-31","weekdays":[1,2],"outboundMinutes":30,"returnMinutes":45,"outboundStart":480,"returnStart":1080});
+        assert!(db::validate(&data).is_ok());
+        data["settings"]["commute"]["returnMinutes"] = json!(-1);
+        assert!(db::validate(&data).is_err());
     }
     #[test]
     fn study_note_keeps_sqlite_backup_restore_legacy_and_text_boundaries() {

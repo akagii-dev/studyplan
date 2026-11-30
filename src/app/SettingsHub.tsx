@@ -10,7 +10,7 @@ import {
   scheduleStatus,
   setupIssues,
 } from '../domain/setupIssues';
-import { demoMode } from '../demo';
+import { demoMode } from '../runtime';
 import { desktopLanAvailable } from '../desktopLan';
 import { LanSharing } from '../components/LanSharing';
 import { Page } from './navigation';
@@ -30,7 +30,7 @@ const sections: { title: string; pages: { page: Page; label: string }[] }[] = [
   {
     title: '確認・管理',
     pages: [
-      { page: 'today', label: '今日の時間内訳' },
+      { page: 'today', label: '今日のスケジュール' },
       { page: 'replan', label: '計画案の確認' },
       { page: 'backup', label: 'バックアップ' },
     ],

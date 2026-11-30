@@ -3,29 +3,32 @@ import { RecordTarget } from '../components/TodayRecorder';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Calendar } from '../components/Calendar';
 import { CommuteSettings } from '../components/CommuteSettings';
-import { Addition, GuidedSetup, beginAddition } from '../components/guided-setup';
+import { GuidedSetup } from '../components/guided-setup/GuidedSetup';
+import { Addition, beginAddition } from '../components/guided-setup/model';
 import { Meals } from '../components/Meals';
 import { NumericDraftProvider } from '../components/NumberInput';
 import { History, Progress } from '../components/Progress';
 import { RegistrationStatus } from '../components/RegistrationStatus';
 import { Replan } from '../components/Replan';
 import { SaveRecovery, saveOverlay } from '../components/SaveRecovery';
-import { Availability, Buffer, Exams, Focus, Materials } from '../components/setup';
+import { Availability } from '../components/setup/Availability';
+import { Exams } from '../components/setup/Exams';
+import { Buffer, Focus } from '../components/setup/Focus';
+import { Materials } from '../components/setup/Materials';
 import { Startup } from '../components/Startup';
-import { Warning } from '../components/Warnings';
 import { CalendarView, Session, addDays, today } from '../domain/model';
 import { dateTime, stalePlan } from '../domain/planAudit';
 import { propose, proposeRestart } from '../domain/planning';
 import { currentPlanReconciliation, currentProgressAdjustment } from '../domain/progressAdjustment';
 import { requirePlanningInputs } from '../domain/setupIssues';
 import { usePersistentAppState } from '../hooks/usePersistentAppState';
-import { runBusyTask } from '../hooks/busyTask';
-import { BusyIndicator } from '../components/BusyIndicator';
+import { runBusyTask, useBusyTask } from '../hooks/busyTask';
 import { AppShell } from './AppShell';
 import { Dashboard } from './Dashboard';
 import { Future, type FutureSelection } from './Future';
 import { AvailabilityTarget, SettingsHub } from './SettingsHub';
 import { Page, pageNames } from './navigation';
+import { Warning } from '../components/common';
 const Backup = lazy(() =>
   import('../components/Backup').then((module) => ({ default: module.Backup })),
 );
@@ -41,6 +44,24 @@ const fallbackFor = (page: Page): Page =>
 type ReturnPoint = { page: Page; top: number; focus: HTMLElement | null; focusKey?: string; day?: string };
 /** Each page fades in on arrival unless reduced motion is requested. */
 const pageFade = 'page-transition animate-page-fade motion-reduce:animate-none';
+
+/** A small spinning ring at the bottom right while a planning calculation runs. */
+function BusyIndicator() {
+  const busy = useBusyTask();
+  return (
+    <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-50 max-[700px]:bottom-[calc(76px+env(safe-area-inset-bottom,0px))]">
+      {busy && (
+        <>
+          <span
+            aria-hidden="true"
+            className="block size-6 rounded-full border-[3px] border-line border-t-accent motion-safe:animate-spin"
+          />
+          <span className="sr-only">計算しています</span>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function App() {
   const recordMemory = useRef(createRecordMemory());

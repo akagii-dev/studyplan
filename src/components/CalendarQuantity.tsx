@@ -1,7 +1,7 @@
 import { progressView } from '../domain/progressView';
-import { ProgressValue } from './ProgressValue';
 import { AppState, Session, today } from '../domain/model';
 import { calendarDisplayQuantity, recordedShortage } from '../domain/calendarQuantity';
+import { ProgressValue } from './common';
 
 export function CalendarQuantityDetails({
   state,

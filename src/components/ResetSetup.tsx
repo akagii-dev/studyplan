@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { resetSetup, restoreReset } from '../domain/reset';
+import { resetSetup, restoreReset } from '../domain/model';
 import { Props } from './common';
 import { confirmCheck } from './ui';
 export function ResetSetup({ state, update }: Props) {

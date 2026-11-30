@@ -1,8 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { AppState, Envelope, initialState, uid } from './domain/model';
-import { demoMode } from './demo';
+import { demoMode, lanMode } from './runtime';
 import { loadDemoState, saveDemoState } from './demoStore';
-import { lanMode } from './lan';
 import { checkedEnvelope, lanCall, loadLanState, saveLanState } from './lanStore';
 import { downloadText } from './fileSave';
 /**

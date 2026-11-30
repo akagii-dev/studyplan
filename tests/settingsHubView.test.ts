@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { SettingsHub } from '../src/app/SettingsHub';
-import { beginAddition } from '../src/components/guided-setup';
+import { beginAddition } from '../src/components/guided-setup/model';
 import { addDays, initialState, today } from '../src/domain/model';
 
 function view(state = initialState()) {
@@ -87,7 +87,7 @@ it('3項目の数は登録・削除した現在の値から計算する', () => 
 
 it('デモの読込失敗は原因と再試行を示し、デスクトップ案内に置き換えない', async () => {
   vi.doMock('@tauri-apps/api/core', () => ({ isTauri: () => false }));
-  vi.doMock('../src/demo', () => ({ demoMode: true }));
+  vi.doMock('../src/runtime', () => ({ demoMode: true, lanMode: false }));
   try {
     const { Startup } = await import('../src/components/Startup');
     const html = renderToStaticMarkup(createElement(Startup, {
@@ -101,7 +101,7 @@ it('デモの読込失敗は原因と再試行を示し、デスクトップ案�
     expect(html).not.toContain('デスクトップ版で開いてください');
   } finally {
     vi.doUnmock('@tauri-apps/api/core');
-    vi.doUnmock('../src/demo');
+    vi.doUnmock('../src/runtime');
     vi.resetModules();
   }
 });

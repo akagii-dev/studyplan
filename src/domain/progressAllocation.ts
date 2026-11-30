@@ -240,10 +240,6 @@ export function allocateProgress(
   const unchanged = (session: Session) =>
     totalFor(records, session.materialId, session.round) ===
     totalFor(previousRecords, session.materialId, session.round);
-  const balanced = new Set(source.dailyBalanceMaterialIds ?? []);
-  const rebalance = new Set(state.settings.materials.filter(m => balanced.has(m.id) &&
-    m.rounds.some((_, round) => totalFor(records, m.id, round) !== totalFor(previousRecords, m.id, round)))
-    .map(m => m.id));
   const budgets: Record<string, number> = {};
   for (const m of state.settings.materials)
     for (const round of m.rounds.keys())
@@ -296,11 +292,7 @@ export function allocateProgress(
   // An extension may have merged into a retained session under the same ID.
   // For unchanged work keep that whole allocation, not only its older basis
   // quantity; a report for another material must not redistribute its tail.
-  const retained = [
-    ...residual.filter(s => s.date >= from && !rebalance.has(s.materialId)),
-    ...source.sessions.filter(s => s.kind === 'study' && s.date >= from && s.fixed &&
-      rebalance.has(s.materialId) && !comparisonIds.has(s.id)),
-  ];
+  const retained = residual.filter(s => s.date >= from);
   let capacityReleased = false;
   const currentById = new Map<string, Session>();
   for (const s of source.sessions)
@@ -347,7 +339,7 @@ export function allocateProgress(
     .filter(
       (s) =>
         s.kind === 'study' && s.date >= from && !originalIds.has(s.id) && !comparisonIds.has(s.id) &&
-        !rebalance.has(s.materialId) && !linked(s) && !pulled(s),
+        !linked(s) && !pulled(s),
     )) {
     const key = workKey(s.materialId, s.round);
     const count = Math.min(s.count, left[key] ?? 0);
@@ -396,14 +388,13 @@ export function allocateProgress(
   const pulledForward = kept.length !== future.length;
   let expanded = false;
   let plan: Plan;
-  // Reuse balanced allocation only for missing quantities, with real retained slots occupied.
+  // Reuse allocation only for missing quantities, with real retained slots occupied.
   // If a missing predecessor cannot fit before a kept successor, release just those successors.
   for (;;) {
     plan = generatePlan(state, from, true, 0, 'balanced', context, {
       sessions: [...history, ...reviews, ...kept],
       remaining: allocatable,
       unplaced: reserved,
-      ...(rebalance.size ? { dailyQuantityBalance: true } : {}),
     });
     for (const short of unchangedShortfalls) {
       const generated = plan.shortfalls.find(

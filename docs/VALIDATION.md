@@ -16,6 +16,12 @@
 
 ## 各版の記録
 
+### v2.3.0（2026-11-30、ThinkPad-E14）
+
+- `backupSchema.json` の `$ref` / `$defs` 圧縮（14,103行→2,291行）と Rust 側の `#/$defs` 参照解決対応、廃止済みの 24 時間内訳（`DailyTime`・`OutsideTime`・区間名編集）と旧 `dailyWaterfill` 実行コードの削除（旧保存・バックアップ読込互換は維持）、設定 UI の共通入力部品化と小モジュール統合、`CLAUDE.md`・設計文書を更新。
+- `pnpm lan:assets`成功、`pnpm verify`成功（471件）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui`成功（78件）、`pnpm demo:smoke`成功、`cargo test`成功（44件）、`cargo clippy --all-targets -- -D warnings`成功、`pnpm test:ui`成功（15件・スキップ0件）。
+- 未実施：配布インストーラーの起動・インストール試験（隔離アカウント）、iPhone実機のSafari・ホーム画面と他端末からのLAN接続、スクリーンリーダーでの読み上げ。
+
 ### v2.2.2（2026-11-30、ThinkPad-E14）
 
 - 今日からの仕切り直しで先行枠に記録があるときの順序違反判定と未配置理由、明日以降からの仕切り直し後のスクリーンタイム過去日判定、全試験終了後の古い調整警告残留、記録日の暦日検査、記録送信時の入力フォーカス復帰、保存フックの外部更新誤検知とエラー表記、Rustストレージコマンドの`spawn_blocking`化・SQLite WAL上限設定・LAN定数時間比較、CI・スモーク試験・仕様書を整備し、廃止済みのCLIヘルパー残骸・旧前倒し反映コード・到達不能テスト・不要依存を削除。

@@ -1,7 +1,6 @@
 import { createContext, useContext, useRef, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
-import { remaining, today, uid, type AppState } from '../domain/model';
+import { remaining, today, uid, type AppState, parseNumberInput } from '../domain/model';
 import { materialUnit } from '../domain/calendarQuantity';
-import { parseNumberInput } from '../domain/numeric';
 import { recordAndAdjust } from '../domain/planning';
 import type { Update } from '../components/common';
 import type { StudyRecordFields } from '../components/StudyRecordForm';

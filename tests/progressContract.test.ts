@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calendarQuantity, retainStudyDayBaselines } from '../src/domain/calendarQuantity';
 import { progressState } from '../src/domain/progressView';
-import { correctProgress } from '../src/domain/progress';
+import { correctProgress } from '../src/domain/progressAdjustment';
 import { validateSettings } from '../src/domain/planner/validation';
 import { todayStudyRows } from '../src/domain/todayProgress';
 import {

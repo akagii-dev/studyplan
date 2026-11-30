@@ -1,5 +1,5 @@
 import { AppState, Envelope, initialState } from './domain/model';
-import { lanBase } from './lan';
+import { lanBase } from './runtime';
 
 const keyName = 'studyplan-lan-access-key-v1';
 let memoryKey = '';

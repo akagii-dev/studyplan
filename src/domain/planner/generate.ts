@@ -15,7 +15,6 @@ import { weeklyCapacities } from '../weeklyCapacity';
 import { capacityForDate } from './capacity';
 import { PlanningContext } from './context';
 import { datesBetween, mergeIntervals, subtractIntervals } from './intervals';
-import { dailyWaterfill } from './dailyWaterfill';
 import { validateSettings } from './validation';
 import { createProgressBaseline } from '../progressReflection';
 import { workPrecedence } from '../terms';
@@ -32,8 +31,6 @@ export interface RetainedAllocation {
   keepTodayBeforeStart?: boolean;
   /** An explicit restart may use the remainder of a reported, but unfinished day. */
   allowReportedDay?: boolean;
-  /** Explicit redistribution balances final daily quantities; ordinary adjustment keeps its scope. */
-  dailyQuantityBalance?: boolean;
 }
 export function generatePlan(
   state: AppState,
@@ -315,7 +312,7 @@ export function generatePlan(
     const minimum = neighbour
       ? Math.max(0, policy.minimum - (neighbour.end - neighbour.start))
       : policy.minimum;
-    let count = sessionUnitCount(
+    const count = sessionUnitCount(
       t.left,
       t.minutes,
       allocation === 'balanced'
@@ -324,22 +321,6 @@ export function generatePlan(
       quota,
       { ...policy, minimum },
     );
-    // The daily quota also crosses concentration blocks. Reserve enough of it
-    // for a normal next session instead of losing a one-unit daily tail.
-    if (retention?.dailyQuantityBalance && count > 0 && quota > room + EPS &&
-      quota - count * t.minutes > EPS && quota - count * t.minutes < policy.minimum - EPS) {
-      const adjusted = Math.floor((quota - policy.minimum + EPS) / t.minutes);
-      count = adjusted * t.minutes >= minimum - EPS ? Math.min(count, adjusted) : 0;
-    }
-    // Leave a normal-duration tail for the next block when this block cannot
-    // finish the round. A sub-minimum predecessor would otherwise stop every
-    // later round until the chronological fallback pass.
-    if (retention?.dailyQuantityBalance && count > 0 && count < t.left &&
-      (t.left - count) * t.minutes < policy.minimum - EPS && t.left * t.minutes > room + EPS) {
-      const tail = Math.ceil((policy.minimum - EPS) / t.minutes);
-      const adjusted = t.left - tail;
-      count = adjusted * t.minutes >= minimum - EPS ? Math.min(count, adjusted) : 0;
-    }
     // Complete a small remainder together, but do not inflate every daily share
     // to the preferred session duration. The quota is a target, not a hard limit.
     return count > 0 &&
@@ -361,29 +342,27 @@ export function generatePlan(
   // time of the same tasks on the same day is computed once.
   const taskIndex = new Map(tasks.map((task, index) => [task, index]));
   const groupKeys = new WeakMap<typeof tasks, string>();
-  const usableCache = new Map<string, Map<string, { intervals: Interval[]; minutes: number }>>();
+  const usableCache = new Map<string, Map<string, number>>();
   const groupKey = (group: typeof tasks) => {
     let key = groupKeys.get(group);
     if (key === undefined) groupKeys.set(group, (key = group.map((task) => taskIndex.get(task)).join(',')));
     return key;
   };
-  const usableOn = (group: typeof tasks, c: Capacity) => {
+  const usable = (group: typeof tasks, c: Capacity) => {
     const key = groupKey(group);
     let byDate = usableCache.get(key);
     if (!byDate) usableCache.set(key, (byDate = new Map()));
-    let cached = byDate.get(c.date);
-    if (!cached) {
+    let minutes = byDate.get(c.date);
+    if (minutes === undefined) {
       const intervals = mergeIntervals((freeSlots.get(c.date) ?? []).flatMap(([a, b]) => group.flatMap((task) => {
         const interval = taskInterval(task, c.date, a, b);
         return interval ? [interval] : [];
       })));
-      cached = { intervals, minutes: intervals.reduce((n, [a, b]) => n + b - a, 0) };
-      byDate.set(c.date, cached);
+      minutes = intervals.reduce((n, [a, b]) => n + b - a, 0);
+      byDate.set(c.date, minutes);
     }
-    return cached;
+    return minutes;
   };
-  const usableIntervals = (group: typeof tasks, c: Capacity) => usableOn(group, c).intervals;
-  const usable = (group: typeof tasks, c: Capacity) => usableOn(group, c).minutes;
   // Usable minutes of each placement week for a group, summed in date order like opportunity().
   const weekUsable = new Map<string, { week: string; dates: string[]; minutes: number[]; total: number }[]>();
   const weeksOf = (group: typeof tasks) => {
@@ -429,27 +408,14 @@ export function generatePlan(
   // must not give sequential work independent quotas extending to the same end.
   // taskInterval still applies each task's first boundary to physical capacity.
   const bucketKeys = new Map(tasks.map((t) => [t, JSON.stringify([
-    t.exam.id, retention?.dailyQuantityBalance ? (t.m.unit ?? '問') : '', taskBounds.get(t)!.last,
+    t.exam.id, taskBounds.get(t)!.last,
   ])]));
   const bucketKey = (t: (typeof tasks)[number]) => bucketKeys.get(t)!;
   const bucketTasks = new Map<string, typeof tasks>();
-  const balancedMaterials = new Set(tasks.filter((t) => t.left > 0).map((t) => t.m.id));
   for (const task of tasks) {
     const key = bucketKey(task);
     bucketTasks.set(key, [...(bucketTasks.get(key) ?? []), task]);
   }
-  const ordered = (group: typeof tasks) => [...group].sort((a, b) =>
-    a.m.order - b.m.order || a.m.id.localeCompare(b.m.id) || a.round - b.round);
-  const minutesForUnits = (group: typeof tasks, count: number) => {
-    let minutes = 0;
-    for (const task of ordered(group)) {
-      const units = Math.min(count, task.left);
-      minutes += units * task.minutes;
-      count -= units;
-      if (count <= 0) break;
-    }
-    return minutes;
-  };
   // Within one exam, the next block goes first to the material with the least time today,
   // then to the material (all rounds) furthest behind in proportion to its own work. Parallel
   // materials move every day and across days, instead of the largest taking the whole share.
@@ -503,43 +469,17 @@ export function generatePlan(
       const today = usable(group, cap);
       const future = futureCaps.reduce((n, c, i) => n + usable(group, c) * weights[i], 0);
       const carry = Math.min(need, quotaCarry.get(id) ?? 0);
-      let share =
+      const share =
         today > 0
           ? Math.max(0, carry + ((need - carry) * today * weight(cap)) / Math.max(EPS, future))
           : 0;
-      let units: number | undefined;
-      if (retention?.dailyQuantityBalance && group.length) {
-        const quantity = group.reduce((n, t) => n + t.left, 0);
-        // Different round speeds affect the capacity estimate. Exact placement
-        // below always uses that round's duration and re-fills the remaining days.
-        const minutes = need / quantity;
-        const days = futureCaps.map((c) => ({
-          date: c.date,
-          week: weekStart(c.date),
-          base: (keptOn.get(c.date) ?? []).filter((s) => s.kind === 'study' &&
-            balancedMaterials.has(s.materialId) && all.some((t) =>
-            t.exam.id === s.examId && (t.m.unit ?? '問') ===
-            (tasks.find((other) => other.m.id === s.materialId)?.m.unit ?? '問')))
-            .reduce((n, s) => n + s.count, 0),
-          capacity: usableIntervals(group, c).reduce((n, [a, b]) => {
-            const fits = Math.floor((b - a + EPS) / minutes);
-            return n + (fits * minutes >= policy.minimum - EPS ? fits : 0);
-          }, 0),
-        }));
-        const weekLimits = new Map(days.map((day) =>
-          [day.week, Math.floor((weeklyRoom(day.date) + EPS) / minutes)]));
-        units = dailyWaterfill(quantity, days, weekLimits).get(cap.date) ?? 0;
-        share = minutesForUnits(group, units);
-      }
       // Work whose deadline cannot be met using later slots may exceed its
       // fair share today. Overloaded tasks do not claim impossible demand.
       const urgent = Math.max(0, Math.min(need, opportunityFrom(group, cap.date)) -
         opportunityFrom(group, cap.date, true));
-      return { id, need, share, urgent, units };
+      return { id, need, share, urgent };
     });
-    const target = retention?.dailyQuantityBalance
-      ? Math.min(usable(open, cap), weeklyRoom(cap.date))
-      : usable(open, cap) * weight(cap);
+    const target = usable(open, cap) * weight(cap);
     const urgentTotal = shares.reduce((n, x) => n + x.urgent, 0);
     // Deadline-critical work comes first. The rest of the day goes to exams by priority:
     // a higher-priority exam takes its whole even share before a lower one gets the remainder.

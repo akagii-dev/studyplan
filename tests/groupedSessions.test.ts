@@ -1,12 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { initialState, addDays, AppState } from '../src/domain/model';
+import { initialState, addDays, AppState, resetSetup, restoreReset } from '../src/domain/model';
 import { generatePlan, capacityForDate, capacityForWeek } from '../src/domain/planning';
 import { overlapsBusy } from '../src/domain/planAudit';
-import { resetSetup, restoreReset } from '../src/domain/reset';
 import { sessionPolicy, sessionUnitCount } from '../src/domain/sessionPolicy';
 import { approve, propose, validateSettings } from '../src/domain/planning';
 import { generatePlan as generateRetained } from '../src/domain/planner/generate';
-import { dailyWaterfill } from '../src/domain/planner/dailyWaterfill';
 import {
   currentPresentation,
   samePlanningSettings,
@@ -78,23 +76,7 @@ function invariant(s: AppState) {
       expect(p.sessions[i].start).toBeGreaterThanOrEqual(p.sessions[i - 1].end - 1e-6);
   return p;
 }
-describe('保持境界と明示的な数量の水位配分', () => {
-  it('日別上限・保持数量・独立した週上限を整数で扱う', () => {
-    const days = Array.from({ length: 7 }, (_, i) => ({
-      date: addDays(date, i), week: date, base: 0, capacity: i ? 30 : 5,
-    }));
-    expect([...dailyWaterfill(101, days, new Map([[date, 1000]])).values()])
-      .toEqual([5, 16, 16, 16, 16, 16, 16]);
-    expect([...dailyWaterfill(30, [
-      { ...days[0], base: 10, capacity: 100 }, { ...days[1], capacity: 100 },
-    ], new Map()).values()]).toEqual([10, 20]);
-    const limited = days.map((d, i) => ({ ...d, week: i < 3 ? 'a' : 'b', capacity: 50 }));
-    const result = dailyWaterfill(70, limited, new Map([['a', 20], ['b', 80]]));
-    expect([...result.values()].reduce((n, q) => n + q, 0)).toBe(70);
-    expect(limited.slice(0, 3).reduce((n, d) => n + result.get(d.date)!, 0)).toBe(20);
-    expect([...dailyWaterfill(1000, limited, new Map([['a', 20], ['b', 80]])).values()]
-      .reduce((n, q) => n + q, 0)).toBe(100);
-  });
+describe('保持境界と周回ごとの時間', () => {
   it('保持した後続周回まで4日しかない前段の残量を、20日へ薄めない', () => {
     const state = fixture(80, 1, 20);
     state.settings.buffer = 0;
@@ -113,20 +95,6 @@ describe('保持境界と明示的な数量の水位配分', () => {
     expect(state).toEqual(original);
     expect(generateRetained(state, date, true, 0, 'balanced', calculationContext, retention)).toEqual(plan);
   });
-  it('追加分だけでなく保持した同じ教材を含めた最終日量を均す', () => {
-    const state = fixture(50, 2, 5);
-    state.settings.buffer = 0;
-    const held = { id: 'held', date, start: 540, end: 580, examId: 'e', materialId: 'm',
-      round: 0, count: 20, fixed: true, kind: 'study' as const };
-    const plan = generateRetained(state, date, true, 0, 'balanced', calculationContext, {
-      sessions: [held], remaining: { '["m",0]': 50 }, dailyQuantityBalance: true,
-    });
-    expect(plan.sessions.find((s) => s.id === held.id)).toEqual(held);
-    expect(plan.shortfalls).toEqual([]);
-    const counts = Array.from({ length: 5 }, (_, i) => plan.sessions.filter((s) =>
-      s.date === addDays(date, i)).reduce((n, s) => n + s.count, 0));
-    expect(counts).toEqual([20, 8, 8, 7, 7]);
-  });
   it.each([[4, 4, 4], [2, 7, 4]])('周回ごとの時間%sを使い残数・順序・週上限を守る', (...minutes) => {
     const state = fixture(101, 4, 10);
     state.settings.block = 60;
@@ -135,7 +103,7 @@ describe('保持境界と明示的な数量の水位配分', () => {
     state.settings.windows[0].end = 1080;
     state.settings.materials[0].rounds = minutes.map((value) => ({ completed: 0, minutes: value }));
     const retention = { sessions: [], remaining: Object.fromEntries(minutes.map((_, round) =>
-      [JSON.stringify(['m', round]), 101])), dailyQuantityBalance: true };
+      [JSON.stringify(['m', round]), 101])) };
     const plan = generateRetained(state, date, true, 0, 'balanced', calculationContext, retention);
     expect(plan.shortfalls).toEqual([]);
     expect(plan.conflicts).toEqual([]);
@@ -157,11 +125,6 @@ describe('保持境界と明示的な数量の水位配分', () => {
     for (const week of [date, addDays(date, 7)]) {
       const result = capacityForWeek(state.settings, week, plan.sessions);
       expect(result.used).toBeLessThanOrEqual(result.limit);
-    }
-    if (minutes.every((value) => value === 4)) {
-      const counts = Array.from({ length: 10 }, (_, i) => plan.sessions.filter((s) =>
-        s.date === addDays(date, i)).reduce((n, s) => n + s.count, 0));
-      expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(3);
     }
     expect(generateRetained(state, date, true, 0, 'balanced', calculationContext, retention)).toEqual(plan);
   });
@@ -514,39 +477,6 @@ describe('警告後に実行する初期化と復元', () => {
   it('繰り返し初期化してもバックアップを入れ子に増やさない', () => {
     const n = resetSetup(resetSetup(fixture(), true), true);
     expect(n.resetBackup!.resetBackup).toBeUndefined();
-  });
-});
-
-
-describe('未来全量の水位回帰', () => {
-  it.each([[8, 4], [4, 8]])('速度%s・%s分の2周1220問を30日の末尾まで配分する', (first, second) => {
-    const state = fixture(610, first, 30);
-    state.settings.buffer = 0;
-    state.settings.block = 60;
-    state.settings.rest = 10;
-    state.settings.windows[0].end = 1080;
-    state.settings.materials[0].rounds.push({ completed: 0, minutes: second });
-    const original = structuredClone(state);
-    const plan = generateRetained(state, date, true, 0, 'balanced', calculationContext, {
-      sessions: [], remaining: { '["m",0]': 610, '["m",1]': 610 }, dailyQuantityBalance: true,
-    });
-    const counts = Array.from({ length: 30 }, (_, i) => plan.sessions.filter(s => s.date === addDays(date, i)).reduce((n,s)=>n+s.count,0));
-    expect(plan.shortfalls).toEqual([]);
-    expect(counts).toEqual([...Array(20).fill(41), ...Array(10).fill(40)]);
-    expect(state).toEqual(original);
-    for (const round of [0, 1]) expect(plan.sessions.filter(s => s.round === round).reduce((n,s)=>n+s.count,0)).toBe(610);
-    for (const session of plan.sessions) {
-      expect(session.end - session.start).toBeGreaterThanOrEqual(10);
-      expect(session.allocationReason).toBeUndefined();
-      expect(plan.capacities.find(c => c.date === session.date)!.slots.some(([a,b]) => session.start >= a && session.end <= b)).toBe(true);
-    }
-    const earlier = plan.sessions.filter(s => s.round === 0).at(-1)!;
-    const later = plan.sessions.find(s => s.round === 1)!;
-    expect(earlier.date < later.date || (earlier.date === later.date && earlier.end <= later.start)).toBe(true);
-    for (const week of new Set(plan.sessions.map(s => s.date))) {
-      const capacity = capacityForWeek(state.settings, week, plan.sessions);
-      expect(capacity.used).toBeLessThanOrEqual(capacity.limit);
-    }
   });
 });
 

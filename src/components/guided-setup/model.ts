@@ -1,14 +1,18 @@
-import { examColors } from '../../domain/appearance';
+import type { ReactNode } from 'react';
 import {
   AppState,
   Exam,
   Exception,
   Material,
+  ScheduleAnswer,
+  ScheduleKind,
   WindowRule,
   addDays,
+  examColors,
   today,
   uid,
 } from '../../domain/model';
+import type { Props } from '../common';
 export type Step =
   | 'exam.name'
   | 'exam.target'
@@ -129,3 +133,35 @@ export function beginAddition(state: AppState, mode: Addition, examId?: string):
   if (existing && existing.step !== 'addition.saved') return state;
   return { ...state, draft: { ...state.draft, [mode]: initialWizard(state, mode, examId) } };
 }
+type GuidedSetupProps = Props & {
+  onGenerate: () => void;
+  mode?: Addition;
+  onClose?: () => void;
+  onAddMaterial?: (id: string) => void;
+  onReview?: () => void;
+  onConfigure?: (kind: string) => void;
+};
+export type QuestionView = { title: string; content: ReactNode; valid: boolean };
+export type StepContext = GuidedSetupProps & {
+  onEditItems: () => void;
+  w: Wizard;
+  exam: (p: Partial<Exam>) => void;
+  win: (p: Partial<WindowRule>) => void;
+  mat: (p: Partial<Material>) => void;
+  patch: (p: Partial<Wizard>) => void;
+  go: (s: Step, p?: Partial<Wizard>) => void;
+  choice: (label: string, selected: boolean, action: () => void) => ReactNode;
+  setting: (key: 'focus' | 'block' | 'rest' | 'buffer', value: number) => void;
+  saveAndGo: (
+    kind: 'exam' | 'window' | 'material' | 'exception',
+    next: Step,
+    partial?: Partial<Wizard>,
+  ) => Promise<void>;
+  answerAndGo: (kind: ScheduleKind, answer: ScheduleAnswer, step: Step) => void;
+  editTimes: boolean;
+  setEditTimes: (v: boolean) => void;
+  otherBuffer: boolean;
+  setOtherBuffer: (v: boolean) => void;
+  savingItem: boolean;
+  materialDraftPending: boolean;
+};

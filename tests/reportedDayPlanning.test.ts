@@ -1,7 +1,7 @@
 import { activePlanWork } from '../src/domain/progressAllocation';
 import { expect, it } from 'vitest';
 import { addDays, initialState, remaining, reported } from '../src/domain/model';
-import { correctProgress, recordProgress } from '../src/domain/progress';
+import { correctProgress, recordProgress } from '../src/domain/progressAdjustment';
 import { approve, propose } from '../src/domain/planner/proposal';
 import { PlanningContext } from '../src/domain/planner/context';
 

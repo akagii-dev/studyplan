@@ -1,5 +1,8 @@
 import { ReactNode, ReactElement, cloneElement, isValidElement, useId } from 'react';
+import { useGameUi } from '../app/uiStyle';
 import { AppState } from '../domain/model';
+import { materialUnit } from '../domain/calendarQuantity';
+import { progressView } from '../domain/progressView';
 import { NumberInput } from './NumberInput';
 import type { InputHTMLAttributes } from 'react';
 export type Update = (fn: (s: AppState) => AppState) => Promise<void>;
@@ -71,4 +74,100 @@ export function useDraft<T>(
       void update((s) => ({ ...s, draft: { ...s.draft, [key]: value } }));
     },
   ];
+}
+/** A warning panel. It is always shown while its condition holds (hiding and folding were removed). */
+export function Warning({
+  title,
+  children,
+  className = '',
+  label,
+}: {
+  id: string;
+  title: string;
+  /** Kept for callers; warnings are no longer hidden per version. */
+  version?: unknown;
+  children: ReactNode;
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <section className={`warning my-5 rounded-[9px] border border-warning-line bg-warning-bg game:rounded-none game:border-2 game:shadow-[6px_6px_0_var(--accent)] px-6 py-5 text-warning wrap-anywhere [&_h3]:[color:inherit] [&_li]:text-[11px] [&_p]:text-[12px] [&_p]:[color:inherit] [&_small]:[color:inherit] ${className}`} aria-label={label ?? title}>
+      <h3 className="m-0 font-[650]">{title}</h3>
+      <div className="warning-content mt-3">{children}</div>
+    </section>
+  );
+}
+
+const quantityWarning = 'quantity-warning font-bold text-error';
+
+export function ProgressValue({ value, layout = 'inline-flex flex-wrap items-baseline gap-x-2.5 gap-y-1', className = '', strongClassName = '', tone = '' }: {
+  value: ReturnType<typeof progressView> & { complete?: boolean };
+  /** Display of the value; a calendar card shows it as one truncated line. */
+  layout?: string;
+  /** Layout from the screen that shows the value. */
+  className?: string;
+  /** Size and layout of the main quantity on that screen. */
+  strongClassName?: string;
+  /** Text color of the main quantity; a warning color takes priority. */
+  tone?: string;
+}) {
+  const alert = value.warning && !value.hasReport;
+  return (
+    <span className={`progress-value ${layout} tabular-nums ${className}`}>
+      {/* Completion is the accent color of the number itself, not an extra mark. */}
+      <strong className={`${strongClassName} ${alert ? quantityWarning : value.complete ? 'text-accent' : tone}`.trim() || undefined}>
+        {value.text}
+      </strong>
+      {value.supplement && <span className={value.warning ? quantityWarning : undefined}>{value.supplement}</span>}
+    </span>
+  );
+}
+
+/** One option of the segmented switch; the current view is filled in the action gray. */
+const switchOption = (active: boolean) =>
+  `min-h-11 min-w-11 max-w-full rounded-none [border:0] px-3.5 py-[9px] text-[1rem] whitespace-normal wrap-anywhere ${
+    active ? 'active bg-action font-[650] text-on-action [box-shadow:none]' : 'bg-transparent text-ink hover:enabled:bg-soft'}`;
+
+/** Game UI: the current view is a slanted ink plate with a signal-color shadow. */
+const switchGameOption = (active: boolean) =>
+  `min-h-11 min-w-11 max-w-full -skew-x-[10deg] rounded-none [border:0] px-3.5 py-[9px] text-[1rem] font-black whitespace-normal wrap-anywhere ${
+    active ? 'active bg-ink text-surface shadow-[3px_3px_0_var(--accent)]' : 'bg-transparent text-ink'}`;
+
+export function ScheduleViewSwitch({ calendar, onSwitch }: { calendar: boolean; onSwitch: () => void }) {
+  const game = useGameUi();
+  const button = game ? switchGameOption : switchOption;
+  return <div className={`ms-auto flex max-w-full flex-wrap whitespace-nowrap max-[600px]:ms-0 ${game ? 'gap-1 p-1' : 'overflow-hidden rounded-control border border-control bg-surface p-0'}`} role="group" aria-label="予定の表示切替">
+    <button className={button(!calendar)} data-return-focus="schedule-week" aria-pressed={!calendar} onClick={() => { if (calendar) onSwitch(); }}>週間予定</button>
+    <button className={button(calendar)} data-return-focus="schedule-calendar" aria-pressed={calendar} onClick={() => { if (!calendar) onSwitch(); }}>カレンダー表示</button>
+  </div>;
+}
+
+/** Unplaced study; the week view shows it as a plain list above the days. */
+export function ShortfallDetails({ state, onReview, inWeek = false }: { state: AppState; onReview?: () => void; inWeek?: boolean }) {
+  const shortfalls = state.plan?.shortfalls ?? [];
+  if (!shortfalls.length) return null;
+  const minutes = shortfalls.reduce((sum, item) => sum + item.minutes, 0);
+  return (
+    <section className={`shortfall-summary mx-0 ${inWeek ? 'mt-3 mb-1' : 'mt-[18px] mb-0 border-t border-t-line pt-3.5'}`} aria-label="未配置の学習">
+      <h2 className={`mx-0 mt-0 mb-2 font-semibold text-ink ${inWeek ? 'text-[1.125rem]' : 'text-[14px]'}`}>
+        未配置 {shortfalls.length}件・{duration(minutes).replace(' ', '')}
+      </h2>
+      <ul className={`mx-0 mt-0 list-none p-0 ${inWeek ? 'mb-0' : 'mb-3.5'}`}>
+        {shortfalls.map((item) => (
+          <li className={inWeek ? 'py-1' : 'border-b border-b-line py-[7px]'} key={`${item.materialId}/${item.round}`}>
+            <div className="flex items-baseline justify-between gap-2.5">
+              <span className={`wrap-anywhere ${inWeek ? 'min-w-0' : ''}`}>
+                {state.settings.materials.find((material) => material.id === item.materialId)
+                  ?.name ?? item.materialId}{' '}
+                · {item.round + 1}周目
+              </span>
+              <strong className="whitespace-nowrap">{item.count}{materialUnit(state.settings.materials.find((material) => material.id === item.materialId)?.unit)}</strong>
+            </div>
+            <p className="mx-0 mt-1 mb-0 text-[.875rem] text-muted">{item.reason}</p>
+          </li>
+        ))}
+      </ul>
+      {onReview && <button onClick={onReview}>予定を確認</button>}
+    </section>
+  );
 }

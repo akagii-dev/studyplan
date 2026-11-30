@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { lanMode } from '../lan';
+import { lanMode } from '../runtime';
 
 /** Dimmed full-window layer that keeps a save dialog in front of the app. */
 export const saveOverlay = 'fixed inset-0 z-1000 grid place-items-center bg-[#18252b88] [&_.card]:m-6 [&_.card]:max-w-[500px]';

@@ -13,6 +13,8 @@ import { exportBackup, isRevisionConflict, loadRevision, loadState, restoreBacku
 import { lanMode } from '../lan';
 import { useCloseAfterSave } from './useCloseAfterSave';
 
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 export function usePersistentAppState() {
   const [state, setState] = useState<AppState | null>(null);
   const dataRef = useRef<AppState | null>(null);
@@ -82,7 +84,7 @@ export function usePersistentAppState() {
         autoReconcileSuppressed.current = false;
       })
       .catch((e) => {
-        if (mounted.current) setStartupError(String(e));
+        if (mounted.current) setStartupError(errorText(e));
       })
       .finally(() => {
         loadRequest.current = null;
@@ -98,7 +100,9 @@ export function usePersistentAppState() {
   }, [initialize]);
   const readSavedState = (retryReconcile = true) => {
     if (recoveryRequest.current) return recoveryRequest.current;
-    setRecovery((previous) => ({ ...previous, checking: true, detail: '' }));
+    // Only an unconfirmed save blocks editing; a plain reload that fails just reports the error.
+    const blocking = unconfirmed.current;
+    if (blocking) setRecovery((previous) => ({ ...previous, checking: true, detail: '' }));
     const request = loadState()
       .then((stored) => {
         revision.current = stored.revision;
@@ -117,12 +121,22 @@ export function usePersistentAppState() {
             '保存済みの内容を読み直しました。最後の変更を確認し、反映されていない場合は入力し直してください。',
           );
       })
-      .catch((error) => setRecovery((previous) => ({ ...previous, checking: false, detail: String(error) })))
+      .catch((error) => {
+        if (blocking) setRecovery((previous) => ({ ...previous, checking: false, detail: errorText(error) }));
+        else showError(`保存済みの内容を読み込めませんでした。${errorText(error)}`);
+      })
       .finally(() => {
         recoveryRequest.current = null;
       });
     recoveryRequest.current = request;
     return request;
+  };
+  // Our own save may have produced the revision a poll reported as someone else's.
+  const clearExternalIfCaughtUp = (savedRevision: number) => {
+    if (externalRef.current !== null && savedRevision >= externalRef.current) {
+      externalRef.current = null;
+      setExternalRevision(null);
+    }
   };
   const update: Props['update'] = (fn) => {
     if (unconfirmed.current)
@@ -194,7 +208,7 @@ export function usePersistentAppState() {
       if (e instanceof PlanningInputError) {
         planningErrorFrom.current = e.from;
         setError(e.message);
-      } else showError(String(e));
+      } else showError(errorText(e));
       return Promise.reject(e);
     }
     dataRef.current = next;
@@ -216,6 +230,7 @@ export function usePersistentAppState() {
         const result = await saveState(next, revision.current);
         revision.current = result.revision;
         setSaved(true);
+        clearExternalIfCaughtUp(result.revision);
       })
       .catch(async (e) => {
         if (generation !== saveGeneration.current) throw e;
@@ -223,11 +238,11 @@ export function usePersistentAppState() {
         unconfirmed.current = true;
         autoReconcileSuppressed.current = true;
         setSaved(false);
-        failedRecordSave.current = { message: String(e), records: next.records.filter(record =>
+        failedRecordSave.current = { message: errorText(e), records: next.records.filter(record =>
           !previousRecords.some(previous => JSON.stringify(previous) === JSON.stringify(record))) };
-        showError(String(e));
+        showError(errorText(e));
         if (lanMode || isRevisionConflict(e))
-          setRecovery({ checking: false, detail: String(e), preserveInput: true, conflict: isRevisionConflict(e) });
+          setRecovery({ checking: false, detail: errorText(e), preserveInput: true, conflict: isRevisionConflict(e) });
         else await readSavedState(false);
         throw e;
       })
@@ -255,17 +270,19 @@ export function usePersistentAppState() {
         dataRef.current = result.data;
         setState(result.data);
         setSaved(true);
+        clearExternalIfCaughtUp(result.revision);
         dismissError();
         autoReconcileSuppressed.current = false;
       })
       .catch(async (e) => {
+        if (generation !== saveGeneration.current) throw e;
         saveGeneration.current += 1;
         unconfirmed.current = true;
         autoReconcileSuppressed.current = true;
         setSaved(false);
-        showError(String(e));
+        showError(errorText(e));
         if (lanMode || isRevisionConflict(e))
-          setRecovery({ checking: false, detail: String(e), preserveInput: true, conflict: isRevisionConflict(e) });
+          setRecovery({ checking: false, detail: errorText(e), preserveInput: true, conflict: isRevisionConflict(e) });
         else await readSavedState(false);
         throw e;
       })
@@ -279,11 +296,6 @@ export function usePersistentAppState() {
     return task;
   };
 
-  const readSaved = async () => {
-    await queue.current;
-    if (unconfirmed.current) throw new Error('保存状態を確認してから書き出してください。');
-    return (await loadState()).data;
-  };
   const reloadLatest = async () => {
     if (exclusive.current) return;
     exclusive.current = true;
@@ -298,13 +310,15 @@ export function usePersistentAppState() {
       const current = await loadRevision();
       if (!mounted.current) return;
       setConnectionError('');
+      // A save that ran meanwhile explains the newer revision; it is not an external update.
+      if (pendingSaves.current || exclusive.current || unconfirmed.current) return;
       // Never adopt a revision without its data, or replace an in-flight/local form.
       if (current !== null && current > revision.current && before === revision.current) {
         externalRef.current = current;
         setExternalRevision(current);
       }
     } catch (error) {
-      if (mounted.current && lanMode) setConnectionError(String(error));
+      if (mounted.current && lanMode) setConnectionError(errorText(error));
     } finally { checkingRevision.current = false; }
   };
   useEffect(() => {
@@ -365,7 +379,6 @@ export function usePersistentAppState() {
     closeWithoutSaving,
     readSavedState: reloadLatest,
     restore,
-    readSaved,
     exportSaved,
     externalRevision,
     connectionError,

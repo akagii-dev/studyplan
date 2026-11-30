@@ -2,7 +2,7 @@ import { ReactNode } from 'react';
 import { Exam, Material, ScheduleAnswer, ScheduleKind, WindowRule } from '../../domain/model';
 import { Props } from '../common';
 import { Addition, Step, Wizard } from './model';
-export type GuidedSetupProps = Props & {
+type GuidedSetupProps = Props & {
   onGenerate: () => void;
   mode?: Addition;
   onClose?: () => void;

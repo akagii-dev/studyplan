@@ -78,9 +78,15 @@ export function removeFinishedExams(state: AppState, date: DateKey): AppState {
   const material = state.draft.material as { id?: string } | undefined;
   const staleExam = !!exam?.id && examIds.has(exam.id);
   const staleMaterial = !!material?.id && materialIds.has(material.id);
+  const nextSettings = settingsWithout(state.settings);
+  // With no exam left nothing can be adjusted, so a saved warning about it would never resolve.
+  const noExamLeft = nextSettings.exams.length === 0;
+  const draft = noExamLeft
+    ? { ...state.draft, planReconciliation: undefined, progressAdjustment: undefined }
+    : state.draft;
   return {
     ...state,
-    settings: settingsWithout(state.settings),
+    settings: nextSettings,
     records: state.records.filter((r) => !materialIds.has(r.materialId)),
     plan: state.plan && planWithout(state.plan),
     history: state.history.map(planWithout),
@@ -93,10 +99,10 @@ export function removeFinishedExams(state: AppState, date: DateKey): AppState {
     // An open edit form of a removed item would add it back on save.
     draft: staleExam || staleMaterial
       ? {
-          ...state.draft,
+          ...draft,
           ...(staleExam ? { exam: undefined } : {}),
           ...(staleMaterial ? { material: undefined } : {}),
         }
-      : state.draft,
+      : draft,
   };
 }

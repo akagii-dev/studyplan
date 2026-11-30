@@ -1,5 +1,8 @@
 import { AppState, DateKey, addDays, weekday } from './model';
-import { todayStudyRows } from './todayProgress';
+import { calendarQuantity } from './calendarQuantity';
+import { isArchivedPlanDate } from './planDisplay';
+import { studyProgressView } from './studyProgress';
+import { applyOffsets, todayStudyRows } from './todayProgress';
 
 /**
  * A Screen Time passcode kept by the app: the user enters it on their phone without learning it,
@@ -43,9 +46,34 @@ function secureRandom() {
   return value[0] / 2 ** 32;
 }
 
+/**
+ * The rows of a day a restart has archived. The ordinary view hides them, but the day was planned
+ * and missed or cleared back then, so it is judged by the saved comparison basis, not by the restart.
+ */
+function archivedDayRows(state: AppState, date: DateKey) {
+  const minutes = (settings: AppState['settings'] | undefined, materialId: string, round: number) =>
+    settings?.materials.find((m) => m.id === materialId)?.rounds[round]?.minutes;
+  const minutesPerUnit = (materialId: string, round: number) =>
+    minutes(state.plan?.settingsSnapshot, materialId, round) ?? minutes(state.settings, materialId, round) ?? 0;
+  const all = calendarQuantity(state, date, date).rows;
+  const planned = all.filter((row) => (row.planned ?? 0) > 0);
+  const unplanned = all.filter((row) => !((row.planned ?? 0) > 0) && row.reported && row.actual > 0)
+    .map((row) => ({ amount: row.actual, minutesPerUnit: minutesPerUnit(row.materialId, row.round) }));
+  return applyOffsets(
+    planned.map((row) => ({
+      ...row,
+      minutesPerUnit: minutesPerUnit(row.materialId, row.round),
+      progress: studyProgressView(state, row, date, date),
+    })),
+    state.dayOffsets?.[date] ?? [],
+    unplanned,
+  );
+}
+
 /** A day counts as cleared when every planned row is complete; a day with nothing planned counts too. */
 export const dayCleared = (state: AppState, date: DateKey) =>
-  todayStudyRows(state, date).every((row) => row.progress.complete);
+  (state.plan && isArchivedPlanDate(state, date) ? archivedDayRows(state, date) : todayStudyRows(state, date))
+    .every((row) => row.progress.complete);
 
 export const mondayOf = (date: DateKey) => addDays(date, -((weekday(date) + 6) % 7));
 

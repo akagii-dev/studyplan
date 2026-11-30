@@ -18,7 +18,7 @@ import { calendarQuantity } from '../src/domain/calendarQuantity';
 import { capacityForDate, capacityForWeek } from '../src/domain/planner/capacity';
 import { generatePlan } from '../src/domain/planner/generate';
 import { startOfWeek } from '../src/domain/calendar';
-import { createProgressBaseline, reflectProgress } from '../src/domain/progressReflection';
+import { createProgressBaseline } from '../src/domain/progressReflection';
 import { approve, propose } from '../src/domain/planner/proposal';
 import { parseBackup } from '../src/domain/backup';
 import { validateSettings } from '../src/domain/planner/validation';
@@ -766,8 +766,11 @@ it('仕切り直しで復習期間を再確保し、学習を復習日へ混入�
 
 it('旧形式で前倒し消化済みの0問予定を、日付越えだけで有効予定へ戻さない', () => {
   const initial = adjustmentFixture();
-  initial.records = [adjustmentReport(12)];
-  const legacy = reflectProgress(initial);
+  const legacy = structuredClone(initial);
+  legacy.records = [adjustmentReport(12)];
+  const book1 = legacy.plan!.sessions.find((s) => s.id === 'book-1')!;
+  book1.count = 0;
+  book1.end = book1.start;
   expect(legacy.plan!.sessions.find((s) => s.id === 'book-1')!.count).toBe(0);
   const context = { ...adjustmentContext, date: addDays(day, 1) };
   const plan = allocateProgress(prepareAdjustment(legacy, context), context).plan;

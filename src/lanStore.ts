@@ -20,7 +20,7 @@ export function setLanKey(key: string): void {
   try { localStorage.setItem(keyName, memoryKey); }
   catch { /* A storage-restricted browser can still connect for this session. */ }
 }
-export class LanError extends Error {
+class LanError extends Error {
   constructor(message: string, readonly code: string) { super(message); }
 }
 export async function lanCall<T>(command: string, args: object = {}): Promise<T> {

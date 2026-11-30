@@ -1,6 +1,6 @@
 {
   "name": "studyplan",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -45,7 +45,6 @@
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^4.7.0",
     "eslint": "^10.11.0",
-    "ical.js": "^2.2.1",
     "jsqr": "^1.4.0",
     "pngjs": "^7.0.0",
     "prettier": "^3.9.8",

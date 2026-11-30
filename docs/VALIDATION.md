@@ -7,7 +7,6 @@
 - `pnpm verify`：lint・型検査・単体テスト・通常ビルド。
 - `pnpm verify:ui`：デモをビルドし、隔離ブラウザーで画面横断テストとカレンダー部品テストを行う（Windowsでは`PLAYWRIGHT_CHANNEL=msedge`）。SQLiteや保存ダイアログの実機試験の代わりにはならない。
 - `pnpm test:ui`：Windows/Tauriの実機テスト。専用SQLite（`.test-data/`）だけを使う。
-- `pnpm verify:lan`：LAN版を専用DBとデバッグブリッジで確かめる。
 
 ## まだ確認できていないこと
 
@@ -16,6 +15,12 @@
 - スクリーンリーダーでの読み上げ。
 
 ## 各版の記録
+
+### v2.2.2（2026-11-30、ThinkPad-E14）
+
+- 今日からの仕切り直しで先行枠に記録があるときの順序違反判定と未配置理由、明日以降からの仕切り直し後のスクリーンタイム過去日判定、全試験終了後の古い調整警告残留、記録日の暦日検査、記録送信時の入力フォーカス復帰、保存フックの外部更新誤検知とエラー表記、Rustストレージコマンドの`spawn_blocking`化・SQLite WAL上限設定・LAN定数時間比較、CI・スモーク試験・仕様書を整備し、廃止済みのCLIヘルパー残骸・旧前倒し反映コード・到達不能テスト・不要依存を削除。
+- `pnpm verify`成功（491件）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui`成功（78件）、`pnpm demo:smoke`成功、`cargo test`成功（43件）、`cargo clippy --all-targets -- -D warnings`成功、`pnpm test:ui`成功（15件・スキップ1件）。
+- 未実施：配布インストーラーの起動・インストール試験（隔離アカウント）、iPhone実機のSafari・ホーム画面と他端末からのLAN接続、スクリーンリーダーでの読み上げ。
 
 ### v2.2.1（2026-11-21、ThinkPad-E14）
 

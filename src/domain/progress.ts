@@ -1,4 +1,4 @@
-import { AppState, Progress, remaining } from './model';
+import { AppState, Progress, isDateKey, remaining } from './model';
 export function recordProgress(state: AppState, entry: Progress): AppState {
   if (state.records.some((r) => r.id === entry.id)) return state;
   validateEntry(state, entry);
@@ -11,7 +11,7 @@ function validateEntry(state: AppState, entry: Progress) {
     throw new Error('問題数は0以上の整数にしてください。');
   if (entry.count > remaining(state, entry.materialId, entry.round))
     throw new Error('残り問題数を超えています。');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) throw new Error('記録日を指定してください。');
+  if (!isDateKey(entry.date)) throw new Error('記録日を指定してください。');
 }
 export function correctProgress(
   state: AppState,

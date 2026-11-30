@@ -326,6 +326,25 @@ it('今日から仕切り直すとき、順序に反する経過済みの枠に�
   expect(() => recordAndAdjust(state, adjustmentReport(1), context)).not.toThrow();
 });
 
+it('今日の1周目を記録済みで2周目の経過済みの枠がある昼の仕切り直しでも、1周目の残りを未配置にしない', () => {
+  // The recorded round-1 slot no longer holds unrecorded work, so it must not satisfy the order
+  // check for the passed round-2 slot; otherwise the rest of round 1 could never precede it.
+  const context = adjustmentContext;
+  const source = adjustmentFixture(addDays(context.date, -1));
+  source.settings.materials[0].rounds[0].completed = 18;
+  source.plan!.sessions.push({
+    ...source.plan!.sessions.find((s) => s.id === 'book-1')!,
+    id: 'book-passed-round-2', start: 570, end: 588, round: 1,
+  });
+  source.plan!.settingsSnapshot = structuredClone(source.settings);
+  source.plan!.progressBaseline = createProgressBaseline(source.plan!, source.records);
+  const recorded = recordAndAdjust(source, adjustmentReport(6), context);
+  const state = approve(proposeRestart(recorded, context.date, context), false, context);
+  expect(state.plan!.shortfalls).toEqual([]);
+  expect(state.plan!.conflicts).toEqual([]);
+  expect(state.plan!.sessions.some((s) => s.id === 'book-passed-round-2')).toBe(false);
+});
+
 for (const offset of [1]) {
   it.each(['unreported', 'zero', 'recorded', 'cancelled'] as const)(
     `${offset}日後から仕切り直した当日の%sは有効な予定・実績だけを全予定画面に表示する`,

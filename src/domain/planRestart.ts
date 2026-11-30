@@ -1,4 +1,4 @@
-import { AppState, Plan, isDateKey, remaining } from './model';
+import { AppState, Plan, Session, isDateKey, remaining } from './model';
 import { activePlanWork, workKey } from './progressAllocation';
 import { PlanningContext } from './planner/context';
 import { generatePlan } from './planner/generate';
@@ -23,18 +23,51 @@ export function calculateRestart(state: AppState, from: string, context: Plannin
   const sessions = (state.plan?.sessions ?? []).filter((s) =>
     s.date < context.date || s.fixed ||
     (keepToday && s.date === context.date && s.start < notBefore && (s.kind === 'review' || s.count > 0)));
-  // A passed slot ahead of an unfinished predecessor cannot stay: the predecessor
-  // could never be placed before it, so the order would block the whole restart.
-  if (keepToday)
-    for (const s of sessions
-      .filter((s) => !s.fixed && s.kind === 'study' && s.date === context.date && s.start < notBefore)
-      .sort((a, b) => a.start - b.start))
-      if (fixedOrderIssue(state, s, sessions, context.date)) sessions.splice(sessions.indexOf(s), 1);
+  const active = new Map(activePlanWork(state, context.date).map((s) => [s.id, s.count]));
   const budgets = Object.fromEntries(
     state.settings.materials.flatMap((m) =>
       m.rounds.map((_, round) => [workKey(m.id, round), remaining(state, m.id, round)]),
     ),
   );
+  // A passed slot ahead of an unfinished predecessor cannot stay: the predecessor
+  // could never be placed before it, so the order would block the whole restart.
+  // Only the slot's unrecorded work counts: a slot whose work is already recorded today
+  // satisfies nothing for its successors, and one with nothing left is today's actual.
+  if (keepToday) {
+    const passed = (s: Session) => s.kind === 'study' && s.date === context.date && s.start < notBefore;
+    const recordedToday = new Map<string, number>();
+    for (const r of state.records)
+      if (!r.cancelled && r.date === context.date) {
+        const key = workKey(r.materialId, r.round);
+        recordedToday.set(key, (recordedToday.get(key) ?? 0) + r.count);
+      }
+    // The same rule as generatePlan: records of today use the earlier slots up first.
+    const left = { ...budgets };
+    const todayUnrecorded = new Map<string, number>();
+    for (const s of sessions.filter((s) => passed(s) && s.count > 0).sort((a, b) => a.start - b.start)) {
+      const key = workKey(s.materialId, s.round);
+      if (!(key in left)) continue;
+      const recorded = recordedToday.get(key) ?? 0;
+      const consumed = Math.min(recorded, s.count);
+      recordedToday.set(key, recorded - consumed);
+      const take = Math.min(s.count - consumed, Math.max(0, left[key]));
+      if (take <= 0) continue;
+      left[key] -= take;
+      todayUnrecorded.set(s.id, take);
+    }
+    const sized = (s: Session) =>
+      passed(s) ? { ...s, count: todayUnrecorded.get(s.id) ?? 0 }
+        : s.kind === 'study' && s.fixed ? { ...s, count: active.get(s.id) ?? 0 } : s;
+    const checked = sessions.map(sized).filter((s) => s.kind !== 'study' || s.count > 0);
+    for (const s of sessions
+      .filter((s) => !s.fixed && passed(s) && (todayUnrecorded.get(s.id) ?? 0) > 0)
+      .sort((a, b) => a.start - b.start)) {
+      const sizedSession = sized(s);
+      if (!fixedOrderIssue(state, sizedSession, checked, context.date)) continue;
+      sessions.splice(sessions.indexOf(s), 1);
+      checked.splice(checked.findIndex((c) => c.id === s.id), 1);
+    }
+  }
   const plan = generatePlan(state, from, true, notBefore, 'balanced', context, {
     sessions,
     remaining: budgets,
@@ -44,7 +77,6 @@ export function calculateRestart(state: AppState, from: string, context: Plannin
   });
   plan.allocationStart = from;
   if (keepToday) plan.keepsTodayBeforeStart = true;
-  const active = new Map(activePlanWork(state, context.date).map((s) => [s.id, s.count]));
   for (const fixed of sessions.filter(
     (s) =>
       s.fixed &&

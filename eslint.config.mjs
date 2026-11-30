@@ -6,6 +6,7 @@ export default defineConfig(
   {
     ignores: [
       'dist/**',
+      'dist-lan/**',
       'release/**',
       '.test-data/**',
       'test-results/**',
@@ -25,7 +26,7 @@ export default defineConfig(
   {
     files: [
       'src/app/{Dashboard,Future}.tsx',
-      'src/components/{Calendar,CalendarDaySummary,CalendarQuantity,TodayRecorder,WeeklyReport}.tsx',
+      'src/components/{Calendar,CalendarDaySummary,CalendarQuantity,TodayRecorder}.tsx',
     ],
     rules: {
       'no-restricted-imports': [
@@ -47,7 +48,6 @@ export default defineConfig(
     files: [
       'src/components/Calendar*.tsx',
       'src/app/Future.tsx',
-      'src/components/WeeklyReport.tsx',
     ],
     rules: {
       'no-restricted-syntax': [

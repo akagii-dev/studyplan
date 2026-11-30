@@ -20,7 +20,7 @@ export const StudyRecordMemory = createContext<RecordMemory | null>(null);
 export function createRecordMemory(): RecordMemory {
   return { values: new Map(), requests: new Map(), sending: new Set(), revisions: new Map(), version: 0, listeners: new Set() };
 }
-export function notifyRecordMemory(memory: RecordMemory) {
+function notifyRecordMemory(memory: RecordMemory) {
   memory.version += 1;
   memory.listeners.forEach((listener) => listener());
 }

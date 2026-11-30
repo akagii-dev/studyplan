@@ -262,6 +262,15 @@ fn header<'a>(request: &'a Request<Incoming>, name: &str) -> Option<&'a str> {
     }
     Some(value)
 }
+// Compares the whole expected secret regardless of where the bytes first differ.
+fn same_secret(given: &str, expected: &str) -> bool {
+    let (given, expected) = (given.as_bytes(), expected.as_bytes());
+    let mut diff = given.len() ^ expected.len();
+    for (i, byte) in expected.iter().enumerate() {
+        diff |= usize::from(given.get(i).copied().unwrap_or(0) ^ byte);
+    }
+    diff == 0
+}
 fn asset_type(name: &str) -> &'static str {
     match name.rsplit('.').next().unwrap_or("") {
         "html" => "text/html; charset=utf-8",
@@ -314,7 +323,9 @@ async fn handle_inner(request: Request<Incoming>, shared: Arc<Shared>) -> Reply 
         if request.method() != hyper::Method::POST {
             return error(StatusCode::METHOD_NOT_ALLOWED, "POSTを使用してください。");
         }
-        if header(&request, "authorization") != Some(format!("Bearer {}", shared.key).as_str()) {
+        if !header(&request, "authorization")
+            .is_some_and(|value| same_secret(value, &format!("Bearer {}", shared.key)))
+        {
             return error(StatusCode::UNAUTHORIZED, "接続キーを確認してください。");
         }
         if !METHODS.contains(&method) {
@@ -437,6 +448,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = Database::new(Ok(dir.path().join("studyplan.sqlite3")));
         (dir, db)
+    }
+    #[test]
+    fn secret_comparison_accepts_only_the_exact_key() {
+        assert!(same_secret("Bearer abc", "Bearer abc"));
+        for wrong in ["Bearer abd", "Bearer ab", "Bearer abcd", "", "Bearer abc "] {
+            assert!(!same_secret(wrong, "Bearer abc"), "{wrong:?}");
+        }
     }
     async fn launch(db: Database) -> Running {
         start_listener("127.0.0.1:0".parse().unwrap(), db)

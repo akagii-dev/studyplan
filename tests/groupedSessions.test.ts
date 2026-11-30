@@ -528,7 +528,7 @@ describe('未来全量の水位回帰', () => {
     state.settings.materials[0].rounds.push({ completed: 0, minutes: second });
     const original = structuredClone(state);
     const plan = generateRetained(state, date, true, 0, 'balanced', calculationContext, {
-      sessions: [], remaining: { '["m",0]': 610, '["m",1]': 610 }, dailyQuantityBalance: true, preserveSessionBoundaries: true,
+      sessions: [], remaining: { '["m",0]': 610, '["m",1]': 610 }, dailyQuantityBalance: true,
     });
     const counts = Array.from({ length: 30 }, (_, i) => plan.sessions.filter(s => s.date === addDays(date, i)).reduce((n,s)=>n+s.count,0));
     expect(plan.shortfalls).toEqual([]);

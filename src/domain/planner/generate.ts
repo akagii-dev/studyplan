@@ -32,8 +32,6 @@ export interface RetainedAllocation {
   keepTodayBeforeStart?: boolean;
   /** An explicit restart may use the remainder of a reported, but unfinished day. */
   allowReportedDay?: boolean;
-  /** Targeted adjustment keeps unrelated retained sessions separate from new work. */
-  preserveSessionBoundaries?: boolean;
   /** Explicit redistribution balances final daily quantities; ordinary adjustment keeps its scope. */
   dailyQuantityBalance?: boolean;
 }
@@ -256,6 +254,9 @@ export function generatePlan(
     let first = { date: from, time: notBefore }, last = { date: deadline(task), time: 1440 };
     if (retention) for (const session of kept) {
       if (session.kind !== 'study' || session.count <= 0 || session.date < from) continue;
+      // A passed slot of today whose work is already recorded holds nothing to order, like a past slot.
+      if (retention?.keepTodayBeforeStart && session.date === from && session.start < notBefore &&
+        !todayReserve.has(session.id)) continue;
       const other = tasks.find((t) => t.m.id === session.materialId && t.round === session.round);
       if (!other) continue;
       if (precedes(other, task) && (session.date > first.date ||
@@ -300,18 +301,17 @@ export function generatePlan(
     cap: Capacity,
     start: number,
   ) => {
-    const neighbour =
-      retention && !retention.preserveSessionBoundaries
-        ? sessionsOn(cap.date).find(
-            (x) =>
-              x.kind === 'study' &&
-              !x.fixed &&
-              x.materialId === t.m.id &&
-              x.round === t.round &&
-              Math.abs(x.end - start) < EPS &&
-              cap.slots.some(([lo, hi]) => x.start >= lo - EPS && start < hi - EPS),
-          )
-        : undefined;
+    const neighbour = retention
+      ? sessionsOn(cap.date).find(
+          (x) =>
+            x.kind === 'study' &&
+            !x.fixed &&
+            x.materialId === t.m.id &&
+            x.round === t.round &&
+            Math.abs(x.end - start) < EPS &&
+            cap.slots.some(([lo, hi]) => x.start >= lo - EPS && start < hi - EPS),
+        )
+      : undefined;
     const minimum = neighbour
       ? Math.max(0, policy.minimum - (neighbour.end - neighbour.start))
       : policy.minimum;
@@ -736,7 +736,6 @@ export function generatePlan(
     // it for the adjacent merge below instead of moving it to another date.
     if (
       retention &&
-      !retention.preserveSessionBoundaries &&
       kept.some(
         (x) =>
           !x.fixed &&
@@ -831,7 +830,6 @@ export function generatePlan(
     if (
       ((!keptIds.has(a.id) && !keptIds.has(b.id)) ||
         (retention &&
-          !retention.preserveSessionBoundaries &&
           !a.fixed &&
           !b.fixed &&
           (!keptIds.has(a.id) || !keptIds.has(b.id)))) &&
@@ -909,6 +907,20 @@ export function generatePlan(
     );
     if (predecessor)
       return `先行する「${predecessor.m.name}」${predecessor.round + 1}周目が未完了のため、${due}までに配分できません。`;
+    // Slots after a kept successor are free in time but cannot hold this work: it must precede it.
+    const { last } = taskBounds.get(t)!;
+    if (last.date < due || last.time < 1440) {
+      const usable = open
+        .flatMap((day) => day.slots.map(([start, end]) => taskInterval(t, day.date, start, end)))
+        .reduce((sum, interval) => sum + (interval ? interval[1] - interval[0] : 0), 0);
+      if (usable + EPS < need) {
+        const successor = kept.find(
+          (x) => x.kind === 'study' && x.count > 0 && x.date === last.date && x.start === last.time,
+        );
+        const name = state.settings.materials.find((m) => m.id === successor?.materialId)?.name;
+        return `${due}までの空き枠はありますが、${name ? `後続の「${name}」${successor!.round + 1}周目の予定` : '後続の予定'}より前に置ける枠が足りず、${need}分が未配置です。`;
+      }
+    }
     return `${due}までに${need}分が未配置です。残る空き枠は${Math.floor(total)}分、1問に${t.minutes}分必要です。`;
   };
   const plan: Plan = {

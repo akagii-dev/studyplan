@@ -1,4 +1,4 @@
-import { reflectProgressSafely } from '../src/domain/progressReflection';
+import { recordAndAdjust, correctAndAdjust } from '../src/domain/progressAdjustment';
 import { afterEach, expect, it, vi } from 'vitest';
 import { studentFixture } from './fixtures/student';
 import {
@@ -8,7 +8,6 @@ import {
   capacityForDate,
   capacityForWeek,
 } from '../src/domain/planning';
-import { recordProgress, correctProgress } from '../src/domain/progress';
 import { addDays } from '../src/domain/model';
 import { overlapsBusy } from '../src/domain/planAudit';
 import { fixedTimeIssue } from '../src/domain/planConstraints';
@@ -104,14 +103,15 @@ it('承認待ちの条件変更は、記録・訂正・取消で消さず新し�
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
+  const ctx = { timestamp: `${from}T06:00:00.000Z`, date: from, minute: 360, idPrefix: 'test' };
   for (const change of [
-    () => recordProgress(s, entry),
-    () => correctProgress(s, entry.id, 1),
-    () => correctProgress(s, entry.id, 1, true),
+    () => recordAndAdjust(s, entry, ctx),
+    () => correctAndAdjust(s, entry.id, 1, false, ctx),
+    () => correctAndAdjust(s, entry.id, 1, true, ctx),
   ]) {
     const before = s;
     const proposalId = before.proposal!.plan.id;
-    s = reflectProgressSafely(change());
+    s = change();
     expect(s.settings.buffer).toBe(0.2);
     expect(s.proposal?.plan.settingsSnapshot?.buffer).toBe(0.3);
     expect(s.proposal?.plan.settingsSnapshot?.materials[1].rounds[0].minutes).toBe(45);
@@ -203,7 +203,12 @@ it('記録で候補の総問題数を超えても、実績を保存して未承�
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  const next = reflectProgressSafely(recordProgress(s, entry));
+  const next = recordAndAdjust(s, entry, {
+    timestamp: `${from}T06:00:00.000Z`,
+    date: from,
+    minute: 360,
+    idPrefix: 'test',
+  });
   expect(next.records).toContainEqual(entry);
   expect(next.settings.materials[1].total).toBe(37);
   expect(next.proposal!.plan.settingsSnapshot!.materials[1].total).toBe(8);

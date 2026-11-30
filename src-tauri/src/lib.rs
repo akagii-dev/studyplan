@@ -1,7 +1,7 @@
 mod backup;
 mod database;
 mod db;
-pub mod lan_bridge;
+mod lan_bridge;
 mod lan_host;
 mod lan_interfaces;
 mod window_state;
@@ -27,19 +27,29 @@ async fn lan_host_stop(
 ) -> Result<lan_host::Status, String> {
     host.stop().await
 }
+// SQLite, file and schema work runs on the blocking pool so commands never stall async workers.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+}
 #[tauri::command]
-fn save_window_state(window: tauri::Window) -> Result<(), String> {
-    window_state::persist(&window)
+async fn save_window_state(window: tauri::Window) -> Result<(), String> {
+    // Window getters hop to the UI thread, so persist must not run on it (this one is not).
+    blocking(move || window_state::persist(&window)).await
 }
 #[tauri::command]
 async fn load_state(db: tauri::State<'_, Database>) -> Result<Option<db::Envelope>, String> {
-    db.with(|conn| db::load(conn))
+    let db = db.inner().clone();
+    blocking(move || db.with(|conn| db::load(conn))).await
 }
 #[tauri::command]
-fn revision(db: tauri::State<'_, Database>) -> Result<i64, String> {
-    db.with(|conn| db::revision(conn))
+async fn revision(db: tauri::State<'_, Database>) -> Result<i64, String> {
+    let db = db.inner().clone();
+    blocking(move || db.with(|conn| db::revision(conn))).await
 }
-// Storage commands are async so large states never block the window's main thread.
 #[tauri::command]
 async fn commit_state(
     db: tauri::State<'_, Database>,
@@ -49,18 +59,26 @@ async fn commit_state(
     removed: Vec<String>,
     history_prefix: Option<usize>,
 ) -> Result<i64, String> {
-    db.with(|conn| {
-        db::commit_changes(conn, expected, &request_id, changes, removed, history_prefix)
+    let db = db.inner().clone();
+    blocking(move || {
+        db.with(|conn| {
+            db::commit_changes(conn, expected, &request_id, changes, removed, history_prefix)
+        })
     })
+    .await
 }
 #[tauri::command]
 async fn export_backup(db: tauri::State<'_, Database>, path: String) -> Result<(), String> {
-    let file = db.with(|conn| backup::packet(conn))?;
-    backup::write_file(std::path::Path::new(&path), &file)
+    let db = db.inner().clone();
+    blocking(move || {
+        let file = db.with(|conn| backup::packet(conn))?;
+        backup::write_file(std::path::Path::new(&path), &file)
+    })
+    .await
 }
 #[tauri::command]
 async fn validate_backup(text: String) -> Result<(), String> {
-    backup::parse(&text).map(|_| ())
+    blocking(move || backup::parse(&text).map(|_| ())).await
 }
 #[tauri::command]
 async fn restore_backup(
@@ -69,14 +87,19 @@ async fn restore_backup(
     request_id: String,
     text: String,
 ) -> Result<db::Envelope, String> {
-    let file = backup::parse(&text)?;
-    db.with(|conn| db::restore(conn, expected, &request_id, file["data"].clone()))
+    let db = db.inner().clone();
+    blocking(move || {
+        let file = backup::parse(&text)?;
+        db.with(|conn| db::restore(conn, expected, &request_id, file["data"].clone()))
+    })
+    .await
 }
 #[tauri::command]
 async fn load_restore_point(
     db: tauri::State<'_, Database>,
 ) -> Result<Option<serde_json::Value>, String> {
-    db.with(|conn| backup::recovery(conn))
+    let db = db.inner().clone();
+    blocking(move || db.with(|conn| backup::recovery(conn))).await
 }
 #[tauri::command]
 async fn undo_restore(
@@ -84,10 +107,14 @@ async fn undo_restore(
     expected: i64,
     request_id: String,
 ) -> Result<db::Envelope, String> {
-    db.with(|conn| {
-        let previous = backup::recovery(conn)?.ok_or("復元前のデータがありません。")?;
-        db::restore(conn, expected, &request_id, previous["data"].clone())
+    let db = db.inner().clone();
+    blocking(move || {
+        db.with(|conn| {
+            let previous = backup::recovery(conn)?.ok_or("復元前のデータがありません。")?;
+            db::restore(conn, expected, &request_id, previous["data"].clone())
+        })
     })
+    .await
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

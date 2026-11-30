@@ -125,6 +125,8 @@ export function TodayRecorder({ state, update, target }: Props & { target?: Reco
     setErrors((current) => ({ ...current, [id]: '' }));
     setSavedRecord(null);
     const text = drafts[id] ?? '';
+    // Disabling the input while saving drops focus; a row that stays open gets it back below.
+    const hadFocus = !!event && !!inputRefs.current.get(id)?.form?.contains(document.activeElement);
     try {
       const result = await record({ date, materialId, round, text });
       if (!result) return;
@@ -133,7 +135,23 @@ export function TodayRecorder({ state, update, target }: Props & { target?: Reco
       setSavedRecord(result);
     } catch (error) {
       setErrors((current) => ({ ...current, [id]: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      if (hadFocus) restoreInputFocus(id);
     }
+  }
+  /** Waits for the re-enabled input; a closed (inert) row is left to its disclosure heading. */
+  function restoreInputFocus(id: string, frames = 5) {
+    window.requestAnimationFrame(() => {
+      const input = inputRefs.current.get(id);
+      if (!input || input.form?.inert) return;
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      if (input.disabled) {
+        if (frames > 1) restoreInputFocus(id, frames - 1);
+        return;
+      }
+      input.focus({ preventScroll: true });
+    });
   }
 
   return (

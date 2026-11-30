@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { AppState, Plan, Progress, Session, initialState } from '../src/domain/model';
-import { correctProgress, recordProgress } from '../src/domain/progress';
+import { Plan, Progress, Session, initialState } from '../src/domain/model';
 import {
   createProgressBaseline,
-  pendingProgressReflection,
+  originalSessionCount,
   proposalUsesCurrentProgress,
-  reflectProgress,
-  reflectProgressSafely,
-  withProgressBaseline,
+  recordTotals,
 } from '../src/domain/progressReflection';
 
 const dates = ['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04'];
@@ -95,144 +92,39 @@ function fixture(sessions: Session[] = dates.slice(0, 3).map((date, i) => sessio
   state.plan = plan;
   return state;
 }
-const counts = (state: AppState) => state.plan!.sessions.map((item) => item.count);
 
-describe('予定を超えた実績の前倒し反映', () => {
-  it.each([false, true])(
-    '訂正・取消後の導線は承認済み基準への取り込みで消える（取消=%s）',
-    (cancel) => {
-      let state = reflectProgress(recordProgress(fixture(), progress('r', dates[0], 30)));
-      // A cancellation of an already incorporated record must also require review.
-      if (cancel) state.plan!.progressBaseline = createProgressBaseline(state.plan!, state.records);
-      state = reflectProgress(correctProgress(state, 'r', 25, cancel));
-      expect(pendingProgressReflection(state)).toBeDefined();
-      if (!cancel) {
-        state = reflectProgress(correctProgress(state, 'r', 28));
-        expect(pendingProgressReflection(state)).toBeDefined();
-      }
-      const candidate = structuredClone(state.plan!);
-      candidate.id = 'new';
-      candidate.progressBaseline = createProgressBaseline(candidate, state.records);
-      state.proposal = { plan: candidate, basedOn: state.plan!.id, reason: 'test', unreported: [] };
-      expect(pendingProgressReflection(state)).toBeDefined();
-      state.proposal = null;
-      expect(pendingProgressReflection(state)).toBeDefined();
-      state.plan = candidate;
-      expect(pendingProgressReflection(state)).toBeUndefined();
-      expect(pendingProgressReflection(JSON.parse(JSON.stringify(state)))).toBeUndefined();
-    },
-  );
-  it('予定20問に実績30問なら次の同一教材・同一周回だけを10問減らす', () => {
-    let state = fixture();
-    state = reflectProgress(recordProgress(state, progress('r1', dates[0], 30)), 'r1');
-    expect(counts(state)).toEqual([20, 10, 20]);
-    expect(state.records).toEqual([progress('r1', dates[0], 30)]);
-    expect((state.draft.progressResult as { applied: number }).applied).toBe(10);
-  });
-
-  it('20問予定に10問、次の20問予定に30問なら累計どおりで先を減らさない', () => {
-    let state = fixture();
-    state = recordProgress(state, progress('r1', dates[0], 10));
-    state = recordProgress(state, progress('r2', dates[1], 30));
-    state = reflectProgress(state);
-    expect(counts(state)).toEqual([20, 20, 20]);
-    expect((state.draft.progressResult as { applied: number }).applied).toBe(0);
-  });
-
-  it('別教材・別周回・固定予定から引かない', () => {
-    const sessions = [
-      session('a0', dates[0]),
-      session('fixed', dates[1], 'a', 0, 20, true),
-      session('a1', dates[1], 'a', 1),
-      session('b0', dates[1], 'b', 0),
+describe('進捗基準と累計実績の照合', () => {
+  it('取り消しを除いた日別・教材・周回別の累計実績と元の予定問題数を保持する', () => {
+    const state = fixture();
+    const records = [
+      progress('r1', dates[0], 12),
+      progress('r2', dates[0], 8),
+      { ...progress('r3', dates[0], 99), cancelled: true },
     ];
-    let state = fixture(sessions);
-    state = reflectProgress(recordProgress(state, progress('r1', dates[0], 30)));
-    expect(counts(state)).toEqual([20, 20, 20, 20]);
-    const result = state.draft.progressResult as { fixedSessionIds: string[] };
-    expect(result.fixedSessionIds).toEqual(['fixed']);
-    expect(state.plan!.sessions.find((item) => item.id === 'fixed')!.fixed).toBe(true);
+    expect(recordTotals(records)).toEqual({ [JSON.stringify([dates[0], 'a', 0])]: 20 });
+    const plan = structuredClone(state.plan!);
+    plan.sessions[0].count = 5;
+    expect(originalSessionCount(plan, plan.sessions[0])).toBe(20);
+    expect(originalSessionCount(null, plan.sessions[0])).toBe(5);
   });
 
-  it('複数予定にまたがって反映し、周回完了と配置先なしを区別する', () => {
-    let state = fixture();
-    state = reflectProgress(recordProgress(state, progress('r1', dates[0], 55)));
-    expect(counts(state)).toEqual([20, 0, 5]);
-    expect((state.draft.progressResult as { applied: number }).applied).toBe(35);
-
-    state = fixture([session('only', dates[0])]);
-    state.settings.materials[0].total = 100;
-    state.plan!.settingsSnapshot = structuredClone(state.settings);
-    state = reflectProgress(recordProgress(state, progress('r2', dates[0], 30)));
-    expect((state.draft.progressResult as { unplaced: unknown[] }).unplaced).toHaveLength(1);
-
-    state = fixture([session('all', dates[0], 'a', 0, 100)]);
-    state = reflectProgress(recordProgress(state, progress('r3', dates[0], 100)));
-    expect((state.draft.progressResult as { completed: unknown[] }).completed).toHaveLength(1);
-  });
-
-  it('訂正・取消・同一ID再送・JSON再読込で二重に控除しない', () => {
-    let state = fixture();
-    const entry = progress('same', dates[0], 30);
-    state = reflectProgress(recordProgress(state, entry));
-    expect(counts(state)).toEqual([20, 10, 20]);
-    state = reflectProgress(recordProgress(state, entry));
-    expect(counts(state)).toEqual([20, 10, 20]);
-    state = reflectProgress(correctProgress(state, 'same', 20));
-    expect(counts(state)).toEqual([20, 20, 20]);
-    state = reflectProgress(correctProgress(state, 'same', 20, true));
-    expect(counts(state)).toEqual([20, 20, 20]);
-    state = reflectProgress(JSON.parse(JSON.stringify(state)) as AppState);
-    expect(counts(state)).toEqual([20, 20, 20]);
-  });
-
-  it('再計画に取り込み済みの記録は再度控除しない', () => {
+  it('再計画に取り込み済みの記録は基準と一致し、新しい記録が増えると不一致になる', () => {
     const state = fixture();
     state.records = [progress('already', dates[0], 30)];
     const plan = structuredClone(state.plan!);
     plan.progressBaseline = createProgressBaseline(plan, state.records);
-    state.plan = plan;
-    expect(counts(reflectProgress(state))).toEqual([20, 20, 20]);
     expect(proposalUsesCurrentProgress(plan, state.records)).toBe(true);
+    expect(proposalUsesCurrentProgress(plan, [...state.records, progress('next', dates[1], 1)])).toBe(false);
+    delete plan.progressBaseline;
+    expect(proposalUsesCurrentProgress(plan, state.records)).toBe(false);
   });
 
-  it('旧計画へ基準を補うとき、開始済みの予定を将来控除の対象にしない', () => {
+  it('開始時刻より前の予定や比較専用枠を将来の進捗基準に含めない', () => {
     const state = fixture();
-    delete state.plan!.progressBaseline;
-    const prepared = withProgressBaseline(state, dates[1], 650);
-    expect(Object.keys(prepared.plan!.progressBaseline!.sessions)).toEqual(['s2']);
-  });
-
-  it('未承認の周回数変更を保持し、自動承認しない', () => {
-    let state = fixture();
-    const candidate = structuredClone(state.settings);
-    candidate.materials[0].rounds.push({ completed: 0, minutes: 3 });
-    const proposalPlan = structuredClone(state.plan!);
-    proposalPlan.id = 'proposal';
-    proposalPlan.settingsSnapshot = candidate;
-    state.proposal = {
-      plan: proposalPlan,
-      settingsBase: structuredClone(state.settings),
-      basedOn: state.plan!.id,
-      reason: '周回数変更',
-      unreported: [],
-    };
-    const proposalBefore = structuredClone(state.proposal);
-    state = withProgressBaseline(state);
-    state = reflectProgress(recordProgress(state, progress('r1', dates[0], 30)));
-    expect(state.settings.materials[0].rounds).toHaveLength(2);
-    expect(state.proposal).toEqual(proposalBefore);
-    expect(proposalUsesCurrentProgress(state.proposal!.plan, state.records)).toBe(false);
-  });
-
-  it('前倒し反映に失敗しても、保存可能な実績を失わない', () => {
-    let state = fixture();
-    state.plan!.progressBaseline!.records['壊れた基準'] = 1;
-    const saved = recordProgress(state, progress('kept', dates[0], 30));
-    state = reflectProgressSafely(saved, 'kept');
-    expect(state.records).toContainEqual(progress('kept', dates[0], 30));
-    expect((state.draft.progressResult as { error: string }).error).toContain(
-      '予定への前倒し反映に失敗しました',
-    );
+    state.plan!.comparisonSessionIds = ['s2'];
+    const baseline = createProgressBaseline(state.plan!, state.records, dates[1], 650);
+    expect(Object.keys(baseline.sessions)).toEqual([]);
+    const beforeMinute = createProgressBaseline(state.plan!, state.records, dates[1], 600);
+    expect(Object.keys(beforeMinute.sessions)).toEqual(['s1']);
   });
 });

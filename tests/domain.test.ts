@@ -1,4 +1,3 @@
-import { reflectProgressSafely } from '../src/domain/progressReflection';
 import { calendarQuantity } from '../src/domain/calendarQuantity';
 import { compactHistory } from '../src/domain/planHistory';
 import { describe, expect, it, vi } from 'vitest';
@@ -291,6 +290,10 @@ describe('追加方式の記録', () => {
   it('残数超過・負数・小数を拒否する', () => {
     for (const n of [38, -1, 2.5, NaN]) expect(() => recordProgress(fixture(), entry(n))).toThrow();
   });
+  it('実在しない暦日の記録を拒否する', () => {
+    for (const date of ['2030-02-31', '2030-13-01'])
+      expect(() => recordProgress(fixture(), entry(1, 'r', date)), date).toThrow('記録日');
+  });
   it('0問と未報告を区別し既存の完了数を消さない', () => {
     let s = recordProgress(fixture(), entry(7));
     expect(reported(s, addDays(from, 1), 'm', 0)).toBe(false);
@@ -327,12 +330,18 @@ describe('承認・再計画・復元', () => {
     expect(() => approve(s)).toThrow();
   });
   it('再計画できない設定でも確定した記録は失わない', () => {
-    let s = approve(propose(fixture(), from, '初回'));
-    s.settings.block = 0;
-    s = reflectProgressSafely(recordProgress(s, entry(3)));
-    expect(completed(s, 'm', 0)).toBe(3);
-    expect(s.proposal).toBeNull();
-    expect(s.draft.progressResult).toBeTruthy();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${from}T09:00:00+09:00`));
+    try {
+      let s = approve(propose(fixture(), from, '初回'));
+      s.settings.block = 0;
+      s = recordAndAdjust(s, entry(3));
+      expect(completed(s, 'm', 0)).toBe(3);
+      expect(s.proposal).toBeNull();
+      expect(s.draft.progressAdjustment).toMatchObject({ status: 'failed' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('複数試験の通常教材が多くても復習期間の枠を確保する', () => {
     const s = fixture();

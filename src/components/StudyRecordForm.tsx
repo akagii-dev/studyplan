@@ -1,5 +1,5 @@
 import { useConfirmedRecordRetry } from '../hooks/useStudyRecord';
-import type { ComponentPropsWithRef } from 'react';
+import { useEffect, useRef, type ComponentPropsWithRef } from 'react';
 import { completed, remaining, type AppState } from '../domain/model';
 import { materialUnit } from '../domain/calendarQuantity';
 import { studyInputLabel } from '../domain/studyProgress';
@@ -38,9 +38,23 @@ export function StudyRecordForm({ state, value, onChange, onSubmit, reference, f
   const unit = materialUnit(material?.unit);
   const left = material?.rounds[value.round] ? remaining(state, material.id, value.round) : 0;
   const confirmedRetry = useConfirmedRecordRetry(state, value);
+  const countRef = useRef<HTMLInputElement>(null);
+  const restoreFocus = useRef(false);
+  // Disabling the controls while saving drops focus to the body; give it back once saving ends.
+  useEffect(() => {
+    if (busy || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) countRef.current?.focus({ preventScroll: true });
+  }, [busy]);
   let valid = !!material?.rounds[value.round] && !!value.date && value.date <= reference;
   try { parseNumberInput(value.text, 0, left, 1); } catch { valid = valid && confirmedRetry; }
-  return <form className="study-record-form grid min-w-0 gap-3 [&_label]:min-w-0 [&_input]:max-w-full [&_select]:max-w-full [&_input[type='date']]:box-border [&_input[type='date']]:min-h-11 [&_input[type='date']]:appearance-none" noValidate onSubmit={(event) => { event.preventDefault(); if (!busy) onSubmit(); }}>
+  return <form className="study-record-form grid min-w-0 gap-3 [&_label]:min-w-0 [&_input]:max-w-full [&_select]:max-w-full [&_input[type='date']]:box-border [&_input[type='date']]:min-h-11 [&_input[type='date']]:appearance-none" noValidate onSubmit={(event) => {
+    event.preventDefault();
+    if (busy) return;
+    restoreFocus.current = event.currentTarget.contains(document.activeElement);
+    onSubmit();
+  }}>
     <Field label="記録対象日">
       <input type="date" max={reference} value={value.date} readOnly={fixedDate} disabled={busy}
         onChange={(event) => onChange({ ...value, date: event.target.value })} />
@@ -64,7 +78,7 @@ export function StudyRecordForm({ state, value, onChange, onSubmit, reference, f
     </div>}
     <label className="field">
       {studyInputLabel(unit)}
-      <StudyCountInput value={value.text} disabled={busy} aria-invalid={!!error || undefined}
+      <StudyCountInput ref={countRef} value={value.text} disabled={busy} aria-invalid={!!error || undefined}
         onChange={(event) => onChange({ ...value, text: event.target.value })} />
     </label>
     <p>今回の追加分を記録します。0{unit}も報告済みになります。</p>

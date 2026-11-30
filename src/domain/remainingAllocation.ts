@@ -24,15 +24,6 @@ export function isElapsedRemainingSession(session: Session, context: Boundary): 
     (session.date === context.date && session.start < context.minute);
 }
 
-/** The day a saved remaining-adjustment proposal was based on (an older proposal kind). */
-export function remainingAdjustmentSourceDate(state: AppState, date: string): string {
-  const basis = state.proposal?.basis;
-  if (basis?.kind !== 'remaining-adjustment') return date;
-  const ids = new Set(basis.targets.flatMap((target) => target.kind === 'session' ? [target.sessionId] : []));
-  return [date, basis.date, ...(state.plan?.sessions ?? [])
-    .filter((session) => ids.has(session.id)).map((session) => session.date)].sort()[0];
-}
-
 /** Do not turn unreadable reflection provenance into a newly established allocation basis. */
 export function remainingBasisIssue(state: AppState): string | undefined {
   const plan = state.plan;

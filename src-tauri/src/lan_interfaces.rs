@@ -176,8 +176,10 @@ fn default_gateways() -> BTreeSet<u32> {
             return BTreeSet::new();
         }
         let table = Table(pointer);
-        let rows =
-            std::slice::from_raw_parts((*table.0).Table.as_ptr(), (*table.0).NumEntries as usize);
+        let rows = std::slice::from_raw_parts(
+            std::ptr::addr_of!((*table.0).Table).cast(),
+            (*table.0).NumEntries as usize,
+        );
         gateway_indices(rows)
     }
 }

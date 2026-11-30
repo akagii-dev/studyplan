@@ -40,9 +40,11 @@ export function Backup({
   const locked = useRef(false);
   const selected = useRef(0);
   useEffect(() => {
+    let cancelled = false;
     void loadRestorePoint()
-      .then(setPrevious)
-      .catch((e) => setError(String(e)));
+      .then((point) => { if (!cancelled) setPrevious(point); })
+      .catch((e) => { if (!cancelled) setError(String(e)); });
+    return () => { cancelled = true; };
   }, [state]);
   const unavailable = busy || saving;
   async function exportFile() {

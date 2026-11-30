@@ -81,6 +81,17 @@ export function reconcilePlanning(state: AppState, context: PlanningContext): Ap
     return blocked('pending-proposal', '確認待ちの計画案があります。');
   if (!source.settingsSnapshot || !samePlanningSettings(source.settingsSnapshot, state.settings))
     return blocked('stale-settings', '計画と現在の設定が一致していません。');
+  // No exam and nothing ahead: there is no work left to allocate (and allocating without an
+  // exam is an error), so only keep the past days' baselines and mark the plan as current.
+  if (!state.settings.exams.length && !source.sessions.some((s) => s.date >= context.date))
+    return {
+      ...retainStudyDayBaselines(state, context.date, false),
+      plan: {
+        ...source,
+        adjustmentBasis: { ...(source.adjustmentBasis ?? { records: {}, sessions: [] }), date: context.date },
+      },
+      draft: { ...state.draft, planReconciliation: undefined, progressAdjustment: undefined },
+    };
   if (!source.adjustmentBasis && !source.progressBaseline)
     return blocked('legacy-unknown', '旧計画への実績の反映状況を確認できません。');
   try {

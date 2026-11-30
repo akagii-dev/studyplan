@@ -63,13 +63,13 @@ CIはPRで同じ検証を実行し、mainのデモ公開も検証成功後に限
 
 ### LAN版の保存境界
 
-配布Desktopは`lan_host`のHTTP配信を内蔵する。React設定の`LanSharing`→`desktopLan`→Tauriの開始・状態・停止コマンドで管理し、学習データの状態遷移には参加しない。HTTPの保存操作はCLI helperと同じ`lan_bridge::dispatch`→`Database`→`db/backup`。同じSQLite・CAS・requestId・復元前退避を使用する。LANクライアントのReact/domainはDesktopと同じソースから別modeでビルドし、検証済み静的ファイルだけをEXEへ埋め込む。
+配布Desktopは`lan_host`のHTTP配信を内蔵する。React設定の`LanSharing`→`desktopLan`→Tauriの開始・状態・停止コマンドで管理し、学習データの状態遷移には参加しない。HTTPの保存操作は`lan_bridge::dispatch`→`Database`→`db/backup`を通り、Tauriコマンドと同じSQLite・CAS・requestId・復元前退避を使用する。LANクライアントのReact/domainはDesktopと同じソースから別modeでビルドし、検証済み静的ファイルだけをEXEへ埋め込む。
 
 公開は明示開始のみ。選択したLAN IPv4の4178番へbindし、停止・アプリ終了で閉じる。ランダムな接続キーは公開開始ごとに発行し、メモリ外へ保存しない。Desktop設定だけで警告とともに表示する。キー・完全一致Host/Origin・要求サイズ等をHTTP境界で検証し、学習データの検証は共通保存境界へ委譲する。ポート占有時は開始を拒否する。
 
 最新mainのReact UI・AppState・domain・計画処理・保存キューを共用する。Tauriは`store.ts → invoke → db/backup`、LANは`store.ts → lanStore.ts → HTTP → アプリ内の lan_host（Rust）→ lan_bridge → 同じdb/backup`。WindowsのSQLiteだけが学習データの正本であり、LANブラウザーへ別のAppStateや未送信操作キューを永続化しない。設定・実績・固定・承認済み計画・proposal・履歴・下書きも既存AppStateの意味で保存し、Planのマージや別計算を行わない。
 
-Rust helperは明示した既存SQLiteだけを開き、Tauriと同じ`Database`・スキーマ・`BEGIN IMMEDIATE`・revision・requestId・復元前退避を使う。Node側にはSQLやdomainを複製しない。重複requestIdの応答は`operations.revision`と`audit.data`から元のEnvelopeを返す。他端末の新しいrevisionだけを古い画面へ採用してはならない。
+`lan_host`・`lan_bridge`はTauriコマンドと共有する`Database`（SQLiteの接続）だけを使い、同じスキーマ・`BEGIN IMMEDIATE`・revision・requestId・復元前退避を通す。開発用のCLI helperは廃止した。Node側にはSQLやdomainを複製しない。重複requestIdの応答は`operations.revision`と`audit.data`から元のEnvelopeを返す。他端末の新しいrevisionだけを古い画面へ採用してはならない。
 
 両画面の保存キューは、フォーカス復帰／15秒ごとにrevisionだけを照会する。外部更新時は入力を保持して読み直す入口を表示し、自動置換しない。古いrevisionからの保存は拒否。LAN通信失敗・競合では楽観表示を保存済みにせず、明示的な読み直しまで入力を保持する。再送は同じJSONとrequestIdで1回だけ行う。ブラウザーを閉じる前に保存中・保存未確認を知らせるが、オフライン保存を保証しない。
 
@@ -79,9 +79,9 @@ LAN APIと起動手順は[配信手順](RELEASING.md#lan版のローカル配信
 
 ### 実績による通常調整
 
-部分調整は `planning.proposeRemainingAdjustment()` → `remainingAllocation.calculateRemainingAdjustment()` → 既存の `approve()` を通す。対象の有効量は `activePlanWork()`、全体残量は `remaining()` を使用し、保持モードの `generatePlan()` へ対象と順序依存分だけを渡す。`allowReportedDay` はこの明示操作でも有効にし、実績登録を配置放棄と解釈しない。`Proposal.basis` の任意の識別子・対象・影響範囲を拡張し、保存・競合・requestIdの経路は共用する。比較専用枠は `nonComparisonSessions()` で通常表示・案の数量比較・容量表示から外し、後続の全体再計画でもエンジンが占有や作業量へ戻さない。
+実績による通常調整は、記録・訂正・日付更新の反映が `progressAdjustment`（`recordAndAdjust()`・`correctAndAdjust()`・`reconcilePlanning()`）から `progressAllocation.allocateProgress()` を通って確定計画へ反映される。承認待ちの案は作らない。対象の有効量は `activePlanWork()`、全体残量は `remaining()` を使用し、保持モードの `generatePlan()` へ未配分量と順序依存分だけを渡す。`allowReportedDay` は仕切り直し（`planRestart`）の計算でも有効にし、実績登録を配置放棄と解釈しない。`Proposal.basis`（`remaining-adjustment`）は旧い保存済みの案を読むためだけに残し、保存・競合・requestIdの経路は共用する。比較専用枠は `nonComparisonSessions()` で通常表示・案の数量比較・容量表示から外し、後続の全体再計画でもエンジンが占有や作業量へ戻さない。
 
-`remainingWork()` は数量の整合性に加え、共通の `remainingSessionIssue()` による実行可能な配置先・無効枠・未配置理由を返す。時刻以外の条件は `remainingSourceIssue()` で同じ重複・週上限・順序検証を使い、経過だけが理由の非固定残量を `pendingPlacements` / `pending` へ分離する。これは保存項目ではなく、実行可能量・未配置量と重複しない計算上の分類。固定当日枠の純粋な時刻経過は `clockOnly` で識別し、配置調整を促す警告にしない。`usePlanningClock()` は分境界・復帰で表示だけを更新する。今後の予定は残量の内訳セクションを表示せず、`remainingWork()`の数量・配置検証を要確認判定に使う。未配置は共通の`ShortfallDetails`、無効枠は週間行と要確認表示で案内する。対象量の案は `remainingAdjustmentPreview()` で無関係な保持量と分離する。基準不明・破損・計算失敗・数量不整合を未配置へ変換しない。承認でも同じ枠検証と数量保存則を確認し、移動元や完了済み比較枠を新しい実績反映基準に混ぜない。容量の参照は `remainingOccupiedSessions()` で共有し、将来の完了済み比較枠を空き時間・週容量へ二重計上せず、過去・開始済み枠の既存の週占有は維持する。
+`remainingWork()` は数量の整合性に加え、共通の `remainingSessionIssue()` による実行可能な配置先・無効枠・未配置理由を返す。時刻以外の条件は `remainingSourceIssue()` で同じ重複・週上限・順序検証を使い、経過だけが理由の非固定残量を `pendingPlacements` / `pending` へ分離する。これは保存項目ではなく、実行可能量・未配置量と重複しない計算上の分類。固定当日枠の純粋な時刻経過は `clockOnly` で識別し、配置調整を促す警告にしない。`usePlanningClock()` は分境界・復帰で表示だけを更新する。今後の予定は残量の内訳セクションを表示せず、`remainingWork()`の数量・配置検証を要確認判定に使う。未配置は共通の`ShortfallDetails`、無効枠は週間行と要確認表示で案内する。基準不明・破損・計算失敗・数量不整合を未配置へ変換しない。承認でも同じ枠検証と数量保存則を確認し、移動元や完了済み比較枠を新しい実績反映基準に混ぜない。容量の参照は `remainingOccupiedSessions()` で共有し、将来の完了済み比較枠を空き時間・週容量へ二重計上せず、過去・開始済み枠の既存の週占有は維持する。
 
 経過済みの未消化分を手動でまとめて再配置する操作と、教材の量をそろえる操作（`futureBalance`・最小削減の探索）は廃止した。昨日以前の未消化は自動の反映（下記）で扱い、全体の組み直しは仕切り直しで行う。保存済みの旧い調整案は承認せず、破棄または通常の再計画で作り直す。
 
@@ -97,7 +97,7 @@ LAN APIと起動手順は[配信手順](RELEASING.md#lan版のローカル配信
 
 当日の予約量は調整基準にある当日の未消化予定から、基準以降に増えた当日実績だけを引き、現在残量を上限として求める。`activePlanWork()` と配分予算がこの意味を共有する。通常は日別の予定−実績と一致するが、仕切り直し後の新しい有効配置と `calendarQuantity()` の比較用の当初予定は分離する。累計実績を古い枠から消化する処理は未来の既存配置を維持するためだけに使い、当日の未実施量には使わない。教材・周回ごとに「総数＝初期完了＋有効実績＋今日以降の未消化有効予定＋未配置」を検証する。過去予定は比較用に維持し、この式には重複加算しない。
 
-仕切り直し後の当日表示は `calendarQuantity()` が比較値と別に `activePlanWork()` 由来の `currentRemaining` を返す。通常予定画面は `calendarDisplayQuantity()` を通し、有効残量0かつ未報告の旧教材行を除外して同じ単位で表示合計を作る。今日・今後の予定・カレンダー内容・日付詳細で判定を共有し、`progressView()` と `todayStudyRows()` が表示・記録への引継ぎを共通化する。週間レポートの比較集計は元の `calendarQuantity()` を使い、日別基準を保持する。各画面に別の残量式を置かず、保存項目も増やさない。 `planDisplay.ts` は通常表示のセッションを共通選択し、承認済み `allocationStart` より前の過去予定と開始日の `notBefore` より前の旧予定を除く。後日の通常調整で `from` が進んだ場合、同じ開始日を持つ直近履歴の開始時刻を参照する。開始日が過去になった表示では `restartPlanned` を新配置から導出し、有効実績とは別量として単位別集計する。比較値はnullとし旧分母・不足・入力初期値を流用しない。これらは表示だけのprojectionであり、保存した予定・日別基準・実績は変更しない。
+仕切り直し後の当日表示は `calendarQuantity()` が比較値と別に `activePlanWork()` 由来の `currentRemaining` を返す。通常予定画面は `calendarDisplayQuantity()` を通し、有効残量0かつ未報告の旧教材行を除外して同じ単位で表示合計を作る。今日・今後の予定・カレンダー内容・日付詳細で判定を共有し、`progressView()` と `todayStudyRows()` が表示・記録への引継ぎを共通化する。比較用の値は元の `calendarQuantity()` を使い、日別基準を保持する。各画面に別の残量式を置かず、保存項目も増やさない。 `planDisplay.ts` は通常表示のセッションを共通選択し、承認済み `allocationStart` より前の過去予定と開始日の `notBefore` より前の旧予定を除く。後日の通常調整で `from` が進んだ場合、同じ開始日を持つ直近履歴の開始時刻を参照する。開始日が過去になった表示では `restartPlanned` を新配置から導出し、有効実績とは別量として単位別集計する。比較値はnullとし旧分母・不足・入力初期値を流用しない。これらは表示だけのprojectionであり、保存した予定・日別基準・実績は変更しない。
 
 設定確定時は `materialConstraints.validateMaterialChanges()` が最新stateに対して検証する。教材一覧と対話式変更は同じ `minimumRetainedRounds()` を使用し、初期完了・記録・開始済み・固定のある周回を保持する。取消履歴が参照する周回も既存契約どおり保持する。Rustのトランザクションでも保存済みstateとの比較で同じ保護を実行する。1問あたりの分数上限は共通定数1440とバックアップの共有JSONスキーマで一致させる。
 
@@ -112,17 +112,17 @@ Desktopの通常保存・復元はバックアップと同じスキーマ・参�
 | `src/hooks/usePersistentAppState.ts` | SQLite読込、保存キュー、リビジョン競合、保存失敗後の再読込、復元、保存完了を待つ書出し |
 | `src/hooks/useCloseAfterSave.ts`     | サイズを含む未完了の保存を待ってウィンドウを閉じる処理                                 |
 | `src-tauri/src/window_state.rs`      | ネイティブのサイズ・最大化状態の監視、終了前保存、表示前の復元と作業領域への補正       |
-| `src/store.ts`                       | Tauriコマンドの呼出し境界                                                              |
+| `src/store.ts`                       | 保存方式の境界（Tauriコマンド・LANのHTTP・公開デモのlocalStorage）。競合判定と差分コミット |
 | `src/demoStore.ts`                   | 公開デモだけで使うlocalStorageのリビジョン付き保存                                     |
 | `src/index.css`, `src/styles/*.css`, `src/components/ui.ts` | スタイルはTailwindのみ。画面ごとの見た目はJSXのユーティリティ、複数画面で繰り返す並びは`ui.ts`の定数、色の変数（tokens）と要素の初期値（base）はbase層、多数の画面で使う部品（card・primary・actions・error など）と操作状態はcomponents層。新しい画面用の指定をCSSファイルへ追加しない |
 
-画面は `state` と `update` を受け取る。SQLiteのリビジョンや保存キューを画面ごとに持たない。更新は直ちに画面へ反映し、保存は順序を保つ。Desktopの`store.ts`は保存済みの版を基準に、履歴は参照・他の項目は内容で比べた差分だけを`commit_state`へ送る。失敗時は以降の保存世代を無効にし、SQLiteの正本を読み直す。復旧未確認中や復元中の編集を防ぐ。これらの処理は分割前と同じ契約を保つ。
+画面は `state` と `update` を受け取る。SQLiteのリビジョンや保存キューを画面ごとに持たない。更新は直ちに画面へ反映し、保存は順序を保つ。Desktopの`store.ts`は保存済みの版を基準に、履歴は参照・他の項目は内容で比べた差分だけを`commit_state`へ送る。失敗時は以降の保存世代を無効にし、SQLiteの正本を読み直す。保存・復元・バックアップ・ウィンドウ状態のTauriコマンドはasyncで、SQLiteとファイルの処理を`spawn_blocking`の専用スレッドで実行する。復旧未確認中や復元中の編集を防ぐ。これらの処理は分割前と同じ契約を保つ。
 
 ウィンドウサイズと最大化状態はRustで監視し、通常終了要求時に最新値を同じSQLiteのdesktop_windowテーブルへ保存する。画面表示前に復元するためReactの読込・再描画には依存しない。学習データのAppState・revision・auditは更新しない。旧windowSizeは初回の引継ぎだけに使用し、新しい表示設定は教材・進捗のバックアップ復元や全初期化に影響されない。終了用フックはネイティブのサイズ保存を確認してから、従来の学習データ保存待機を続ける。追加プラグインは使用しない。
 
 SQLiteの監査履歴は完全な保存状態を残し、自動削除しない。長期運用の容量増加は未測定であり、UI簡素化のために履歴を削らない。
 
-公開デモはViteの`demo`モードのビルドだけで有効にする。`store.ts`の境界でlocalStorageへ切り替え、画面や計画計算へ保存方式の分岐を持ち込まない。GitHub Pagesの静的ファイル以外にサーバーを持たず、書き出し機能はデモUIから除外または無効化する。通常ビルドとTauriビルドはこの分岐を通らない。
+公開デモはViteの`demo`モードのビルドだけで有効にする。`store.ts`の境界でlocalStorageへ切り替え、画面や計画計算へ保存方式の分岐を持ち込まない。GitHub Pagesの静的ファイル以外にサーバーを持たず、バックアップなどの書き出し機能はデモUIから除外する。通常ビルドとTauriビルドはこの分岐を通らない。
 
 ## 対話式の設定
 
@@ -151,7 +151,7 @@ SQLiteの監査履歴は完全な保存状態を残し、自動削除しない�
 | `validation.ts`                    | 設定の制約検査                                                   |
 | `generate.ts`                      | 共有枠への配置、順序、固定予定、端数統合、不足                   |
 | `proposal.ts`                      | 提案・承認・計画取消の状態遷移                                   |
-| `src/domain/progressReflection.ts` | 記録時基準と現在の累計実績から同一教材・周回の前倒し反映を再計算 |
+| `src/domain/progressReflection.ts` | 進捗基準（progressBaseline）の作成、累計実績の集計、承認待ち案の基準検査と元予定数の取得 |
 | `context.ts`                       | 計算に渡す日時・ID接頭辞の型                                     |
 | `src/domain/planning.ts`           | 端末の現在日時とランダムIDを取得して純粋関数へ渡すアプリ向け入口 |
 | `src/domain/mealEvents.ts`         | 登録された食事の固定時刻と日またぎ区間の計算                     |
@@ -160,9 +160,9 @@ SQLiteの監査履歴は完全な保存状態を残し、自動削除しない�
 
 ESLintでも計算層からのUI・保存・日時生成への依存を禁止する。依存先を経由した現在日・IDの取得も単体テストで検査する。
 
-現在の計算方式は `sessionPolicy.ts` の `PLAN_CALCULATION_VERSION = 13`。通学の出発時刻は明示的に指定し、食事を自動で移動しない。commuteScheduleErrors が適用日の通学と食事の重複を検証する。質問の確定、計画生成、候補設定の承認で同じ制約を使う。
+現在の計算方式は `sessionPolicy.ts` の `PLAN_CALCULATION_VERSION = 14`。通学の出発時刻は明示的に指定し、食事を自動で移動しない。commuteScheduleErrors が適用日の通学と食事の重複を検証する。質問の確定、計画生成、候補設定の承認で同じ制約を使う。
 
-承認済みPlanは生成時の有効な実績合計、将来セッションの問題数・終了時刻、未配置量をprogressBaselineへ保持する。旧来の`progressReflection`は互換処理として維持する。日常の記録は前述の`progressAllocation`を使い、同じ教材・周回の実績を二重控除せず、消化と不足の再配置を分離する。新しい計画を明示的に生成・承認した時点で現在実績を新しい基準へ取り込む。
+承認済みPlanは生成時の有効な実績合計、将来セッションの問題数・終了時刻、未配置量をprogressBaselineへ保持する。`progressReflection`は基準の作成・集計・承認待ち案の検査を担い、旧データの前倒し反映コードは削除した。日常の記録は前述の`progressAllocation`を使い、同じ教材・周回の実績を二重控除せず、消化と不足の再配置を分離する。新しい計画を明示的に生成・承認した時点で現在実績を新しい基準へ取り込む。
 
 条件変更案と実績反映は別の状態遷移である。進捗記録は承認待ち案を承認・破棄せず、案の実績基準が古くなったことだけを検出する。候補設定を保持して現在残数から再生成した後に、従来の承認処理で設定と計画を同時に反映する。
 

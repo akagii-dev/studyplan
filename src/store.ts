@@ -73,14 +73,6 @@ export const exportBackup = async (path: string) => {
     downloadText(path, JSON.stringify(packet, null, 2), 'application/json');
   } else await invoke<void>('export_backup', { path });
 };
-export const exportCalendar = async (path: string, text: string) => {
-  if (!isTauri() && lanMode) downloadText(path, text, 'text/calendar;charset=utf-8');
-  else await invoke<void>('export_calendar', { path, text });
-};
-export const exportMarkdown = async (path: string, text: string) => {
-  if (!isTauri() && lanMode) downloadText(path, text, 'text/markdown;charset=utf-8');
-  else await invoke<void>('export_markdown', { path, text });
-};
 export const validateBackup = (text: string) => !isTauri() && lanMode
   ? lanCall<void>('validate_backup', { text }) : invoke<void>('validate_backup', { text });
 export const loadRestorePoint = () => !isTauri() && lanMode

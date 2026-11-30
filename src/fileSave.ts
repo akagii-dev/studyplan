@@ -13,7 +13,7 @@ export async function selectSaveDestination(options: Parameters<typeof save>[0])
   throw new Error('この画面ではファイルを書き出せません。');
 }
 
-export function downloadBlob(filename: string, blob: Blob): void {
+function downloadBlob(filename: string, blob: Blob): void {
   if (!lanMode || typeof document === 'undefined') throw new Error('ブラウザーで書き出せません。');
   const name = filename.split(/[\\/]/).pop();
   if (!name) throw new Error('保存するファイル名がありません。');

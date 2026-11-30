@@ -3,7 +3,7 @@ import { DisplayTimeKind } from '../domain/dailyTimeDisplay';
 import { duration } from './common';
 
 /** Theme color of each kind in the ring, the legend and the 24-hour table. */
-export const timeColor: Record<DisplayTimeKind, string> = {
+const timeColor: Record<DisplayTimeKind, string> = {
   available: 'var(--accent)',
   rest: 'var(--art)',
   meal: 'var(--warning-border)',

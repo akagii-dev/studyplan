@@ -58,3 +58,20 @@ it('消えた試験の記録で得たポイントは、その後の記録でも�
   const next = settleRewards(removeFinishedExams(before, addDays(lawTarget, 1)), addDays(lawTarget, 1));
   expect(totalPoints(next)).toBe(totalPoints(before));
 });
+
+it('最後の試験を消したあとは、日付更新で調整を試みて確認待ちにせず、古い警告の下書きも残さない', () => {
+  const date = addDays(from, 56);
+  const before = studied();
+  before.draft = {
+    ...before.draft,
+    planReconciliation: { asOf: from, status: 'blocked', reason: 'failed', detail: '以前の警告' },
+    progressAdjustment: { recordId: 'r-long', status: 'review', detail: '以前の確認待ち' },
+  };
+  const next = removeFinishedExams(before, date);
+  expect(next.settings.exams).toEqual([]);
+  expect([next.draft.planReconciliation, next.draft.progressAdjustment]).toEqual([undefined, undefined]);
+  const state = reconcilePlanning(next, context(date));
+  expect(state.draft.planReconciliation).toBeUndefined();
+  expect(state.draft.progressAdjustment).toBeUndefined();
+  expect(reconcilePlanning(state, context(date))).toBe(state);
+});

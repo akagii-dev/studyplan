@@ -7,6 +7,7 @@ import { calendarQuantity, calendarDisplayQuantity } from '../src/domain/calenda
 import { remainingWork } from '../src/domain/remainingWork';
 import { progressView } from '../src/domain/progressView';
 import { recordAndAdjust, reconcilePlanning } from '../src/domain/progressAdjustment';
+import { sundayUnlocks, weekProgress } from '../src/domain/screenTime';
 import { Future } from '../src/app/Future';
 import { Calendar } from '../src/components/Calendar';
 import { adjustmentContext, adjustmentFixture, adjustmentReport, legacyRestartFixture } from './fixtures/adjustment';
@@ -110,4 +111,22 @@ it('開始日の新予定でも試験の絞り込みを維持する', () => {
   expect(all.some((r)=>r.examId==='b')).toBe(true);
   for (const exam of ['a','b'])
     expect(calendarDisplayQuantity(state,context.date,reference,exam).rows).toEqual(all.filter((r)=>r.examId===exam));
+});
+
+it('過去日の未達成は、明日開始の仕切り直しを承認してもスクリーンタイムで達成に変わらない', () => {
+  const context = adjustmentContext;
+  const source = legacyRestartFixture();
+  // 2030-10-05 (Sat) was planned and never reported; 2030-10-06 (Sun) is the day its week unlocks.
+  const saturday = addDays(context.date, -2), sunday = addDays(context.date, -1);
+  const lock = '2030-09-30';
+  source.screenTime = { enabled: true, code: '5830', issuedOn: lock, pending: false, setOn: lock };
+  const missedOn = (state: typeof source) =>
+    weekProgress(state, saturday, context.date).find((day) => day.date === saturday)?.status;
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(context.timestamp));
+  try {
+    expect([missedOn(source), sundayUnlocks(source, sunday)]).toEqual(['missed', false]);
+    const state = approve(proposeRestart(source, addDays(context.date, 1), context), false, context);
+    expect([missedOn(state), sundayUnlocks(state, sunday)]).toEqual(['missed', false]);
+  } finally { vi.useRealTimers(); }
 });

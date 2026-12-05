@@ -415,14 +415,12 @@ test('実機：初期設定 → SQLite保存 → 計画 → 進捗 → 再計画
   await next();
   await next();
   await next();
-  await next();
   await page.getByRole('button', { name: '今回は設定しない' }).click();
   await page.getByRole('button', { name: '別の試験も追加する' }).click();
   await saved();
   await page.getByLabel('試験名', { exact: true }).fill('簿記検定');
   await next();
   await page.getByLabel('目標日', { exact: true }).fill(addDays(today(), 25));
-  await next();
   await next();
   await next();
   await expect(page.getByRole('button', { name: /^表示色 #/ })).toHaveCount(16);

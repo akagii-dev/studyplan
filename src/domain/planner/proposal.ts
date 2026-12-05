@@ -128,19 +128,31 @@ export function proposeSettings(
   settings: Settings,
   from: string,
   context: PlanningContext,
+  reason = '対話で見直した条件を使い、残りの課題を再配分します。設定も承認時に反映します。',
 ): AppState {
   requirePlanningInputs(settings, from);
   validateRevisedSettings(state, settings, from, from === context.date ? context.minute : 0);
   const candidate = propose(
     { ...state, settings, settingsUpdatedAt: context.timestamp },
     from,
-    '対話で見直した条件を使い、残りの課題を再配分します。設定も承認時に反映します。',
+    reason,
     context,
   );
   return {
     ...state,
     proposal: { ...candidate.proposal!, settingsBase: structuredClone(state.settings) },
   };
+}
+/** Proposes and immediately approves revised settings atomically in a single state transition. */
+export function applySettings(
+  state: AppState,
+  settings: Settings,
+  from: string,
+  acknowledge: boolean,
+  context: PlanningContext,
+  reason = '配分・組み替えの内容で計画を更新します。',
+): AppState {
+  return approve(proposeSettings(state, settings, from, context, reason), acknowledge, context);
 }
 /** Recalculate only on approval: rendering stale status must not repeat the bounded search. */
 export function approve(state: AppState, acknowledge: boolean, context: PlanningContext): AppState {
@@ -204,6 +216,11 @@ export function approve(state: AppState, acknowledge: boolean, context: Planning
     throw new Error('固定予定・週の割当上限・復習枠の競合を解消してください。');
   if (p.unreported.length && !acknowledge) throw new Error('未報告の扱いを確認してください。');
   const retained = retainStudyDayBaselines(state, context.date);
+  const draftExam = state.draft.exam as { id?: string } | undefined;
+  const draftMaterial = state.draft.material as { examId?: string } | undefined;
+  const staleExam = !!draftExam?.id && !settings.exams.some((exam) => exam.id === draftExam.id);
+  const staleMaterial =
+    !!draftMaterial?.examId && !settings.exams.some((exam) => exam.id === draftMaterial.examId);
   return compactHistory({
     ...retained,
     settings,
@@ -223,6 +240,8 @@ export function approve(state: AppState, acknowledge: boolean, context: Planning
     // progress-adjustment warning is resolved only at this successful boundary.
     draft: {
       ...state.draft,
+      ...(staleExam ? { exam: undefined } : {}),
+      ...(staleMaterial ? { material: undefined } : {}),
       revision: undefined,
       progressAdjustment: undefined,
       planReconciliation: undefined,

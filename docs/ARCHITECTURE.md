@@ -136,7 +136,7 @@ SQLiteの監査履歴は完全な保存状態を残し、自動削除しない�
 | `model.ts` / `types.ts`                       | 質問・下書き・画面入力型、初期値、追加モードの開始                                            |
 | `transitions.ts`                              | 次・戻る・周回質問の反復、授業期間変更、回答の登録と遷移。保存やDOM操作を行わず次の状態を返す |
 
-一覧からの編集は `src/components/setup/{Exams,Materials,Availability,Focus,Buffer}.tsx` に分割する。
+一覧からの編集は `src/components/setup/{Exams,Materials,Availability,Focus,ScheduleOrganizer}.tsx` に分割する。`ScheduleOrganizer.tsx` は既存の `split` をベースに、歯車ボタンのポップオーバー（`配分の設定`）による進め方の選択・目標日別のセクション分け（単一目標日は1本のリスト、複数目標日は目標日別見出し）・罫線区切りの教材一覧でのドラッグ＆ドロップ（およびハンドル上の上下キー）による優先順位（`order`）・「常に並行」切替・教材別の平均配分と開始／終了予定日の表示を担う `src/domain/scheduleOrganizer.ts`（`targetSections` / `parallelCountOptions` / `setParallelChoice` / `reorderMaterialInSection` / `simulateArrangement`）を用いて、試算中に `AppState` や保存領域へ書き込まない。`terms.ts` は `exam.target` コホート単位でターム順序を独立させ、異なる目標日の教材を互いにブロックさせないとともに、`generate.ts` でも同目標日コホート内のターム教材で日次枠バケットを共有し、先行タームの後半日への過剰引き延ばしを防ぐ。優先度選択はUIから廃止して並び順（`order`）を優先順位としつつ、旧データの互換性のため `generate.ts` は `model.materialPriority()` もフォールバックとして残す。確定反映時は `planning.applySettings()` が `proposeSettings` → `approve` を原子的に実行し、`generatePlan` が保持する過去・開始済み・固定の学習セッションの `examId` を最新の教材所属へ同期することで `settingsSnapshot` と保存検証の整合を保つ。空試験削除の可否判定は `revision.examDeletionBlocker()` に集約する。
 
 再計画の質問は GuidedRevision.tsx に置く。既存の値を引き継ぎ、Enterで次の一問へ進む。一括スキップは設けない。CommuteEditor は適用条件、往路の出発時刻・所要時間、復路の出発時刻・所要時間、確認の順に質問する。食事との重複を確定前に検証し、出発時刻の修正へ戻れる。
 

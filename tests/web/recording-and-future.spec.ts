@@ -567,6 +567,20 @@ test('カレンダーは週単位の7列/2列と月末の罫線を保ち、拡�
   await expect(page.getByRole('button', { name: /^(内容|学習量)$/ })).toHaveCount(0);
   await todayDate.press('Enter');
   await expect(page.locator('.day-panel')).toBeVisible();
+  const eventPaint = await page.locator('.day.today .calendar-event').first().evaluate((el) => ({
+    borderLeftWidth: getComputedStyle(el).borderLeftWidth,
+    bg: getComputedStyle(el).backgroundColor,
+  }));
+  expect(eventPaint.borderLeftWidth).toBe('0px');
+  expect(eventPaint.bg).not.toBe('rgba(0, 0, 0, 0)');
+  const detailPaint = await page.locator('.day-panel .session-detail').first().evaluate((el) => ({
+    borderLeftWidth: getComputedStyle(el).borderLeftWidth,
+    bg: getComputedStyle(el).backgroundColor,
+    panelBg: getComputedStyle(el.closest('.day-panel')!).backgroundColor,
+  }));
+  expect(detailPaint.borderLeftWidth).toBe('1px');
+  await expect(detailPaint.bg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(detailPaint.bg).not.toBe(detailPaint.panelBg);
   await page.keyboard.press('Escape');
   await expect(todayDate).toBeFocused();
   await nav(page, '次の期間');

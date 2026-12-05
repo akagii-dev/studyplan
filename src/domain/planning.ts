@@ -9,6 +9,7 @@ import { generatePlan as generate } from './planner/generate';
 import * as proposals from './planner/proposal';
 import { settleRewards } from './rewards';
 import { removeFinishedExams } from './finishedExams';
+import { simulateArrangement as simulate } from './scheduleOrganizer';
 
 export * from './planner/intervals';
 export * from './planner/capacity';
@@ -50,8 +51,25 @@ export function reconcilePlanning(state: AppState) {
   const ctx = context();
   return reconcilePlanningWithContext(removeFinishedExams(state, ctx.date), ctx);
 }
-export function proposeSettings(state: AppState, settings: Settings, from: string) {
-  return proposals.proposeSettings(state, settings, from, context());
+export function proposeSettings(
+  state: AppState,
+  settings: Settings,
+  from: string,
+  reason?: string,
+) {
+  return proposals.proposeSettings(state, settings, from, context(), reason);
+}
+export function applySettings(
+  state: AppState,
+  settings: Settings,
+  from: string,
+  acknowledge = false,
+  reason?: string,
+) {
+  return proposals.applySettings(state, settings, from, acknowledge, context(), reason);
+}
+export function simulateArrangement(state: AppState, settings: Settings) {
+  return simulate(state, settings, context());
 }
 export function approve(state: AppState, acknowledge = false) {
   return proposals.approve(state, acknowledge, context());

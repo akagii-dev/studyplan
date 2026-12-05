@@ -20,7 +20,7 @@ import { CalendarDaySummary } from './CalendarDaySummary';
 import { Empty, Field, Props, duration, weekdays, ScheduleViewSwitch, ProgressValue, Warning } from './common';
 import { StudyCoverageNotice } from './SetupImpact';
 import { displayPlanSessions } from '../domain/planDisplay';
-import { periodButton } from './ui';/** Floating panel heading with its close button at the end. */
+import { examSurface, periodButton } from './ui';/** Floating panel heading with its close button at the end. */
 const panelHeading =
   'day-panel-heading mb-2 flex flex-row-reverse flex-wrap items-start justify-between gap-2';
 /** Close button of a floating panel. */
@@ -188,8 +188,8 @@ export function Calendar({
     return (
       <div
         key={s.id}
-        className={`session-detail density-${level} ${todayOnly ? 'my-[18px]' : 'my-[15px]'} ${game ? 'border-2 border-ink border-l-8 border-l-accent shadow-[4px_4px_0_var(--ink)]' : 'rounded-[3px] border-l-[3px] border-l-[color:var(--ring)]'} bg-surface px-[11px] py-2.5`}
-        style={{ borderLeftColor: e?.color, '--exam-color': e?.color } as CSSProperties}
+        className={`session-detail density-${level} ${todayOnly ? 'my-[18px]' : 'my-[15px]'} ${examSurface} ${game ? 'border-2 border-ink shadow-[4px_4px_0_var(--ink)]' : 'rounded-[3px] border border-[color-mix(in_srgb,var(--exam-color,var(--accent))_28%,var(--border))]'} px-[11px] py-2.5`}
+        style={{ '--exam-color': e?.color } as CSSProperties}
       >
         {level !== 'compact' && (
           <div className={detailRow}>

@@ -165,7 +165,12 @@ export function SettingsHub({
               </ul>
             </div>
           )}
-          <button className="primary" onClick={checkAndGenerate}>計画案を作成</button>
+          <div className="flex flex-wrap gap-2">
+            <button className="primary" onClick={checkAndGenerate}>計画案を作成</button>
+            {state.settings.exams.length > 0 && state.settings.materials.length > 0 && (
+              <button onClick={() => navigate('organize')}>配分・組み替え</button>
+            )}
+          </div>
         </div>
       </section>
 

@@ -8,7 +8,7 @@ export function nextStep(w: Wizard): Step | undefined {
   const next: Partial<Record<Step, Step>> = {
     'exam.name': 'exam.target',
     'exam.target': 'exam.start',
-    'exam.start': 'exam.priority',
+    'exam.start': 'exam.color',
     'exam.priority': 'exam.color',
     'exam.color': 'exam.review',
     'exam.reviewDays': 'exam.done',

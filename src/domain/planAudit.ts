@@ -3,6 +3,7 @@ import { Plan, Session, Settings, weekday, addDays } from './model';
 import { sessionPolicy, PLAN_CALCULATION_VERSION } from './sessionPolicy';
 import { commuteEvents } from './commute';
 import { classIsCancelled } from './classCancellations';
+import { parallelMaterialLimit } from './terms';
 
 export function sameSettings(a: Settings, b: Settings): boolean {
   const normalize = (s: Settings) =>
@@ -19,30 +20,35 @@ export function sameSettings(a: Settings, b: Settings): boolean {
       sessionPolicy: sessionPolicy(s),
       rest: s.rest,
       buffer: s.buffer,
+      parallelMaterials: parallelMaterialLimit(s) ?? null,
       periods: s.periods,
     });
   return normalize(a) === normalize(b);
 }
 
+/** Canonical string of planning-relevant settings (ignores display names, colors, and answers). */
+export function planningKey(s: Settings): string {
+  return JSON.stringify({
+    classTransition: s.classTransition ?? 0,
+    exams: s.exams.map(({ name: _name, color: _color, ...exam }) => exam),
+    materials: s.materials.map(({ name: _name, ...material }) => material),
+    windows: s.windows.map(({ name: _name, ...window }) => window),
+    exceptions: s.exceptions.map(({ name: _name, ...exception }) => exception),
+    classCancellations: s.classCancellations ?? [],
+    meals: s.meals ?? {},
+    commute: s.commute?.enabled ? s.commute : null,
+    block: s.block,
+    sessionPolicy: sessionPolicy(s),
+    rest: s.rest,
+    buffer: s.buffer,
+    parallelMaterials: parallelMaterialLimit(s) ?? null,
+    periods: s.periods,
+  });
+}
+
 /** Compare only values that can change capacity, ordering, duration, or required work. */
 export function samePlanningSettings(a: Settings, b: Settings): boolean {
-  const normalize = (s: Settings) =>
-    JSON.stringify({
-      classTransition: s.classTransition ?? 0,
-      exams: s.exams.map(({ name: _name, color: _color, ...exam }) => exam),
-      materials: s.materials.map(({ name: _name, ...material }) => material),
-      windows: s.windows.map(({ name: _name, ...window }) => window),
-      exceptions: s.exceptions.map(({ name: _name, ...exception }) => exception),
-      classCancellations: s.classCancellations ?? [],
-      meals: s.meals ?? {},
-      commute: s.commute?.enabled ? s.commute : null,
-      block: s.block,
-      sessionPolicy: sessionPolicy(s),
-      rest: s.rest,
-      buffer: s.buffer,
-      periods: s.periods,
-    });
-  return normalize(a) === normalize(b);
+  return planningKey(a) === planningKey(b);
 }
 
 /** Copy labels and colors without replacing the calculation inputs stored with a plan. */

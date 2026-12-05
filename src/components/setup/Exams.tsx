@@ -1,6 +1,6 @@
 import { Check, GraduationCap, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Exam, addDays, priorityName, today, uid, examColors } from '../../domain/model';
+import { Exam, addDays, today, uid, examColors } from '../../domain/model';
 import { validateSettings } from '../../domain/planning';
 import { Empty, Field, Props, useDraft } from '../common';
 import { badge, choices, iconButton } from '../ui';
@@ -71,29 +71,17 @@ export function Exams({
               />
             </Field>
           </div>
-          <div className="two">
-            <Field label="優先度">
-              <select
-                value={form.priority}
-                onChange={(e) => set({ ...form, priority: +e.target.value })}
-              >
-                <option value={3}>高い</option>
-                <option value={2}>ふつう</option>
-                <option value={1}>低い</option>
-              </select>
-            </Field>
-            <Field
-              label="復習期間（日）"
-              hint="通常教材の締切を前倒しし、目標日前に復習枠を確保します。"
-            >
-              <input
-                type="number"
-                min="0"
-                value={form.reviewDays}
-                onChange={(e) => set({ ...form, reviewDays: +e.target.value })}
-              />
-            </Field>
-          </div>
+          <Field
+            label="復習期間（日）"
+            hint="通常教材の締切を前倒しし、目標日前に復習枠を確保します。"
+          >
+            <input
+              type="number"
+              min="0"
+              value={form.reviewDays}
+              onChange={(e) => set({ ...form, reviewDays: +e.target.value })}
+            />
+          </Field>
           <Field label="カレンダーの表示色">
             <div className={choices}>
               {colors.map((c) => (
@@ -149,9 +137,16 @@ export function Exams({
           </Empty>
         ) : (
           state.settings.exams.map((e) => (
-            <div className="card compact" key={e.id} style={{ borderLeft: `4px solid ${e.color}` }}>
+            <div className="card compact" key={e.id}>
               <div className="row">
-                <h3>{e.name}</h3>
+                <div className="flex min-w-0 items-center gap-2">
+                  <i
+                    className="block size-2.5 shrink-0 rounded-full"
+                    style={{ background: e.color }}
+                    aria-hidden="true"
+                  />
+                  <h3>{e.name}</h3>
+                </div>
                 <button className={iconButton} aria-label={`${e.name}を編集`} onClick={() => set(e)}>
                   <Pencil size={16} />
                 </button>
@@ -160,7 +155,6 @@ export function Exams({
                 {e.start} → {e.target}
               </p>
               <div className="flex gap-[9px] [&>span]:rounded-[4px] [&>span]:bg-soft [&>span]:px-[7px] [&>span]:py-[3px] [&>span]:text-[10px] [&>span]:text-muted">
-                <span>優先度：{priorityName(e.priority)}</span>
                 <span>復習 {e.reviewDays}日</span>
               </div>
               {!state.plan?.settingsSnapshot?.exams.some((x) => x.id === e.id) && (

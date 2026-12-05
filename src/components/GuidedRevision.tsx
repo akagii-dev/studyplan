@@ -156,7 +156,7 @@ export function GuidedRevision({ state, update, onClose }: Props & { onClose: ()
     const e = d.settings.exams.find((x) => x.id === d.itemId)!;
     const set = (key: keyof typeof e) => (s: Settings, v: string) => {
       const target = s.exams.find((x) => x.id === e.id)!;
-      Object.assign(target, { [key]: ['priority', 'reviewDays'].includes(key) ? Number(v) : v });
+      Object.assign(target, { [key]: key === 'reviewDays' ? Number(v) : v });
     };
     add({
       label: '試験名はこのままですか？',
@@ -177,17 +177,6 @@ export function GuidedRevision({ state, update, onClose }: Props & { onClose: ()
       value: e.start,
       type: 'date',
       set: set('start'),
-    });
-    add({
-      label: '優先度を変えますか？',
-
-      value: e.priority,
-      choices: [
-        ['1', '低め'],
-        ['2', '標準'],
-        ['3', '高め'],
-      ],
-      set: set('priority'),
     });
     add({
       label: '別枠の復習を何日確保しますか？',

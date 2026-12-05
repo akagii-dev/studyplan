@@ -1,4 +1,14 @@
-import { AppState, Settings, completed, clock, uid, mealKeys, mealNames, resizeRounds, today } from './model';
+import {
+  AppState,
+  Settings,
+  completed,
+  clock,
+  uid,
+  mealKeys,
+  mealNames,
+  resizeRounds,
+  today,
+} from './model';
 import { sameSettings } from './planAudit';
 import { sessionPolicy } from './sessionPolicy';
 import { classCancellationLabel } from './classCancellations';
@@ -55,6 +65,34 @@ export function minimumRetainedRounds(
   ];
   return required.reduce((max, round) => Math.max(max, round), 0) + 1;
 }
+/** Returns the reason an exam cannot be removed from `candidate`, or `null` when removal is safe. */
+export function examDeletionBlocker(
+  state: AppState,
+  candidate: Settings,
+  examId: string,
+  from = today(),
+  notBefore?: number,
+): string | null {
+  if (candidate.materials.some((m) => m.examId === examId))
+    return '教材が残っている試験は削除できません。先に教材を他の試験へ移動してください。';
+  if (candidate.exams.filter((e) => e.id !== examId).length === 0)
+    return '最後の試験は削除できません。';
+  const minute =
+    notBefore ?? (from === today() ? new Date().getHours() * 60 + new Date().getMinutes() : 0);
+  if (
+    state.plan?.sessions.some(
+      (s) =>
+        s.kind === 'review' &&
+        s.examId === examId &&
+        (s.fixed || s.date < from || (s.date === from && s.start < minute)),
+    )
+  )
+    return '過去・開始済み・固定の復習予定が残っているため、この試験は削除できません。';
+  const plans = [...(state.plan ? [state.plan] : []), ...state.history];
+  if (plans.some((plan) => !plan.settingsSnapshot && plan.sessions.some((s) => s.examId === examId)))
+    return '旧形式の履歴にこの試験の予定が残っているため削除できません。';
+  return null;
+}
 export function validateRevisedSettings(
   state: AppState,
   candidate: Settings,
@@ -62,8 +100,10 @@ export function validateRevisedSettings(
   notBefore?: number,
 ) {
   for (const exam of state.settings.exams)
-    if (!candidate.exams.some((e) => e.id === exam.id))
-      throw new Error('登録済み試験は再計画から削除できません。');
+    if (!candidate.exams.some((e) => e.id === exam.id)) {
+      const blocker = examDeletionBlocker(state, candidate, exam.id, from, notBefore);
+      if (blocker) throw new Error(blocker);
+    }
   for (const old of state.settings.materials) {
     const material = candidate.materials.find((m) => m.id === old.id);
     if (!material) throw new Error('登録済み教材は再計画から削除できません。');
@@ -133,16 +173,18 @@ export function settingChanges(before: Settings, after: Settings): string[] {
   add('余裕率', `${Math.round(before.buffer * 100)}%`, `${Math.round(after.buffer * 100)}%`);
   const parallel = (x: typeof before) => (x.parallelMaterials ? `${x.parallelMaterials}教材` : '制限なし');
   add('同時に進める教材数', parallel(before), parallel(after));
+  for (const old of before.exams)
+    if (!after.exams.some((x) => x.id === old.id)) changes.push(`試験を削除：${old.name}`);
   for (const e of after.exams) {
     const old = before.exams.find((x) => x.id === e.id);
     if (!old) {
       changes.push(`試験を追加：${e.name}`);
       continue;
     }
+    add(`${old.name} / 名前`, old.name, e.name);
     for (const [k, label] of [
       ['start', '計画開始日'],
       ['target', '目標日'],
-      ['priority', '優先度'],
       ['reviewDays', '別枠の復習日数'],
     ] as const)
       add(`${old.name} / ${label}`, old[k], e[k]);
@@ -152,6 +194,11 @@ export function settingChanges(before: Settings, after: Settings): string[] {
     if (!old) {
       changes.push(`教材を追加：${m.name}`);
       continue;
+    }
+    if (old.examId !== m.examId) {
+      const beforeExam = before.exams.find((x) => x.id === old.examId)?.name ?? old.examId;
+      const afterExam = after.exams.find((x) => x.id === m.examId)?.name ?? m.examId;
+      changes.push(`${m.name} / 試験：${beforeExam} → ${afterExam}`);
     }
     add(`${m.name} / 総問題数`, old.total, m.total);
     add(`${m.name} / 順序`, old.order, m.order);

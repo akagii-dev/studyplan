@@ -10,6 +10,7 @@ export type Page =
   | 'addMaterial'
   | 'exams'
   | 'materials'
+  | 'organize'
   | 'availability'
   | 'focus'
   | 'calendar'
@@ -38,6 +39,7 @@ export const pageTitles: Record<Page, string> = {
   addMaterial: 'NEW BOOK',
   exams: 'EXAMS',
   materials: 'BOOKS',
+  organize: 'ARRANGE',
   availability: 'TIME SLOTS',
   focus: 'FOCUS',
   calendar: 'CALENDAR',
@@ -58,6 +60,7 @@ export const pageNames: Record<Page, string> = {
   addMaterial: '教材を追加',
   exams: '試験・目標',
   materials: '教材・進捗',
+  organize: '配分・組み替え',
   availability: '時間枠・時間割',
   focus: '連続時間・余裕率',
   calendar: '詳細カレンダー',

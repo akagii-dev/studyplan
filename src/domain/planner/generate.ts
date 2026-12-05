@@ -3,7 +3,9 @@ import {
   addDays,
   AppState,
   Capacity,
+  Exam,
   Interval,
+  materialPriority,
   Plan,
   remaining,
   reported,
@@ -17,7 +19,7 @@ import { PlanningContext } from './context';
 import { datesBetween, mergeIntervals, subtractIntervals } from './intervals';
 import { validateSettings } from './validation';
 import { createProgressBaseline } from '../progressReflection';
-import { workPrecedence } from '../terms';
+import { inTerms, parallelMaterialLimit, workPrecedence } from '../terms';
 const EPS = 1e-7;
 export interface RetainedAllocation {
   sessions: Session[];
@@ -74,7 +76,7 @@ export function generatePlan(
     capacityForDate(s, d),
   );
   const capacities = weekDays.filter((c) => c.date >= from && c.date <= to);
-  const retained =
+  const rawRetained =
     retention?.sessions ??
     (preserve
       ? (state.plan?.sessions.filter(
@@ -83,6 +85,12 @@ export function generatePlan(
             (x.date < from || (x.date === from && x.start < notBefore) || x.fixed),
         ) ?? [])
       : []);
+  const materialExam = new Map(s.materials.map((m) => [m.id, m.examId]));
+  const retained = rawRetained.map((x) =>
+    x.kind === 'study'
+      ? { ...x, examId: materialExam.get(x.materialId) ?? x.examId }
+      : x,
+  );
   const comparisonIds = new Set(state.plan?.comparisonSessionIds ?? []);
   const comparisons = retained.filter((session) => comparisonIds.has(session.id));
   const kept = retained.filter((session) => !comparisonIds.has(session.id));
@@ -119,15 +127,24 @@ export function generatePlan(
     weekFor(session.date).used += session.end - session.start;
   };
   const conflicts: string[] = [];
-  const tasks = s.materials.flatMap((m) =>
-    m.rounds.map((r, round) => ({
+  const tasks = s.materials.flatMap((m) => {
+    const exam = s.exams.find((e) => e.id === m.examId)!;
+    const priority = materialPriority(m, exam);
+    return m.rounds.map((r, round) => ({
       m,
       round,
       minutes: r.minutes,
       left: retention?.remaining[JSON.stringify([m.id, round])] ?? remaining(state, m.id, round),
-      exam: s.exams.find((e) => e.id === m.examId)!,
-    })),
-  );
+      exam,
+      priority,
+    }));
+  });
+  const examReviewPriority = (exam: Exam) => {
+    const priorities = s.materials
+      .filter((m) => m.examId === exam.id)
+      .map((m) => materialPriority(m, exam));
+    return priorities.length ? Math.max(...priorities) : (exam.priority ?? 2);
+  };
   for (const x of kept.filter(
     (x) => x.date >= from && !(x.date === from && x.start < notBefore) && x.kind === 'study',
   )) {
@@ -200,7 +217,7 @@ export function generatePlan(
           cap.date >= addDays(e.target, -e.reviewDays) &&
           cap.date < e.target,
       )
-      .sort((a, b) => b.priority - a.priority);
+      .sort((a, b) => examReviewPriority(b) - examReviewPriority(a));
     if (!exams.length) continue;
     const busy: Interval[] = kept.filter((x) => x.date === cap.date).map((x) => [x.start, x.end]);
     if (cap.date === from && notBefore > 0) busy.push([0, notBefore]);
@@ -249,6 +266,11 @@ export function generatePlan(
   };
   const taskBounds = new Map(tasks.map((task) => {
     let first = { date: from, time: notBefore }, last = { date: deadline(task), time: 1440 };
+    for (const other of tasks) {
+      if (other.left > 0 && precedes(task, other) && deadline(other) < last.date) {
+        last = { date: deadline(other), time: 1440 };
+      }
+    }
     if (retention) for (const session of kept) {
       if (session.kind !== 'study' || session.count <= 0 || session.date < from) continue;
       // A passed slot of today whose work is already recorded holds nothing to order, like a past slot.
@@ -323,6 +345,15 @@ export function generatePlan(
     );
     // Complete a small remainder together, but do not inflate every daily share
     // to the preferred session duration. The quota is a target, not a hard limit.
+    if (
+      quota > EPS &&
+      t.left > 0 &&
+      t.left * t.minutes < minimum - EPS &&
+      t.left * t.minutes <= room + EPS &&
+      tasks.some((other) => other.left > 0 && precedes(t, other))
+    ) {
+      return t.left;
+    }
     return count > 0 &&
       (t.left - count) * t.minutes < minimum - EPS &&
       t.left * t.minutes <= room + EPS
@@ -407,9 +438,16 @@ export function generatePlan(
   // Different retained predecessors only delay the start of later work: they
   // must not give sequential work independent quotas extending to the same end.
   // taskInterval still applies each task's first boundary to physical capacity.
-  const bucketKeys = new Map(tasks.map((t) => [t, JSON.stringify([
-    t.exam.id, taskBounds.get(t)!.last,
-  ])]));
+  const termEnabled = parallelMaterialLimit(s) !== undefined;
+  const bucketKeys = new Map(
+    tasks.map((t) => [
+      t,
+      JSON.stringify([
+        termEnabled ? `term:${t.exam.target}` : `exam:${t.exam.id}`,
+        taskBounds.get(t)!.last,
+      ]),
+    ]),
+  );
   const bucketKey = (t: (typeof tasks)[number]) => bucketKeys.get(t)!;
   const bucketTasks = new Map<string, typeof tasks>();
   for (const task of tasks) {
@@ -481,14 +519,29 @@ export function generatePlan(
     });
     const target = usable(open, cap) * weight(cap);
     const urgentTotal = shares.reduce((n, x) => n + x.urgent, 0);
-    // Deadline-critical work comes first. The rest of the day goes to exams by priority:
-    // a higher-priority exam takes its whole even share before a lower one gets the remainder.
-    // Exams of the same priority share what is left in proportion, as before.
+    // Deadline-critical work comes first. The rest of the day goes to groups by the active
+    // material's priority: a higher-priority item takes its whole even share before a lower one gets the remainder.
+    // Same-priority buckets share what is left in proportion, as before.
     const flexible = new Map<string, number>();
     let room = Math.max(0, target - urgentTotal);
-    const priorityOf = (id: string) => bucketTasks.get(id)![0].exam.priority;
-    for (const level of [...new Set(shares.map((x) => priorityOf(x.id)))].sort((a, b) => b - a)) {
-      const group = shares.filter((x) => priorityOf(x.id) === level);
+    const rankOf = (id: string) => {
+      const group = bucketTasks.get(id)!.filter((t) => t.left > 0 && eligible(t, cap.date));
+      const ready = group.filter((t) => canStart(t, cap.date, slots[0]?.[0] ?? 0));
+      const active = ready.length ? ready : group;
+      const priority = active.reduce((max, t) => Math.max(max, t.priority), 0) || 2;
+      const minOrder = active.length
+        ? active.reduce((min, t) => Math.min(min, t.m.order), Number.MAX_SAFE_INTEGER)
+        : Number.MAX_SAFE_INTEGER;
+      return { priority, minOrder, key: `${priority}\u0000${minOrder}` };
+    };
+    const shareRanks = new Map(shares.map((x) => [x.id, rankOf(x.id)]));
+    const levels = new Map<string, { priority: number; minOrder: number }>();
+    for (const rank of shareRanks.values()) levels.set(rank.key, rank);
+    const sortedLevels = [...levels.entries()].sort(
+      ([, a], [, b]) => b.priority - a.priority || a.minOrder - b.minOrder,
+    );
+    for (const [levelKey] of sortedLevels) {
+      const group = shares.filter((x) => shareRanks.get(x.id)!.key === levelKey);
       const wanted = group.reduce((n, x) => n + Math.max(0, x.share - x.urgent), 0);
       const scale = Math.min(1, room / Math.max(EPS, wanted));
       for (const x of group) flexible.set(x.id, Math.max(0, x.share - x.urgent) * scale);
@@ -500,13 +553,79 @@ export function generatePlan(
         allocation === 'earliest' ? x.need : x.urgent + (flexible.get(x.id) ?? 0),
       ]),
     );
+    const bucketUrgent = new Map(shares.map((x) => [x.id, x.urgent]));
     const used = new Map<string, number>();
     const todayMinutes = new Map<string, number>();
     for (const x of sessionsOn(cap.date))
       if (x.kind === 'study') todayMinutes.set(x.materialId, (todayMinutes.get(x.materialId) ?? 0) + x.end - x.start);
+    const taskQuotaFor = (t: (typeof tasks)[number], cursor: number) => {
+      const bKey = bucketKey(t);
+      const bucketRem = Math.max(0, (quota.get(bKey) || 0) - (used.get(bKey) || 0));
+      if (allocation !== 'balanced' || !termEnabled) return bucketRem;
+      const bucketAll = bucketTasks.get(bKey)!;
+      const activePeers = bucketAll.filter(
+        (c) =>
+          c.left > 0 &&
+          eligible(c, cap.date) &&
+          canStart(c, cap.date, cursor) &&
+          c.priority === t.priority,
+      );
+      if (activePeers.length < 2) return bucketRem;
+      const totalBucketQuota = quota.get(bKey) || 0;
+      const minFor = (c: (typeof tasks)[number]) =>
+        Math.ceil((policy.minimum - EPS) / c.minutes) * c.minutes;
+      const sumMin = activePeers.reduce((sum, c) => sum + minFor(c), 0);
+      const inTermTasks = bucketAll.filter(
+        (c) => c.left > 0 && eligible(c, cap.date) && c.priority === t.priority && inTerms(c.m),
+      );
+      const inTermMatIds = new Set(inTermTasks.map((c) => c.m.id));
+      const termChainNeed =
+        inTermTasks.reduce((sum, c) => sum + c.left * c.minutes, 0) +
+        [...inTermMatIds].reduce((sum, id) => sum + (todayMinutes.get(id) ?? 0), 0);
+      const activeInTermOwnNeed = activePeers
+        .filter((c) => inTerms(c.m))
+        .reduce((sum, c) => sum + c.left * c.minutes + (todayMinutes.get(c.m.id) ?? 0), 0);
+      const peerWeight = (c: (typeof tasks)[number]) => {
+        if (inTerms(c.m) && activeInTermOwnNeed > EPS) {
+          return (
+            (c.left * c.minutes + (todayMinutes.get(c.m.id) ?? 0)) *
+            (termChainNeed / activeInTermOwnNeed)
+          );
+        }
+        return (
+          bucketAll
+            .filter(
+              (x) =>
+                x.m.id === c.m.id &&
+                x.left > 0 &&
+                eligible(x, cap.date) &&
+                x.priority === t.priority,
+            )
+            .reduce((sum, x) => sum + x.left * x.minutes, 0) + (todayMinutes.get(c.m.id) ?? 0)
+        );
+      };
+      const totalWeight = activePeers.reduce((sum, c) => sum + peerWeight(c), 0);
+      const idealFor = (c: (typeof tasks)[number]) =>
+        totalBucketQuota * (peerWeight(c) / Math.max(EPS, totalWeight));
+      const wanted = Math.min(bucketRem, Math.max(0, idealFor(t) - (todayMinutes.get(t.m.id) ?? 0)));
+      const minT = minFor(t);
+      if (wanted + EPS >= minT) return wanted;
+      if (
+        (bucketUrgent.get(bKey) ?? 0) <= EPS &&
+        activePeers.every((c) => idealFor(c) + EPS < minFor(c)) &&
+        usable(activePeers, cap) + EPS >= sumMin &&
+        opportunityFrom(activePeers, cap.date, true) > totalWeight
+      ) {
+        return 0;
+      }
+      return Math.min(bucketRem, Math.max(wanted, minT));
+    };
     const behind = (a: (typeof tasks)[number], b: (typeof tasks)[number]) => {
       const today = (todayMinutes.get(a.m.id) ?? 0) - (todayMinutes.get(b.m.id) ?? 0);
-      return Math.abs(today) > EPS ? today < 0 : progress(a) < progress(b) - EPS;
+      if (Math.abs(today) > EPS) return today < 0;
+      const diff = progress(a) - progress(b);
+      if (Math.abs(diff) > EPS) return diff < 0;
+      return a.m.order < b.m.order;
     };
     for (const [start, end] of slots) {
       let cursor = start;
@@ -518,7 +637,7 @@ export function generatePlan(
             normalCount(
               t,
               availableRoom(t, cap.date, cursor, end),
-              (quota.get(bucketKey(t)) || 0) - (used.get(bucketKey(t)) || 0),
+              taskQuotaFor(t, cursor),
               cap,
               cursor,
             ) > 0 &&
@@ -531,19 +650,23 @@ export function generatePlan(
         candidates.sort((a, b) => {
           const pressure = (t: typeof a) => pressures.get(t)!;
           return (
-            pressure(b) * (1 + b.exam.priority * 0.15) -
-              pressure(a) * (1 + a.exam.priority * 0.15) || deadline(a).localeCompare(deadline(b))
+            pressure(b) * (1 + b.priority * 0.15) -
+              pressure(a) * (1 + a.priority * 0.15) ||
+            deadline(a).localeCompare(deadline(b)) ||
+            a.m.order - b.m.order
           );
         });
         const head = candidates[0];
         if (!head) break;
-        const t = candidates
-          .filter((candidate) => candidate.exam.id === head.exam.id)
-          .reduce((best, candidate) => behind(candidate, best) ? candidate : best);
+        const sameBucket = candidates.filter((candidate) => bucketKey(candidate) === bucketKey(head));
+        const topPriority = sameBucket.reduce((max, candidate) => Math.max(max, candidate.priority), 0);
+        const t = sameBucket
+          .filter((candidate) => candidate.priority === topPriority)
+          .reduce((best, candidate) => (behind(candidate, best) ? candidate : best));
         const count = normalCount(
           t,
           availableRoom(t, cap.date, cursor, end),
-          (quota.get(bucketKey(t)) || 0) - (used.get(bucketKey(t)) || 0),
+          taskQuotaFor(t, cursor),
           cap,
           cursor,
         );
@@ -562,6 +685,7 @@ export function generatePlan(
           count,
           fixed: false,
           kind: 'study',
+          ...(length < policy.minimum - EPS ? { allocationReason: 'final-remainder' as const } : {}),
         });
         cursor += length;
         t.left -= count;
@@ -579,7 +703,7 @@ export function generatePlan(
           cap.date >= addDays(e.target, -e.reviewDays) &&
           cap.date < e.target,
       )
-      .sort((a, b) => b.priority - a.priority);
+      .sort((a, b) => examReviewPriority(b) - examReviewPriority(a));
     if (reviewExams.length) {
       const rest = subtractIntervals(cap.slots, [
         ...blocked,
@@ -628,7 +752,10 @@ export function generatePlan(
                   policy.minimum - EPS),
           );
           candidates.sort(
-            (a, b) => deadline(a).localeCompare(deadline(b)) || b.exam.priority - a.exam.priority,
+            (a, b) =>
+              deadline(a).localeCompare(deadline(b)) ||
+              b.priority - a.priority ||
+              a.m.order - b.m.order,
           );
           const t = candidates[0];
           if (!t) break;

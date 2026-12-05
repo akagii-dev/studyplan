@@ -5,6 +5,7 @@ export interface Exam {
   name: string;
   start: DateKey;
   target: DateKey;
+  /** Legacy priority fallback (1..3); new plans prioritize per Material and default Exam.priority to 2. */
   priority: number;
   color: string;
   reviewDays: number;
@@ -25,6 +26,8 @@ export interface Material {
   unit?: string;
   total: number;
   order: number;
+  /** Optional scheduling priority (1=low, 2=normal, 3=high); falls back to exam.priority or 2. */
+  priority?: number;
   rounds: Round[];
   /** With terms enabled, studied every day in parallel instead of joining a term. */
   outsideTerms?: boolean;
@@ -68,6 +71,10 @@ export const mealNames: Record<MealKey, string> = {
 };
 const priorityNames = ['', '低い', 'ふつう', '高い'] as const;
 export const priorityName = (priority: number) => priorityNames[priority] ?? String(priority);
+export const materialPriority = (
+  material: Pick<Material, 'priority'>,
+  exam?: Pick<Exam, 'priority'>,
+): number => material.priority ?? exam?.priority ?? 2;
 export const defaultMeals: Record<MealKey, Meal> = {
   breakfast: { start: 480, duration: 45 },
   lunch: { start: 720, duration: 45 },

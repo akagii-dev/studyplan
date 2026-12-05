@@ -1,6 +1,6 @@
 import { ArrowRight, Check, Plus } from 'lucide-react';
 import { ReactNode } from 'react';
-import { addDays, priorityName, today, examColors } from '../../domain/model';
+import { addDays, today, examColors } from '../../domain/model';
 import { Field } from '../common';
 import { PresetNumberField } from '../setup/fields';
 import { QuestionView, StepContext, newExam } from './model';
@@ -131,7 +131,7 @@ export function ExamSteps(ctx: StepContext): QuestionView | undefined {
               {w.exam.start} → {w.exam.target}
             </p>
             <p>
-              優先度：{priorityName(w.exam.priority)} · 復習 {w.exam.reviewDays}日
+              復習 {w.exam.reviewDays}日
             </p>
           </div>
           <div className={wizardOptions}>

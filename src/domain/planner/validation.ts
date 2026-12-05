@@ -77,6 +77,13 @@ export function validateSettings(s: Settings): string[] {
       )
     )
       errors.push(`${m.name || '教材'}：問題数と所要時間を確認してください。`);
+  for (const m of s.materials) {
+    if (
+      m.priority !== undefined &&
+      (!Number.isInteger(m.priority) || m.priority < 1 || m.priority > 3)
+    )
+      errors.push(`${m.name || '教材'}：優先度は1〜3の整数で指定してください。`);
+  }
   for (const m of s.materials)
     m.rounds.forEach((r, i) => {
       if (r.minutes > MAX_MINUTES_PER_UNIT)

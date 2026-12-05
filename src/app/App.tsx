@@ -15,6 +15,7 @@ import { Availability } from '../components/setup/Availability';
 import { Exams } from '../components/setup/Exams';
 import { Buffer, Focus } from '../components/setup/Focus';
 import { Materials } from '../components/setup/Materials';
+import { ScheduleOrganizer } from '../components/setup/ScheduleOrganizer';
 import { Startup } from '../components/Startup';
 import { CalendarView, Session, addDays, today } from '../domain/model';
 import { dateTime, stalePlan } from '../domain/planAudit';
@@ -399,6 +400,16 @@ export default function App() {
               />
             )}{' '}
             {page === 'materials' && <Materials {...props} onAdd={() => addItem('addMaterial')} />}{' '}
+            {page === 'organize' && (
+              <div className={pageFade}>
+                <ScheduleOrganizer
+                  {...props}
+                  onFuture={() => setPage('future')}
+                  onReview={() => setPage('replan')}
+                  onSettings={() => setPage('settings')}
+                />
+              </div>
+            )}{' '}
             {(page === 'addExam' || page === 'addMaterial') &&
               (page === 'addMaterial' && !state.settings.exams.length ? (
                 <section className="card">

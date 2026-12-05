@@ -15,7 +15,7 @@ const exam = z.looseObject({
   name: text,
   start: date,
   target: date,
-  priority: z.number().int().min(1).max(3),
+  priority: z.number().int().min(1).max(3).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   reviewDays: count,
 });
@@ -26,6 +26,7 @@ const material = z.looseObject({
   unit: z.string().trim().min(1).max(40).optional(),
   total: count.min(1),
   order: count.min(1),
+  priority: z.number().int().min(1).max(3).optional(),
   rounds: z.array(round).min(1).max(1000),
   outsideTerms: z.boolean().optional(),
 });

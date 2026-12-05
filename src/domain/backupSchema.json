@@ -376,7 +376,6 @@
               "name",
               "start",
               "target",
-              "priority",
               "color",
               "reviewDays"
             ],
@@ -736,6 +735,11 @@
         "order": {
           "minimum": 1,
           "$ref": "#/$defs/__schema4"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
         },
         "rounds": {
           "minItems": 1,
@@ -1278,7 +1282,6 @@
         "name",
         "start",
         "target",
-        "priority",
         "color",
         "reviewDays"
       ],

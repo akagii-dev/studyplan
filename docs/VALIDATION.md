@@ -16,6 +16,13 @@
 
 ## 各版の記録
 
+### v2.5.0（2026-12-06、ThinkPad-E14）
+
+- Windows デスクトップ版のカレンダー画面ツールバーに「Googleタスク」ボタンと設定・同期ダイアログ（`GoogleTasksSync`）を追加し、Google Cloud OAuth 2.0（PKCE・デスクトップ アプリ JSON 取込）・直近予定プレビュー（7日／14日／30日）・ドライラン・手動双方向同期に対応（認証情報・同期状態は `%APPDATA%\jp.local.studyplan\google-tasks\` に分離保存し、旧トークン形式 `token.json` との読込互換を維持）。
+- Google Tasks での完了チェックを StudyPlan の実績記録・翌日以降再配分へ反映し、同期由来の完了取消時は同期作成レコードのみを取消して手入力記録を保護する純粋ドメイン同期ロジック（`src/domain/googleTasksSync.ts`）と Rust バックエンド（`src-tauri/src/google_tasks.rs`）を実装。
+- `pnpm lan:assets` 成功（261ファイル）、`pnpm verify` 成功（`eslint --max-warnings 0`・`tsc --noEmit`・`vitest run` 40ファイル・481件・`vite build`）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui` 成功（80件）、`cargo test` 成功（48件、新規 Google Tasks バックエンドテスト4件含む）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）、`cargo build` 成功、`pnpm test:ui` 成功（15件・スキップ0件）。
+- 未実施：配布インストーラーの隔離アカウントでの起動・インストール試験、実 Google アカウント／実ブラウザを使った本番環境での E2E UI 操作試験（OAuth・API 動作はローカルモック HTTP サーバーおよびドメイン単体テストで検証）、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.4.0（2026-12-05、ThinkPad-E14）
 
 - 設定に「配分・組み替え」画面を追加（ドラッグ＆ドロップおよびキーボード上下キーによる優先順位変更、右上歯車ボタンからの進め方選択「1科目ずつ／2科目並行／3科目並行／すべて並行」・「常に並行」切替、目標日別セクション分け、明日からの1日平均と開始・終了予定日の表示、1クリックでの計画更新）。

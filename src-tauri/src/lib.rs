@@ -1,6 +1,7 @@
 mod backup;
 mod database;
 mod db;
+mod google_tasks;
 mod lan_bridge;
 mod lan_host;
 mod lan_interfaces;
@@ -26,6 +27,56 @@ async fn lan_host_stop(
     host: tauri::State<'_, lan_host::LanHost>,
 ) -> Result<lan_host::Status, String> {
     host.stop().await
+}
+#[tauri::command]
+async fn google_tasks_status(
+    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
+) -> Result<google_tasks::GoogleTasksStatus, String> {
+    gtasks.status().await
+}
+#[tauri::command]
+async fn google_tasks_import_secret(
+    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
+    path: String,
+) -> Result<google_tasks::GoogleTasksStatus, String> {
+    gtasks.import_secret(&path).await
+}
+#[tauri::command]
+async fn google_tasks_auth(
+    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
+) -> Result<google_tasks::GoogleTasksStatus, String> {
+    gtasks.authenticate().await
+}
+#[tauri::command]
+async fn google_tasks_sign_out(
+    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
+) -> Result<google_tasks::GoogleTasksStatus, String> {
+    gtasks.sign_out().await
+}
+#[tauri::command]
+async fn google_tasks_fetch_snapshot(
+    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
+    list_title: String,
+    create_if_missing: bool,
+) -> Result<google_tasks::RemoteSnapshot, String> {
+    gtasks.fetch_snapshot(&list_title, create_if_missing).await
+}
+#[tauri::command]
+async fn google_tasks_apply_mutations(
+    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
+    list_id: String,
+    operations: Vec<google_tasks::TaskMutation>,
+    next_sync_state: google_tasks::SyncState,
+) -> Result<google_tasks::ApplyMutationsResult, String> {
+    gtasks
+        .apply_mutations(&list_id, operations, next_sync_state)
+        .await
+}
+#[tauri::command]
+async fn google_tasks_reset_state(
+    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
+) -> Result<google_tasks::GoogleTasksStatus, String> {
+    gtasks.reset_state().await
 }
 // SQLite, file and schema work runs on the blocking pool so commands never stall async workers.
 async fn blocking<T: Send + 'static>(
@@ -127,6 +178,11 @@ pub fn run() {
             let dir = std::env::var_os("STUDYPLAN_TEST_DATA_DIR")
                 .map(|p| Ok(std::path::PathBuf::from(p)))
                 .unwrap_or(dir);
+            let gtasks_dir = dir
+                .as_ref()
+                .map(|d| d.join("google-tasks"))
+                .map_err(Clone::clone);
+            app.manage(google_tasks::GoogleTasksService::new(gtasks_dir));
             app.manage(Database::new(dir.map(|dir| dir.join("studyplan.sqlite3"))));
             if let Some(window) = app.get_webview_window("main") {
                 if let Err(error) = window_state::initialize(&window.as_ref().window()) {
@@ -163,7 +219,14 @@ pub fn run() {
             undo_restore,
             lan_host_status,
             lan_host_start,
-            lan_host_stop
+            lan_host_stop,
+            google_tasks_status,
+            google_tasks_import_secret,
+            google_tasks_auth,
+            google_tasks_sign_out,
+            google_tasks_fetch_snapshot,
+            google_tasks_apply_mutations,
+            google_tasks_reset_state
         ])
         .build(tauri::generate_context!())
         .expect("StudyPlanを起動できませんでした")

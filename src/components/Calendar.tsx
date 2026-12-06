@@ -1,7 +1,7 @@
 import { useGameUi } from '../app/uiStyle';
 import { progressView } from '../domain/progressView';
 import { useState, useEffect, useLayoutEffect, useRef, useId, type CSSProperties } from 'react';
-import { ChevronLeft, ChevronRight, CalendarDays, Settings } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CalendarDays, RefreshCw, Settings } from 'lucide-react';
 import {
   CalendarDensity,
   CalendarView,
@@ -20,6 +20,8 @@ import { CalendarDaySummary } from './CalendarDaySummary';
 import { Empty, Field, Props, duration, weekdays, ScheduleViewSwitch, ProgressValue, Warning } from './common';
 import { StudyCoverageNotice } from './SetupImpact';
 import { displayPlanSessions } from '../domain/planDisplay';
+import { desktopGoogleTasksAvailable } from '../desktopGoogleTasks';
+import { GoogleTasksSync } from './GoogleTasksSync';
 import { examSurface, periodButton } from './ui';/** Floating panel heading with its close button at the end. */
 const panelHeading =
   'day-panel-heading mb-2 flex flex-row-reverse flex-wrap items-start justify-between gap-2';
@@ -32,6 +34,7 @@ const detailRow =
 
 export function Calendar({
   state,
+  update,
   onRecord,
   onReplan,
   onFuture,
@@ -88,6 +91,8 @@ export function Calendar({
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const settingsPanelRef = useRef<HTMLDivElement>(null);
   const settingsId = useId();
+  const [syncOpen, setSyncOpen] = useState(false);
+  const syncButtonRef = useRef<HTMLButtonElement>(null);
   const closeSettings = (restoreFocus = false) => {
     setSettingsOpen(false);
     if (restoreFocus) settingsButtonRef.current?.focus({ preventScroll: true });
@@ -371,7 +376,10 @@ export function Calendar({
             <button ref={settingsButtonRef} className={`calendar-settings-toggle ${periodButton} px-2.5 py-[7px] text-[11px]`}
               aria-label="カレンダーの表示設定" aria-haspopup="dialog"
               aria-expanded={settingsOpen} aria-controls={settingsId}
-              onClick={() => setSettingsOpen(open => !open)}
+              onClick={() => {
+                setSyncOpen(false);
+                setSettingsOpen(open => !open);
+              }}
               onKeyDown={event => {
                 if (settingsOpen && event.key === 'Tab' && !event.shiftKey) {
                   event.preventDefault();
@@ -380,10 +388,36 @@ export function Calendar({
               }}>
               <Settings size={20} aria-hidden />
             </button>
+            {desktopGoogleTasksAvailable() && !todayOnly && (
+              <button
+                ref={syncButtonRef}
+                type="button"
+                className={`calendar-gtasks-toggle ${periodButton} inline-flex items-center gap-1.5 px-2.5 py-[7px] text-[12px] font-medium whitespace-nowrap`}
+                aria-haspopup="dialog"
+                aria-expanded={syncOpen}
+                onClick={() => {
+                  closeSettings();
+                  setSyncOpen(true);
+                }}
+              >
+                <RefreshCw size={16} aria-hidden />
+                <span>Googleタスク</span>
+              </button>
+            )}
           </div>
         </div>
         {onFuture && <ScheduleViewSwitch calendar onSwitch={onFuture} />}
       </div>
+      {syncOpen && desktopGoogleTasksAvailable() && !todayOnly && (
+        <GoogleTasksSync
+          state={state}
+          update={update}
+          onClose={(restoreFocus) => {
+            setSyncOpen(false);
+            if (restoreFocus) syncButtonRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
       {settingsOpen && (
         <div ref={settingsPanelRef} id={settingsId} role="dialog" aria-labelledby={settingsId + '-title'}
           className="card compact calendar-display-settings fixed m-0 overflow-auto rounded-card border border-line bg-surface p-4 shadow-[0_6px_24px_#0003] z-13 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))]" style={settingsPosition}

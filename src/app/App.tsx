@@ -147,7 +147,10 @@ export default function App() {
     restoring,
     recovery,
     closing,
+    closeSyncError,
+    dismissCloseSyncError,
     closeWithoutSaving,
+    closeWithoutSync,
     readSavedState,
     restore,
     exportSaved,
@@ -299,10 +302,55 @@ export default function App() {
           className={saveOverlay}
           role="dialog"
           aria-modal="true"
-          aria-label={closing ? '保存して終了' : 'データの復元'}
+          aria-label={
+            closing === 'syncing'
+              ? 'Google タスクと同期して終了'
+              : closing
+                ? '保存して終了'
+                : 'データの復元'
+          }
         >
           <section className="card">
-            <h2>{closing ? '保存してから終了します…' : 'データを復元しています…'}</h2>
+            <h2>
+              {closing === 'syncing'
+                ? 'Google タスクと同期してから終了します…'
+                : closing
+                  ? '保存してから終了します…'
+                  : 'データを復元しています…'}
+            </h2>
+          </section>
+        </div>
+      )}
+      {closeSyncError && !closing && !restoring && !recovery && (
+        <div
+          className={saveOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-label="終了時の同期に失敗しました"
+        >
+          <section className="card rounded-card border border-line bg-surface p-5 text-ink shadow-[0_12px_32px_#0004]">
+            <h2>終了時の Google タスク同期に失敗しました</h2>
+            <p className="m-0 mb-3 text-ink">StudyPlan 本体の学習データは保存済みです。</p>
+            <p className="error m-0 mb-3 whitespace-pre-wrap" role="alert">
+              {closeSyncError}
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="primary min-h-11"
+                onClick={() => void closeWithoutSync().catch((cause) => setError(String(cause)))}
+              >
+                同期せずに終了
+              </button>
+              <button
+                type="button"
+                className="min-h-11"
+                autoFocus
+                onClick={dismissCloseSyncError}
+              >
+                終了を中止して戻る
+              </button>
+            </div>
           </section>
         </div>
       )}
@@ -313,7 +361,7 @@ export default function App() {
           onBack={page !== 'calendar' && !mainPages.has(page) ? goBack : undefined}
           backLabel={origin ? pageNames[origin.page] : pageNames[fallbackFor(page)]}
           restorePosition={restorePosition?.page === page ? restorePosition : null}
-          blocked={closing || restoring || !!recovery}
+          blocked={!!closing || restoring || !!recovery || !!closeSyncError}
           recovering={!!recovery}
           saving={saving}
           saved={saved}

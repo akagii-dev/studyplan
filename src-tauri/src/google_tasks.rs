@@ -43,6 +43,7 @@ pub struct GoogleTasksStatus {
     pub last_synced_at: Option<String>,
     pub tracked_count: usize,
     pub days: Option<u32>,
+    pub sync_on_close: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -66,6 +67,8 @@ pub struct SyncState {
     pub last_synced_at: Option<String>,
     #[serde(default)]
     pub days: Option<u32>,
+    #[serde(default)]
+    pub sync_on_close: bool,
     #[serde(default)]
     pub tasks: HashMap<String, SyncTaskEntry>,
 }
@@ -278,6 +281,7 @@ impl GoogleTasksService {
             last_synced_at: sync_state.last_synced_at,
             tracked_count: sync_state.tasks.len(),
             days: sync_state.days,
+            sync_on_close: sync_state.sync_on_close,
         })
     }
 
@@ -311,6 +315,31 @@ impl GoogleTasksService {
         if path.exists() {
             fs::remove_file(&path).map_err(|e| format!("同期状態を初期化できません: {e}"))?;
         }
+        self.build_status()
+    }
+
+    pub async fn update_settings(
+        &self,
+        sync_on_close: bool,
+        days: u32,
+        list_title: &str,
+    ) -> Result<GoogleTasksStatus, String> {
+        let _guard = self.lock.lock().await;
+        if !(1..=180).contains(&days) {
+            return Err("同期日数は 1〜180 日の範囲で指定してください。".to_string());
+        }
+        let mut sync_state = self.read_sync_state()?;
+        let normalized_title = if list_title.trim().is_empty() {
+            "StudyPlan".to_string()
+        } else {
+            list_title.trim().to_string()
+        };
+        sync_state.sync_on_close = sync_on_close;
+        sync_state.days = Some(days);
+        sync_state.task_list_title = Some(normalized_title);
+        let dest = self.file_path(SYNC_STATE_FILE)?;
+        let bytes = serde_json::to_vec_pretty(&sync_state).map_err(|e| e.to_string())?;
+        write_atomic(&dest, &bytes)?;
         self.build_status()
     }
 
@@ -1132,6 +1161,7 @@ mod tests {
             task_list_title: Some("StudyPlan".to_string()),
             last_synced_at: Some("2026-12-06T10:00:00Z".to_string()),
             days: Some(14),
+            sync_on_close: false,
             tasks,
         };
         write_atomic(
@@ -1375,6 +1405,7 @@ mod tests {
             task_list_title: Some("StudyPlan".to_string()),
             last_synced_at: Some("2026-12-06T12:00:00Z".to_string()),
             days: Some(14),
+            sync_on_close: false,
             tasks,
         };
 
@@ -1423,5 +1454,55 @@ mod tests {
             "remote-created-1"
         );
         let _ = stop_tx.send(());
+    }
+
+    #[tokio::test]
+    async fn update_settings_persists_sync_on_close_without_clobbering_tasks() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = GoogleTasksService::new(Ok(dir.path().to_path_buf()));
+
+        let mut tasks = HashMap::new();
+        tasks.insert(
+            "2026-12-08|m1|0".to_string(),
+            SyncTaskEntry {
+                task_id: "existing-task-id".to_string(),
+                last_seen_task_status: "needsAction".to_string(),
+                planned_count: 4,
+                synced_record_ids: vec!["gtask-rec-1".to_string()],
+            },
+        );
+        let initial = SyncState {
+            task_list_id: Some("list-existing".to_string()),
+            task_list_title: Some("StudyPlan".to_string()),
+            last_synced_at: Some("2026-12-08T10:00:00Z".to_string()),
+            days: Some(14),
+            sync_on_close: false,
+            tasks,
+        };
+        write_atomic(
+            &dir.path().join(SYNC_STATE_FILE),
+            &serde_json::to_vec(&initial).unwrap(),
+        )
+        .unwrap();
+
+        assert!(service.update_settings(true, 0, "StudyPlan").await.is_err());
+
+        let updated = service
+            .update_settings(true, 30, " StudyPlan Custom ")
+            .await
+            .unwrap();
+        assert!(updated.sync_on_close);
+        assert_eq!(updated.days, Some(30));
+        assert_eq!(updated.task_list_id.as_deref(), Some("list-existing"));
+        assert_eq!(updated.task_list_title.as_deref(), Some("StudyPlan Custom"));
+        assert_eq!(
+            updated.last_synced_at.as_deref(),
+            Some("2026-12-08T10:00:00Z")
+        );
+        assert_eq!(updated.tracked_count, 1);
+
+        let snap_status = service.status().await.unwrap();
+        assert!(snap_status.sync_on_close);
+        assert_eq!(snap_status.days, Some(30));
     }
 }

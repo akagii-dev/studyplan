@@ -641,6 +641,7 @@ export function planOutboundGoogleTasks(
     taskListTitle: snapshot.taskListTitle ?? listTitle,
     lastSyncedAt: context.timestamp,
     days,
+    syncOnClose: Boolean(snapshot.syncState.syncOnClose),
     tasks: nextTasksState,
   };
 

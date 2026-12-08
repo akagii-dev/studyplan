@@ -16,12 +16,13 @@
 
 ## 各版の記録
 
-### v2.5.0（2026-12-06、ThinkPad-E14）
+### v2.5.0（2026-12-08、ThinkPad-E14）
 
 - Windows デスクトップ版のカレンダー画面ツールバーに「Googleタスク」ボタンと設定・同期ダイアログ（`GoogleTasksSync`）を追加し、Google Cloud OAuth 2.0（PKCE・デスクトップ アプリ JSON 取込）・直近予定プレビュー（7日／14日／30日）・ドライラン・手動双方向同期に対応（認証情報・同期状態は `%APPDATA%\jp.local.studyplan\google-tasks\` に分離保存し、旧トークン形式 `token.json` との読込互換を維持）。
+- 同ダイアログに任意設定の「アプリ終了時に自動で同期する」（既定 OFF）を追加し、有効時は保存完了後に共有ランナー（`executeGoogleTasksSync`・20秒タイムアウト）で自動同期を実行し、失敗時（オフライン・7日失効等）は保存済みデータを保ったまま「同期せずに終了」「終了を中止して戻る」を選択可能にした。
 - Google Tasks での完了チェックを StudyPlan の実績記録・翌日以降再配分へ反映し、同期由来の完了取消時は同期作成レコードのみを取消して手入力記録を保護する純粋ドメイン同期ロジック（`src/domain/googleTasksSync.ts`）と Rust バックエンド（`src-tauri/src/google_tasks.rs`）を実装。
-- `pnpm lan:assets` 成功（261ファイル）、`pnpm verify` 成功（`eslint --max-warnings 0`・`tsc --noEmit`・`vitest run` 40ファイル・481件・`vite build`）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui` 成功（80件）、`cargo test` 成功（48件、新規 Google Tasks バックエンドテスト4件含む）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）、`cargo build` 成功、`pnpm test:ui` 成功（15件・スキップ0件）。
-- 未実施：配布インストーラーの隔離アカウントでの起動・インストール試験、実 Google アカウント／実ブラウザを使った本番環境での E2E UI 操作試験（OAuth・API 動作はローカルモック HTTP サーバーおよびドメイン単体テストで検証）、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
+- `pnpm lan:assets` 成功、`pnpm verify` 成功（`eslint --max-warnings 0`・`tsc --noEmit`・`vitest run` 40ファイル・481件・`vite build`）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui` 成功（80件）、`pnpm demo:smoke` 成功、`cargo test` 成功（49件、新規 Google Tasks バックエンドテスト5件含む）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）、`cargo build` 成功、`pnpm test:ui` 成功（15件・スキップ0件・終了契約テスト2件を含む）。
+- 未実施：配布インストーラーの隔離アカウントでの起動・インストール試験、実 Google アカウント／実ブラウザを使った本番環境での E2E UI 操作試験（OAuth・API 動作はローカルモック HTTP サーバーおよびドメイン単体テストで検証）、実 Google API を使ったアプリ終了時自動同期の UI E2E 試験（既存終了契約 E2E で未設定・無効時の非干渉と保存待機・失敗復旧を維持検証）、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
 
 ### v2.4.0（2026-12-05、ThinkPad-E14）
 

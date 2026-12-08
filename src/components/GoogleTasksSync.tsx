@@ -1,21 +1,19 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   GoogleTasksStatus,
-  applyGoogleTasksMutations,
   authenticateGoogleTasks,
-  fetchGoogleTasksSnapshot,
+  executeGoogleTasksSync,
   importGoogleClientSecret,
   loadGoogleTasksStatus,
   pickGoogleClientSecretFile,
   resetGoogleTasksState,
   signOutGoogleTasks,
+  updateGoogleTasksSettings,
+  type SyncExecutionResult,
 } from '../desktopGoogleTasks';
 import {
-  applyInboundGoogleTasks,
   extractDesiredTasks,
-  planOutboundGoogleTasks,
   type DesiredGoogleTask,
-  type InboundRecordChange,
 } from '../domain/googleTasksSync';
 import { AppState } from '../domain/model';
 import { PlanningContext } from '../domain/planner/context';
@@ -23,18 +21,6 @@ import { usePlanningClock } from '../hooks/usePlanningClock';
 import { Field, Update } from './common';
 
 type PendingAction = 'load' | 'secret' | 'auth' | 'signout' | 'sync' | 'dryRun' | 'reset' | null;
-
-interface SyncReport {
-  dryRun: boolean;
-  listTitle: string;
-  recorded: InboundRecordChange[];
-  cancelled: InboundRecordChange[];
-  createdCount: number;
-  updatedCount: number;
-  deletedCount: number;
-  unchangedCount: number;
-  warnings: string[];
-}
 
 function formatDateTime(value: string | number | null | undefined): string {
   if (!value) return '未実行';
@@ -64,18 +50,21 @@ export function GoogleTasksSync({
 }) {
   const { date, minute } = usePlanningClock();
   const titleId = useId();
+  const syncOnCloseId = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const daysInitialized = useRef(false);
 
   const [status, setStatus] = useState<GoogleTasksStatus | null>(null);
   const [days, setDays] = useState<number>(14);
   const [listTitle, setListTitle] = useState<string>('StudyPlan');
+  const [syncOnClose, setSyncOnClose] = useState<boolean>(false);
   const [pending, setPending] = useState<PendingAction>('load');
   const [error, setError] = useState<string>('');
-  const [report, setReport] = useState<SyncReport | null>(null);
+  const [report, setReport] = useState<SyncExecutionResult | null>(null);
 
   const applyStatus = useCallback((next: GoogleTasksStatus) => {
     setStatus(next);
+    setSyncOnClose(next.syncOnClose);
     if (!daysInitialized.current) {
       daysInitialized.current = true;
       if (next.days && [7, 14, 30].includes(next.days)) {
@@ -194,103 +183,40 @@ export function GoogleTasksSync({
     }
   }
 
+  async function saveSettings(nextSyncOnClose: boolean, nextDays: number, nextTitle: string) {
+    setError('');
+    try {
+      const next = await updateGoogleTasksSettings(
+        nextSyncOnClose,
+        nextDays,
+        nextTitle.trim() || 'StudyPlan',
+      );
+      applyStatus(next);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
+
   async function handleSync(dryRun: boolean) {
     if (pending !== null) return;
-    const trimmedList = listTitle.trim() || 'StudyPlan';
     setError('');
     setReport(null);
     setPending(dryRun ? 'dryRun' : 'sync');
     try {
       const now = new Date();
-      const context: PlanningContext = {
+      const result = await executeGoogleTasksSync({
+        state,
+        update,
         date,
         minute: now.getHours() * 60 + now.getMinutes(),
-        timestamp: now.toISOString(),
-        idPrefix: `gtask-${crypto.randomUUID().slice(0, 8)}`,
-      };
-      const snapshot = await fetchGoogleTasksSnapshot(trimmedList, !dryRun);
-
-      if (dryRun) {
-        const inbound = applyInboundGoogleTasks(
-          state,
-          snapshot,
-          context,
-          days,
-          () => crypto.randomUUID(),
-        );
-        const outbound = planOutboundGoogleTasks(
-          inbound.nextState,
-          snapshot,
-          inbound,
-          context,
-          days,
-          trimmedList,
-        );
-        setReport({
-          dryRun: true,
-          listTitle: snapshot.taskListTitle ?? trimmedList,
-          recorded: inbound.recorded,
-          cancelled: inbound.cancelled,
-          createdCount: outbound.createdKeys.length,
-          updatedCount: outbound.updatedKeys.length,
-          deletedCount: outbound.deletedKeys.length,
-          unchangedCount: outbound.unchangedCount,
-          warnings: outbound.warnings,
-        });
-        return;
-      }
-
-      if (!snapshot.taskListId) {
-        throw new Error('Google Tasks の同期対象リストを用意できませんでした。');
-      }
-
-      let committedState = state;
-      let inboundResult = applyInboundGoogleTasks(
-        state,
-        snapshot,
-        context,
         days,
-        () => crypto.randomUUID(),
-      );
-
-      await update((current) => {
-        const computed = applyInboundGoogleTasks(
-          current,
-          snapshot,
-          context,
-          days,
-          () => crypto.randomUUID(),
-        );
-        inboundResult = computed;
-        committedState = computed.nextState;
-        return computed.nextState;
+        listTitle,
+        dryRun,
       });
-
-      const outbound = planOutboundGoogleTasks(
-        committedState,
-        snapshot,
-        inboundResult,
-        context,
-        days,
-        trimmedList,
-      );
-      const applied = await applyGoogleTasksMutations(
-        snapshot.taskListId,
-        outbound.mutations,
-        outbound.nextSyncState,
-      );
-      applyStatus(applied.status);
-      setReport({
-        dryRun: false,
-        listTitle: applied.status.taskListTitle ?? trimmedList,
-        recorded: inboundResult.recorded,
-        cancelled: inboundResult.cancelled,
-        createdCount: outbound.createdKeys.length,
-        updatedCount: outbound.updatedKeys.length,
-        deletedCount: outbound.deletedKeys.length,
-        unchangedCount: outbound.unchangedCount,
-        warnings: outbound.warnings,
-      });
+      if (!dryRun && result.status) {
+        applyStatus(result.status);
+      }
+      setReport(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -406,7 +332,13 @@ export function GoogleTasksSync({
             <select
               value={days}
               disabled={busy}
-              onChange={(event) => setDays(Number(event.target.value))}
+              onChange={(event) => {
+                const nextDays = Number(event.target.value);
+                setDays(nextDays);
+                if (status?.hasClientSecret) {
+                  void saveSettings(syncOnClose, nextDays, listTitle);
+                }
+              }}
             >
               <option value={7}>7日</option>
               <option value={14}>14日（標準）</option>
@@ -419,9 +351,33 @@ export function GoogleTasksSync({
               value={listTitle}
               disabled={busy}
               onChange={(event) => setListTitle(event.target.value)}
+              onBlur={() => {
+                if (status?.hasClientSecret) {
+                  void saveSettings(syncOnClose, days, listTitle);
+                }
+              }}
             />
           </Field>
         </div>
+
+        <label
+          htmlFor={syncOnCloseId}
+          className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[13px] select-none [&_input]:w-auto"
+        >
+          <input
+            id={syncOnCloseId}
+            type="checkbox"
+            className="size-4 w-auto"
+            checked={syncOnClose}
+            disabled={busy || !status?.hasClientSecret || !status?.hasToken}
+            onChange={(event) => {
+              const checked = event.currentTarget.checked;
+              setSyncOnClose(checked);
+              void saveSettings(checked, days, listTitle);
+            }}
+          />
+          <span>アプリ終了時に自動で同期する</span>
+        </label>
 
         <div className="flex flex-wrap items-center gap-2">
           <button

@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+
+export type ClosingPhase = false | 'saving' | 'syncing';
 
 export function useCloseAfterSave(
   queue: RefObject<Promise<void>>,
@@ -8,9 +10,14 @@ export function useCloseAfterSave(
   generation: RefObject<number>,
   unconfirmed: RefObject<boolean>,
   onError: (message: string) => void,
+  syncOnClose?: (onBeginSync: () => void) => Promise<void>,
 ) {
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState<ClosingPhase>(false);
+  const [closeSyncError, setCloseSyncError] = useState('');
   const inFlight = useRef(false);
+  const syncRef = useRef(syncOnClose);
+  syncRef.current = syncOnClose;
+
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false;
@@ -29,18 +36,48 @@ export function useCloseAfterSave(
           return;
         }
         inFlight.current = true;
+        setCloseSyncError('');
         const started = generation.current;
         try {
           await invoke('save_window_state');
-          if (!pending.current) return;
-          setClosing(true);
-          // Wait for every queued edit, including any already-dispatched input handlers.
-          while (pending.current) await queue.current;
-          if (generation.current !== started) {
-            event.preventDefault();
-            onError(
-              '保存に失敗したため終了を中止しました。保存済みの内容を確認し、最後の変更を入力し直してください。',
-            );
+          if (pending.current) {
+            setClosing('saving');
+            // Wait for every queued edit, including any already-dispatched input handlers.
+            while (pending.current) await queue.current;
+            if (generation.current !== started) {
+              event.preventDefault();
+              onError(
+                '保存に失敗したため終了を中止しました。保存済みの内容を確認し、最後の変更を入力し直してください。',
+              );
+              return;
+            }
+          }
+          if (syncRef.current) {
+            try {
+              await syncRef.current(() => setClosing('syncing'));
+              if (pending.current) {
+                setClosing('saving');
+                while (pending.current) await queue.current;
+              }
+              if (generation.current !== started || unconfirmed.current) {
+                event.preventDefault();
+                onError(
+                  '保存に失敗したため終了を中止しました。保存済みの内容を確認し、最後の変更を入力し直してください。',
+                );
+                return;
+              }
+            } catch (syncError) {
+              event.preventDefault();
+              if (generation.current !== started || unconfirmed.current) {
+                onError(
+                  '保存に失敗したため終了を中止しました。保存済みの内容を確認し、最後の変更を入力し直してください。',
+                );
+              } else {
+                setCloseSyncError(
+                  syncError instanceof Error ? syncError.message : String(syncError),
+                );
+              }
+            }
           }
         } catch (error) {
           event.preventDefault();
@@ -66,12 +103,23 @@ export function useCloseAfterSave(
       unlisten?.();
     };
   }, [queue, pending, generation, unconfirmed, onError]);
+
+  const dismissCloseSyncError = useCallback(() => setCloseSyncError(''), []);
+
   return {
     closing,
+    closeSyncError,
+    dismissCloseSyncError,
     closeWithoutSaving: async () => {
       if (!unconfirmed.current || pending.current)
         throw new Error('保存処理が終わるまでお待ちください。');
       // This bypass is available only after the user explicitly confirms the loss of unsaved input.
+      await getCurrentWindow().destroy();
+    },
+    closeWithoutSync: async () => {
+      if (pending.current || unconfirmed.current)
+        throw new Error('保存処理が終わるまでお待ちください。');
+      setCloseSyncError('');
       await getCurrentWindow().destroy();
     },
   };

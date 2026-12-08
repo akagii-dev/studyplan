@@ -1,5 +1,12 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
+import {
+  applyInboundGoogleTasks,
+  planOutboundGoogleTasks,
+  type InboundRecordChange,
+} from './domain/googleTasksSync';
+import { AppState } from './domain/model';
+import { PlanningContext } from './domain/planner/context';
 
 export interface GoogleTasksStatus {
   hasClientSecret: boolean;
@@ -11,6 +18,7 @@ export interface GoogleTasksStatus {
   lastSyncedAt: string | null;
   trackedCount: number;
   days: number | null;
+  syncOnClose: boolean;
 }
 
 export interface SyncTaskEntry {
@@ -25,6 +33,7 @@ export interface SyncState {
   taskListTitle: string | null;
   lastSyncedAt: string | null;
   days: number | null;
+  syncOnClose?: boolean;
   tasks: Record<string, SyncTaskEntry>;
 }
 
@@ -111,3 +120,161 @@ export const applyGoogleTasksMutations = (
   });
 
 export const resetGoogleTasksState = () => invoke<GoogleTasksStatus>('google_tasks_reset_state');
+
+export const updateGoogleTasksSettings = (syncOnClose: boolean, days: number, listTitle: string) =>
+  invoke<GoogleTasksStatus>('google_tasks_update_settings', { syncOnClose, days, listTitle });
+
+export interface ExecuteSyncOptions {
+  state: AppState;
+  update: (fn: (s: AppState) => AppState) => Promise<void>;
+  date: string;
+  minute: number;
+  days: number;
+  listTitle: string;
+  dryRun: boolean;
+  timeoutMs?: number;
+}
+
+export interface SyncExecutionResult {
+  status: GoogleTasksStatus | null;
+  dryRun: boolean;
+  listTitle: string;
+  recorded: InboundRecordChange[];
+  cancelled: InboundRecordChange[];
+  createdCount: number;
+  updatedCount: number;
+  deletedCount: number;
+  unchangedCount: number;
+  warnings: string[];
+}
+
+let activeSync: Promise<void> = Promise.resolve();
+
+async function runWithTimeout<T>(work: () => Promise<T>, timeoutMs?: number): Promise<T> {
+  if (!timeoutMs || timeoutMs <= 0) return work();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(
+            new Error(
+              'Google タスク同期がタイムアウトしました。ネットワーク接続を確認してください。',
+            ),
+          );
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/** Execute bidirectional Google Tasks sync, serializing concurrent runs. */
+export async function executeGoogleTasksSync(
+  options: ExecuteSyncOptions,
+): Promise<SyncExecutionResult> {
+  const work = async (): Promise<SyncExecutionResult> => {
+    const trimmedList = options.listTitle.trim() || 'StudyPlan';
+    const context: PlanningContext = {
+      date: options.date,
+      minute: options.minute,
+      timestamp: new Date().toISOString(),
+      idPrefix: `gtask-${crypto.randomUUID().slice(0, 8)}`,
+    };
+    const snapshot = await fetchGoogleTasksSnapshot(trimmedList, !options.dryRun);
+
+    if (options.dryRun) {
+      const inbound = applyInboundGoogleTasks(
+        options.state,
+        snapshot,
+        context,
+        options.days,
+        () => crypto.randomUUID(),
+      );
+      const outbound = planOutboundGoogleTasks(
+        inbound.nextState,
+        snapshot,
+        inbound,
+        context,
+        options.days,
+        trimmedList,
+      );
+      return {
+        status: null,
+        dryRun: true,
+        listTitle: snapshot.taskListTitle ?? trimmedList,
+        recorded: inbound.recorded,
+        cancelled: inbound.cancelled,
+        createdCount: outbound.createdKeys.length,
+        updatedCount: outbound.updatedKeys.length,
+        deletedCount: outbound.deletedKeys.length,
+        unchangedCount: outbound.unchangedCount,
+        warnings: outbound.warnings,
+      };
+    }
+
+    if (!snapshot.taskListId) {
+      throw new Error('Google Tasks の同期対象リストを用意できませんでした。');
+    }
+
+    let committedState = options.state;
+    let inboundResult: ReturnType<typeof applyInboundGoogleTasks> | null = null;
+    await options.update((current) => {
+      const computed = applyInboundGoogleTasks(
+        current,
+        snapshot,
+        context,
+        options.days,
+        () => crypto.randomUUID(),
+      );
+      inboundResult = computed;
+      committedState = computed.nextState;
+      return computed.nextState;
+    });
+
+    const resolvedInbound =
+      inboundResult ??
+      applyInboundGoogleTasks(
+        committedState,
+        snapshot,
+        context,
+        options.days,
+        () => crypto.randomUUID(),
+      );
+
+    const outbound = planOutboundGoogleTasks(
+      committedState,
+      snapshot,
+      resolvedInbound,
+      context,
+      options.days,
+      trimmedList,
+    );
+    const applied = await applyGoogleTasksMutations(
+      snapshot.taskListId,
+      outbound.mutations,
+      outbound.nextSyncState,
+    );
+    return {
+      status: applied.status,
+      dryRun: false,
+      listTitle: applied.status.taskListTitle ?? trimmedList,
+      recorded: resolvedInbound.recorded,
+      cancelled: resolvedInbound.cancelled,
+      createdCount: outbound.createdKeys.length,
+      updatedCount: outbound.updatedKeys.length,
+      deletedCount: outbound.deletedKeys.length,
+      unchangedCount: outbound.unchangedCount,
+      warnings: outbound.warnings,
+    };
+  };
+
+  const runWork = activeSync.then(work, work);
+  activeSync = runWork.then(
+    () => undefined,
+    () => undefined,
+  );
+  return runWithTimeout(() => runWork, options.timeoutMs);
+}

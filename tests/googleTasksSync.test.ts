@@ -221,6 +221,7 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
         taskListTitle: 'StudyPlan',
         lastSyncedAt: null,
         days: 14,
+        syncOnClose: true,
         tasks: {},
       },
     };
@@ -230,6 +231,7 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
     expect(in1.nextState).toBe(state);
     const out1 = planOutboundGoogleTasks(in1.nextState, emptySnapshot, in1, ctx, 14, 'StudyPlan');
     expect(out1.createdKeys.length).toBe(out1.desiredTasks.length);
+    expect(out1.nextSyncState.syncOnClose).toBe(true);
 
     const applied = applyMockMutations(emptySnapshot.tasks, out1.mutations, out1.nextSyncState);
     const secondSnapshot: RemoteSnapshot = {
@@ -244,6 +246,7 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
     const out2 = planOutboundGoogleTasks(in2.nextState, secondSnapshot, in2, ctx, 14, 'StudyPlan');
     expect(out2.mutations).toHaveLength(0);
     expect(out2.unchangedCount).toBe(out2.desiredTasks.length);
+    expect(out2.nextSyncState.syncOnClose).toBe(true);
   });
 
   it('部分進捗ありの完了は残数のみ記録し、未来日の前倒し完了は当日付で記録する', () => {

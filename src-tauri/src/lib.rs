@@ -78,6 +78,17 @@ async fn google_tasks_reset_state(
 ) -> Result<google_tasks::GoogleTasksStatus, String> {
     gtasks.reset_state().await
 }
+#[tauri::command]
+async fn google_tasks_update_settings(
+    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
+    sync_on_close: bool,
+    days: u32,
+    list_title: String,
+) -> Result<google_tasks::GoogleTasksStatus, String> {
+    gtasks
+        .update_settings(sync_on_close, days, &list_title)
+        .await
+}
 // SQLite, file and schema work runs on the blocking pool so commands never stall async workers.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
@@ -226,7 +237,8 @@ pub fn run() {
             google_tasks_sign_out,
             google_tasks_fetch_snapshot,
             google_tasks_apply_mutations,
-            google_tasks_reset_state
+            google_tasks_reset_state,
+            google_tasks_update_settings
         ])
         .build(tauri::generate_context!())
         .expect("StudyPlanを起動できませんでした")

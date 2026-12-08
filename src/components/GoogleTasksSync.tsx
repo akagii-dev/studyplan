@@ -215,7 +215,11 @@ export function GoogleTasksSync({
 
   async function handleResetState() {
     if (pending !== null) return;
-    if (!window.confirm('同期の紐付け履歴をリセットしますか？ StudyPlan の学習記録や Google タスク自体は消えません。')) {
+    if (
+      !window.confirm(
+        '同期の紐付け履歴をリセットしますか？ StudyPlan の学習記録や Google タスク自体は消えませんが、メモ欄を空にしているため次回同期時にタスクが新規作成されます。',
+      )
+    ) {
       return;
     }
     setError('');

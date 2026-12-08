@@ -392,7 +392,6 @@ export function extractDesiredTasks(
     const examName = exam?.name ?? '試験';
     const unit = materialUnit(mat.unit);
     const multiRound = mat.rounds.length > 1;
-    const roundText = multiRound ? ` ${round + 1}周目` : '';
     const daySessionCount = list.length;
     const dayTotalPlanned = list.reduce((sum, x) => sum + x.planned, 0);
 
@@ -418,8 +417,7 @@ export function extractDesiredTasks(
       const credit = credits.get(key) ?? { recorded: 0, complete: false, left: planned };
       const { recorded, complete, left } = credit;
 
-      const timeRangeTitle =
-        slot.start !== null && slot.end !== null ? `${clock(slot.start)}-${clock(slot.end)}` : '';
+      const startTimeTitle = slot.start !== null ? clock(slot.start) : '';
       const timeRangeNotes =
         slot.start !== null && slot.end !== null ? `${clock(slot.start)}〜${clock(slot.end)}` : '';
       const totalMinutes =
@@ -427,20 +425,12 @@ export function extractDesiredTasks(
           ? Math.max(0, Math.round(slot.end - slot.start))
           : Math.round(planned * (mat.rounds[round]?.minutes ?? 0));
 
-      const contentSummary = `${mat.name}${roundText} ${planned}${unit}`;
-      const baseTitle = timeRangeTitle ? `${timeRangeTitle} ${contentSummary}` : contentSummary;
+      const contentSummary = `${mat.name} ${planned}${unit}`;
+      const baseTitle = startTimeTitle ? `${startTimeTitle} ${contentSummary}` : contentSummary;
       const title =
         !complete && recorded > 0 ? `${baseTitle}（済${recorded}/残${left}）` : baseTitle;
 
-      const summaryLine =
-        daySessionCount > 1
-          ? `${examName} / ${ordinal}/${daySessionCount}枠・計${dayTotalPlanned}${unit}`
-          : examName;
-      const notes = [
-        summaryLine,
-        '',
-        `[studyplan:v${SYNC_SCHEMA_VERSION} key=${key}]`,
-      ].join('\n');
+      const notes = '';
 
       tasks.push({
         key,

@@ -16,6 +16,13 @@
 
 ## 各版の記録
 
+### v2.6.0（2026-12-08、ThinkPad-E14）
+
+- Google タスク同期を既定 3 日分（`3日／7日／14日／30日`）かつ学習セッション単位（`[studyplan:v2 key=date|materialId|round|sN]`）へ刷新し、時間帯・内容明記のタイトル／メモ、2 パス進捗帰属（`assignSessionCredits`）による同日複数枠の順不同完了と手入力保護、v1 同期状態（`days: 14`・旧未完了タスク）からの自動移行に対応（`schemaVersion: 2`）。
+- 同期ダイアログ（`GoogleTasksSync`）に日別調整余白表示、`days + 1` 日目以降の残量総量・未配置表示・内訳展開、転記用テキスト出力（`formatPlainTaskList`）と「一覧をコピー」を追加。
+- 版番号更新後の検証：`pnpm lan:assets` 成功、`pnpm verify` 成功（`eslint --max-warnings 0`・`tsc --noEmit`・`vitest run` 40ファイル・482件・`vite build`）、`pnpm demo:smoke` 成功、`cargo test` 成功（49件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）。コード本体最終変更（`0e711ae`）時点で `PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui`（80件）・`cargo build`・`pnpm test:ui`（15件・スキップ0件）を通過。
+- 未実施：版番号メタデータ変更後の `pnpm verify:ui` / `pnpm test:ui` 再実行（UI/ロジック変更なしのためコード変更コミット `0e711ae` 時点の結果を引き継ぎ）、配布インストーラーの隔離アカウントでの起動・インストール試験、実 Google アカウント／実ブラウザを使った本番環境での E2E UI 操作試験、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.5.0（2026-12-08、ThinkPad-E14）
 
 - Windows デスクトップ版のカレンダー画面ツールバーに「Googleタスク」ボタンと設定・同期ダイアログ（`GoogleTasksSync`）を追加し、Google Cloud OAuth 2.0（PKCE・デスクトップ アプリ JSON 取込）・直近予定プレビュー（7日／14日／30日）・ドライラン・手動双方向同期に対応（認証情報・同期状態は `%APPDATA%\jp.local.studyplan\google-tasks\` に分離保存し、旧トークン形式 `token.json` との読込互換を維持）。

@@ -16,6 +16,12 @@
 
 ## 各版の記録
 
+### v2.6.2（2026-12-08、ThinkPad-E14）
+
+- Google タスクのタイトルを「開始時刻＋教材名＋予定数」のみへ簡素化し、メモ欄を完全空欄に変更（`src/domain/googleTasksSync.ts`・`src/components/GoogleTasksSync.tsx`・`tests/googleTasksSync.test.ts`）。`taskId` ベースの同期追跡と旧 `[studyplan:v1/v2 ...]` マーカー読取互換を維持し、リセット確認ダイアログの案内文を更新。
+- 版番号更新後の検証：`pnpm lan:assets` 成功、`pnpm verify` 成功（`eslint --max-warnings 0`・`tsc --noEmit`・`vitest run` 40ファイル・482件・`vite build`）、`pnpm demo:smoke` 成功、`cargo test` 成功（49件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）。UIレイアウト／Rust ロジック変更なしのため `PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui`（80件）・`pnpm test:ui`（15件・スキップ0件）は `0e711ae` 時点を引き継ぎ。
+- 未実施：配布インストーラーの隔離アカウントでの起動・インストール試験、実 Google アカウント／実ブラウザを使った本番環境での E2E UI 操作試験、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.6.1（2026-12-08、ThinkPad-E14）
 
 - Google タスク同期のメモ欄からタイトル重複行・「進捗」行・ラベルを削除し、`試験名 / N/M枠・計X問`（単一枠なら `試験名`）の 1 行補足＋末尾 `[studyplan:v2 ...]` タグへ簡素化（`src/domain/googleTasksSync.ts`・`tests/googleTasksSync.test.ts`）。

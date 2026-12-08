@@ -432,21 +432,12 @@ export function extractDesiredTasks(
       const title =
         !complete && recorded > 0 ? `${baseTitle}（済${recorded}/残${left}）` : baseTitle;
 
-      let slotLine = '';
-      if (timeRangeNotes && daySessionCount > 1) {
-        slotLine = `枠: ${timeRangeNotes}（本日 ${ordinal}/${daySessionCount}枠・当日計 ${dayTotalPlanned}${unit}）`;
-      } else if (timeRangeNotes) {
-        slotLine = `枠: ${timeRangeNotes}`;
-      } else if (daySessionCount > 1) {
-        slotLine = `枠: 本日 ${ordinal}/${daySessionCount}枠（当日計 ${dayTotalPlanned}${unit}）`;
-      }
-
-      const statusText = complete ? '完了' : `残 ${left}${unit}`;
+      const summaryLine =
+        daySessionCount > 1
+          ? `${examName} / ${ordinal}/${daySessionCount}枠・計${dayTotalPlanned}${unit}`
+          : examName;
       const notes = [
-        `内容: ${contentSummary}（目安 ${totalMinutes}分）`,
-        ...(slotLine ? [slotLine] : []),
-        `試験: ${examName}`,
-        `進捗: 済 ${recorded}${unit} / 予定 ${planned}${unit}（${statusText}）`,
+        summaryLine,
         '',
         `[studyplan:v${SYNC_SCHEMA_VERSION} key=${key}]`,
       ].join('\n');

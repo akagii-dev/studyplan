@@ -164,9 +164,16 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
     );
     expect(todayMinpoSlots.length).toBeGreaterThanOrEqual(2);
     expect(todayMinpoSlots[0].title).toMatch(/^\d{2}:\d{2}-\d{2}:\d{2} 民法問題集/);
-    expect(todayMinpoSlots[0].notes).toContain('内容:');
-    expect(todayMinpoSlots[0].notes).toContain('枠:');
-    expect(todayMinpoSlots[0].notes).toContain(`[studyplan:v2 key=${todayMinpoSlots[0].key}]`);
+    expect(todayMinpoSlots[0].notes).toBe(
+      `${todayMinpoSlots[0].examName} / 1/${todayMinpoSlots[0].daySessionCount}枠・計${todayMinpoSlots[0].dayTotalPlanned}${todayMinpoSlots[0].unit}\n\n[studyplan:v2 key=${todayMinpoSlots[0].key}]`,
+    );
+    expect(todayMinpoSlots[0].notes).not.toMatch(/内容:|枠:|進捗:/);
+
+    const singleSlotTask = extracted.tasks.find((t) => t.daySessionCount === 1)!;
+    expect(singleSlotTask).toBeDefined();
+    expect(singleSlotTask.notes).toBe(
+      `${singleSlotTask.examName}\n\n[studyplan:v2 key=${singleSlotTask.key}]`,
+    );
     expect(parseTaskKey(todayMinpoSlots[0].key)).toEqual({
       version: 2,
       date: TODAY,

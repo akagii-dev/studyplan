@@ -21,15 +21,54 @@ import {
 import { settleRewards } from './rewards';
 import { todayStudyRows } from './todayProgress';
 
-export const STUDYPLAN_MARKER_RE = /\[studyplan:v1 key=([^\s\]]+)\]/;
+export const DEFAULT_SYNC_DAYS = 3;
+export const ALLOWED_SYNC_DAYS = [3, 7, 14, 30] as const;
+export const SYNC_SCHEMA_VERSION = 2;
+export const STUDYPLAN_MARKER_RE = /\[studyplan:v[12] key=([^\s\]]+)\]/;
+
+export interface ParsedTaskKey {
+  version: 1 | 2;
+  date: string;
+  materialId: string;
+  round: number;
+  ordinal: number | null;
+}
+
+export function parseTaskKey(key: string): ParsedTaskKey | null {
+  const parts = key.split('|');
+  if (parts.length !== 3 && parts.length !== 4) return null;
+  const [date, materialId, roundStr, slotStr] = parts;
+  if (!date || !materialId) return null;
+  const round = Number(roundStr);
+  if (!Number.isInteger(round) || round < 0) return null;
+  if (parts.length === 3) {
+    return { version: 1, date, materialId, round, ordinal: null };
+  }
+  const slotMatch = slotStr?.match(/^s([1-9]\d*)$/);
+  if (!slotMatch) return null;
+  return {
+    version: 2,
+    date,
+    materialId,
+    round,
+    ordinal: Number(slotMatch[1]),
+  };
+}
 
 export interface DesiredGoogleTask {
   key: string;
   date: string;
   materialId: string;
   round: number;
+  ordinal: number;
+  daySessionCount: number;
+  dayTotalPlanned: number;
+  start: number | null;
+  end: number | null;
   materialName: string;
+  examName: string;
   unit: string;
+  multiRound: boolean;
   planned: number;
   recorded: number;
   complete: boolean;
@@ -40,6 +79,54 @@ export interface DesiredGoogleTask {
   due: string;
   status: 'needsAction' | 'completed';
   notes: string;
+}
+
+export interface DaySyncSummary {
+  date: string;
+  taskCount: number;
+  scheduledMinutes: number;
+  allocatableMinutes: number | null;
+  marginMinutes: number | null;
+  totalsByUnit: { unit: string; planned: number; recorded: number }[];
+}
+
+export interface BeyondWindowItem {
+  materialId: string;
+  round: number;
+  materialName: string;
+  examName: string;
+  unit: string;
+  multiRound: boolean;
+  count: number;
+  minutes: number;
+  sessionCount: number;
+  firstDate: string;
+  lastDate: string;
+}
+
+export interface BeyondWindowSummary {
+  fromDate: string;
+  totalSessions: number;
+  totalMinutes: number;
+  totalsByUnit: { unit: string; count: number }[];
+  items: BeyondWindowItem[];
+  shortfalls: {
+    materialId: string;
+    round: number;
+    materialName: string;
+    unit: string;
+    multiRound: boolean;
+    count: number;
+    minutes: number;
+  }[];
+}
+
+export interface ExtractDesiredTasksResult {
+  tasks: DesiredGoogleTask[];
+  daySummaries: DaySyncSummary[];
+  beyond: BeyondWindowSummary;
+  warnings: string[];
+  effectiveState: AppState;
 }
 
 export interface InboundRecordChange {
@@ -100,171 +187,470 @@ function buildEffectiveView(state: AppState, context: PlanningContext) {
   return { effectiveState, warnings };
 }
 
-/** Extract the next `days` worth of StudyPlan tasks grouped by date × material × round. */
+interface SessionCredit {
+  recorded: number;
+  complete: boolean;
+  left: number;
+}
+
+function assignSessionCredits(
+  state: AppState,
+  todayDate: string,
+  date: string,
+  materialId: string,
+  round: number,
+  stubs: readonly { key: string; planned: number }[],
+  trackedTasks?: Record<string, SyncTaskEntry>,
+  todayRow?: ReturnType<typeof todayStudyRows>[number],
+): { credits: Map<string, SessionCredit>; unallocatedBudget: number } {
+  const activeRecords = state.records.filter(
+    (r) => !r.cancelled && r.date === date && r.materialId === materialId && r.round === round,
+  );
+  const activeById = new Map(activeRecords.map((r) => [r.id, r]));
+  const recordSum = activeRecords.reduce((sum, r) => sum + r.count, 0);
+  const canonicalDayRecorded =
+    date === todayDate && todayRow ? (todayRow.progress.recorded ?? 0) : recordSum;
+
+  let budget = canonicalDayRecorded;
+  const claimedIds = new Set<string>();
+  const cappedOwn = stubs.map((stub) => {
+    const entry = trackedTasks?.[stub.key];
+    let ownSum = 0;
+    for (const id of entry?.syncedRecordIds ?? []) {
+      if (claimedIds.has(id)) continue;
+      const rec = activeById.get(id);
+      if (rec) {
+        claimedIds.add(id);
+        ownSum += rec.count;
+      }
+    }
+    const owned = Math.min(stub.planned, ownSum, budget);
+    budget -= owned;
+    return owned;
+  });
+
+  const roundRemaining = remaining(state, materialId, round);
+  const rowCompleted = date === todayDate && !!todayRow?.progress.complete;
+  const credits = new Map<string, SessionCredit>();
+
+  for (let i = 0; i < stubs.length; i++) {
+    const stub = stubs[i];
+    const own = cappedOwn[i];
+    const extra = Math.min(Math.max(0, stub.planned - own), budget);
+    budget -= extra;
+    const recorded = own + extra;
+    const complete = recorded >= stub.planned || roundRemaining === 0 || rowCompleted;
+    const left = complete ? 0 : Math.max(0, stub.planned - recorded);
+    credits.set(stub.key, { recorded, complete, left });
+  }
+
+  return { credits, unallocatedBudget: budget };
+}
+
+/** Extract the next `days` worth of study sessions plus a summary of day `days + 1` onward. */
 export function extractDesiredTasks(
   state: AppState,
   context: PlanningContext,
-  days = 14,
-): { tasks: DesiredGoogleTask[]; warnings: string[]; effectiveState: AppState } {
+  days = DEFAULT_SYNC_DAYS,
+  trackedTasks?: Record<string, SyncTaskEntry>,
+): ExtractDesiredTasksResult {
+  const windowDays = Math.max(1, Math.floor(days));
   const { effectiveState, warnings } = buildEffectiveView(state, context);
+  const todayDate = context.date;
+  const endDate = addDays(todayDate, windowDays - 1);
+  const fromBeyondDate = addDays(todayDate, windowDays);
+
+  const emptyBeyond: BeyondWindowSummary = {
+    fromDate: fromBeyondDate,
+    totalSessions: 0,
+    totalMinutes: 0,
+    totalsByUnit: [],
+    items: [],
+    shortfalls: [],
+  };
+
   if (!effectiveState.plan) {
     return {
       tasks: [],
+      daySummaries: [],
+      beyond: emptyBeyond,
       warnings: [...warnings, '確定済みの学習計画がありません。'],
       effectiveState,
     };
   }
 
-  const todayDate = context.date;
-  const endDate = addDays(todayDate, days - 1);
   const examById = new Map(effectiveState.settings.exams.map((e) => [e.id, e]));
   const matById = new Map(effectiveState.settings.materials.map((m) => [m.id, m]));
-  const visibleSessions = displayPlanSessions(effectiveState, todayDate).filter(
-    (s) => s.kind === 'study' && s.count > 0 && s.date >= todayDate && s.date <= endDate,
-  );
+  const baselineSessions = effectiveState.plan.progressBaseline?.sessions;
 
-  const sessionsByKey = new Map<string, typeof visibleSessions>();
-  for (const s of visibleSessions) {
-    const k = `${s.date}|${s.materialId}|${s.round}`;
-    const list = sessionsByKey.get(k);
-    if (list) list.push(s);
-    else sessionsByKey.set(k, [s]);
-  }
-  for (const list of sessionsByKey.values()) {
-    list.sort((a, b) => a.start - b.start);
-  }
-
-  const recordSums = new Map<string, number>();
-  for (const r of effectiveState.records) {
-    if (r.cancelled) continue;
-    const k = `${r.date}|${r.materialId}|${r.round}`;
-    recordSums.set(k, (recordSums.get(k) ?? 0) + r.count);
-  }
-
-  const formatEntry = ({
-    date,
-    materialId,
-    round,
-    planned,
-    recorded,
-    complete,
-    left,
-  }: {
+  interface NormalizedSlot {
     date: string;
     materialId: string;
     round: number;
+    start: number | null;
+    end: number | null;
+    id: string;
     planned: number;
-    recorded: number;
-    complete: boolean;
-    left: number;
-  }): DesiredGoogleTask | null => {
-    const mat = matById.get(materialId);
-    if (!mat) return null;
-    const exam = examById.get(mat.examId);
-    const unit = materialUnit(mat.unit);
-    const multiRound = mat.rounds.length > 1;
-    const roundText = multiRound ? ` ${round + 1}周目` : '';
-    const baseTitle = `${mat.name}${roundText} ${planned}${unit}`;
-    const title = !complete && recorded > 0 ? `${baseTitle}（済${recorded}/残${left}）` : baseTitle;
-
-    const key = `${date}|${materialId}|${round}`;
-    const daySessions = sessionsByKey.get(key) ?? [];
-    const totalMinutes = daySessions.length
-      ? Math.round(daySessions.reduce((acc, s) => acc + (s.end - s.start), 0))
-      : Math.round(planned * (mat.rounds[round]?.minutes ?? 0));
-    const slotsText = daySessions.map((s) => `${clock(s.start)}〜${clock(s.end)}`).join(', ');
-    const statusText = complete ? '完了' : `残 ${left}${unit}`;
-
-    const notes = [
-      `試験: ${exam?.name ?? '試験'}`,
-      `目安時間: ${totalMinutes}分${slotsText ? `（${slotsText}）` : ''}`,
-      `実績: 済 ${recorded}${unit} / 予定 ${planned}${unit}（${statusText}）`,
-      '',
-      `[studyplan:v1 key=${key}]`,
-    ].join('\n');
-
-    return {
-      key,
-      date,
-      materialId,
-      round,
-      materialName: mat.name,
-      unit,
-      planned,
-      recorded,
-      complete,
-      left,
-      totalMinutes,
-      slotsText,
-      title,
-      due: `${date}T00:00:00.000Z`,
-      status: complete ? 'completed' : 'needsAction',
-      notes,
-    };
-  };
-
-  const tasks: DesiredGoogleTask[] = [];
-
-  for (const row of todayStudyRows(effectiveState, todayDate, false)) {
-    const planned = row.progress.target ?? row.planned ?? 0;
-    if (planned <= 0) continue;
-    const recorded = row.progress.recorded ?? 0;
-    const complete = !!row.progress.complete;
-    const left = row.progress.left ?? Math.max(0, planned - recorded);
-    const item = formatEntry({
-      date: todayDate,
-      materialId: row.materialId,
-      round: row.round,
-      planned,
-      recorded,
-      complete,
-      left,
-    });
-    if (item) tasks.push(item);
   }
 
-  for (let i = 1; i < days; i++) {
-    const d = addDays(todayDate, i);
-    const groups = new Map<
-      string,
-      { materialId: string; round: number; planned: number; firstStart: number }
-    >();
-    for (const s of visibleSessions) {
-      if (s.date !== d) continue;
+  const windowGroups = new Map<string, NormalizedSlot[]>();
+  const beyondGroups = new Map<
+    string,
+    {
+      materialId: string;
+      round: number;
+      count: number;
+      minutes: number;
+      sessionCount: number;
+      firstDate: string;
+      lastDate: string;
+    }
+  >();
+
+  for (const s of displayPlanSessions(effectiveState, todayDate)) {
+    if (s.kind !== 'study') continue;
+    if (s.date < todayDate) continue;
+
+    if (s.date <= endDate) {
+      const baselineSlot = s.date === todayDate ? baselineSessions?.[s.id] : undefined;
+      const planned = baselineSlot?.count ?? s.count;
+      const end = baselineSlot?.end ?? s.end;
+      if (planned <= 0) continue;
+
+      const gk = `${s.date}|${s.materialId}|${s.round}`;
+      const list = windowGroups.get(gk);
+      const slot: NormalizedSlot = {
+        date: s.date,
+        materialId: s.materialId,
+        round: s.round,
+        start: s.start,
+        end,
+        id: s.id,
+        planned,
+      };
+      if (list) list.push(slot);
+      else windowGroups.set(gk, [slot]);
+    } else {
+      if (s.count <= 0) continue;
       const gk = `${s.materialId}|${s.round}`;
-      const existing = groups.get(gk);
+      const mins = Math.max(0, Math.round(s.end - s.start));
+      const existing = beyondGroups.get(gk);
       if (existing) {
-        existing.planned += s.count;
-        existing.firstStart = Math.min(existing.firstStart, s.start);
+        existing.count += s.count;
+        existing.minutes += mins;
+        existing.sessionCount += 1;
+        if (s.date < existing.firstDate) existing.firstDate = s.date;
+        if (s.date > existing.lastDate) existing.lastDate = s.date;
       } else {
-        groups.set(gk, {
+        beyondGroups.set(gk, {
           materialId: s.materialId,
           round: s.round,
-          planned: s.count,
-          firstStart: s.start,
+          count: s.count,
+          minutes: mins,
+          sessionCount: 1,
+          firstDate: s.date,
+          lastDate: s.date,
         });
       }
     }
-    const ordered = [...groups.values()].sort((a, b) => a.firstStart - b.firstStart);
-    for (const g of ordered) {
-      if (g.planned <= 0) continue;
-      const recorded = recordSums.get(`${d}|${g.materialId}|${g.round}`) ?? 0;
-      const complete = recorded >= g.planned;
-      const left = Math.max(0, g.planned - recorded);
-      const item = formatEntry({
-        date: d,
-        materialId: g.materialId,
-        round: g.round,
-        planned: g.planned,
-        recorded,
-        complete,
-        left,
-      });
-      if (item) tasks.push(item);
+  }
+
+  const todayRows = todayStudyRows(effectiveState, todayDate, false);
+  const todayRowByWork = new Map<string, (typeof todayRows)[number]>();
+  for (const row of todayRows) {
+    const work = `${row.materialId}|${row.round}`;
+    todayRowByWork.set(work, row);
+    const rowPlanned = row.progress.target ?? row.planned ?? 0;
+    if (rowPlanned <= 0) continue;
+    const gk = `${todayDate}|${work}`;
+    if (!windowGroups.has(gk)) {
+      windowGroups.set(gk, [
+        {
+          date: todayDate,
+          materialId: row.materialId,
+          round: row.round,
+          start: null,
+          end: null,
+          id: `fallback-${row.materialId}-${row.round}`,
+          planned: rowPlanned,
+        },
+      ]);
     }
   }
 
-  return { tasks, warnings, effectiveState };
+  const tasks: DesiredGoogleTask[] = [];
+  for (const list of windowGroups.values()) {
+    list.sort(
+      (a, b) =>
+        (a.start ?? Number.MAX_SAFE_INTEGER) - (b.start ?? Number.MAX_SAFE_INTEGER) ||
+        a.id.localeCompare(b.id),
+    );
+    const { date, materialId, round } = list[0];
+    const mat = matById.get(materialId);
+    if (!mat) continue;
+    const exam = examById.get(mat.examId);
+    const examName = exam?.name ?? '試験';
+    const unit = materialUnit(mat.unit);
+    const multiRound = mat.rounds.length > 1;
+    const roundText = multiRound ? ` ${round + 1}周目` : '';
+    const daySessionCount = list.length;
+    const dayTotalPlanned = list.reduce((sum, x) => sum + x.planned, 0);
+
+    const stubs = list.map((x, idx) => ({
+      key: `${date}|${materialId}|${round}|s${idx + 1}`,
+      planned: x.planned,
+      slot: x,
+      ordinal: idx + 1,
+    }));
+
+    const { credits } = assignSessionCredits(
+      effectiveState,
+      todayDate,
+      date,
+      materialId,
+      round,
+      stubs,
+      trackedTasks,
+      date === todayDate ? todayRowByWork.get(`${materialId}|${round}`) : undefined,
+    );
+
+    for (const { key, planned, slot, ordinal } of stubs) {
+      const credit = credits.get(key) ?? { recorded: 0, complete: false, left: planned };
+      const { recorded, complete, left } = credit;
+
+      const timeRangeTitle =
+        slot.start !== null && slot.end !== null ? `${clock(slot.start)}-${clock(slot.end)}` : '';
+      const timeRangeNotes =
+        slot.start !== null && slot.end !== null ? `${clock(slot.start)}〜${clock(slot.end)}` : '';
+      const totalMinutes =
+        slot.start !== null && slot.end !== null
+          ? Math.max(0, Math.round(slot.end - slot.start))
+          : Math.round(planned * (mat.rounds[round]?.minutes ?? 0));
+
+      const contentSummary = `${mat.name}${roundText} ${planned}${unit}`;
+      const baseTitle = timeRangeTitle ? `${timeRangeTitle} ${contentSummary}` : contentSummary;
+      const title =
+        !complete && recorded > 0 ? `${baseTitle}（済${recorded}/残${left}）` : baseTitle;
+
+      let slotLine = '';
+      if (timeRangeNotes && daySessionCount > 1) {
+        slotLine = `枠: ${timeRangeNotes}（本日 ${ordinal}/${daySessionCount}枠・当日計 ${dayTotalPlanned}${unit}）`;
+      } else if (timeRangeNotes) {
+        slotLine = `枠: ${timeRangeNotes}`;
+      } else if (daySessionCount > 1) {
+        slotLine = `枠: 本日 ${ordinal}/${daySessionCount}枠（当日計 ${dayTotalPlanned}${unit}）`;
+      }
+
+      const statusText = complete ? '完了' : `残 ${left}${unit}`;
+      const notes = [
+        `内容: ${contentSummary}（目安 ${totalMinutes}分）`,
+        ...(slotLine ? [slotLine] : []),
+        `試験: ${examName}`,
+        `進捗: 済 ${recorded}${unit} / 予定 ${planned}${unit}（${statusText}）`,
+        '',
+        `[studyplan:v${SYNC_SCHEMA_VERSION} key=${key}]`,
+      ].join('\n');
+
+      tasks.push({
+        key,
+        date,
+        materialId,
+        round,
+        ordinal,
+        daySessionCount,
+        dayTotalPlanned,
+        start: slot.start,
+        end: slot.end,
+        materialName: mat.name,
+        examName,
+        unit,
+        multiRound,
+        planned,
+        recorded,
+        complete,
+        left,
+        totalMinutes,
+        slotsText: timeRangeNotes,
+        title,
+        due: `${date}T00:00:00.000Z`,
+        status: complete ? 'completed' : 'needsAction',
+        notes,
+      });
+    }
+  }
+
+  tasks.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      (a.start ?? Number.MAX_SAFE_INTEGER) - (b.start ?? Number.MAX_SAFE_INTEGER) ||
+      a.materialName.localeCompare(b.materialName, 'ja') ||
+      a.round - b.round ||
+      a.ordinal - b.ordinal,
+  );
+
+  const capByDate = new Map(effectiveState.plan.capacities.map((c) => [c.date, c]));
+  const daySummaries: DaySyncSummary[] = [];
+  for (let i = 0; i < windowDays; i++) {
+    const d = addDays(todayDate, i);
+    const dayTasks = tasks.filter((t) => t.date === d);
+    const scheduledMinutes = dayTasks.reduce((sum, t) => sum + t.totalMinutes, 0);
+    const cap = capByDate.get(d);
+    const allocatableMinutes = cap ? Math.round(cap.allocatable) : null;
+    const marginMinutes =
+      allocatableMinutes !== null ? Math.max(0, allocatableMinutes - scheduledMinutes) : null;
+    const unitTotals = new Map<string, { unit: string; planned: number; recorded: number }>();
+    for (const t of dayTasks) {
+      const existing = unitTotals.get(t.unit);
+      if (existing) {
+        existing.planned += t.planned;
+        existing.recorded += t.recorded;
+      } else {
+        unitTotals.set(t.unit, { unit: t.unit, planned: t.planned, recorded: t.recorded });
+      }
+    }
+    daySummaries.push({
+      date: d,
+      taskCount: dayTasks.length,
+      scheduledMinutes,
+      allocatableMinutes,
+      marginMinutes,
+      totalsByUnit: [...unitTotals.values()],
+    });
+  }
+
+  const beyondItems: BeyondWindowItem[] = [];
+  for (const entry of beyondGroups.values()) {
+    const mat = matById.get(entry.materialId);
+    if (!mat) continue;
+    const exam = examById.get(mat.examId);
+    beyondItems.push({
+      materialId: entry.materialId,
+      round: entry.round,
+      materialName: mat.name,
+      examName: exam?.name ?? '試験',
+      unit: materialUnit(mat.unit),
+      multiRound: mat.rounds.length > 1,
+      count: entry.count,
+      minutes: entry.minutes,
+      sessionCount: entry.sessionCount,
+      firstDate: entry.firstDate,
+      lastDate: entry.lastDate,
+    });
+  }
+  beyondItems.sort(
+    (a, b) =>
+      a.firstDate.localeCompare(b.firstDate) ||
+      a.materialName.localeCompare(b.materialName, 'ja') ||
+      a.round - b.round,
+  );
+
+  const beyondUnitTotals = new Map<string, { unit: string; count: number }>();
+  let totalBeyondSessions = 0;
+  let totalBeyondMinutes = 0;
+  for (const item of beyondItems) {
+    totalBeyondSessions += item.sessionCount;
+    totalBeyondMinutes += item.minutes;
+    const existing = beyondUnitTotals.get(item.unit);
+    if (existing) existing.count += item.count;
+    else beyondUnitTotals.set(item.unit, { unit: item.unit, count: item.count });
+  }
+
+  const shortfalls = effectiveState.plan.shortfalls
+    .filter((sh) => sh.count > 0)
+    .map((sh) => {
+      const mat = matById.get(sh.materialId);
+      return {
+        materialId: sh.materialId,
+        round: sh.round,
+        materialName: mat?.name ?? sh.materialId,
+        unit: materialUnit(mat?.unit),
+        multiRound: (mat?.rounds.length ?? 1) > 1,
+        count: sh.count,
+        minutes: Math.round(sh.minutes),
+      };
+    });
+
+  return {
+    tasks,
+    daySummaries,
+    beyond: {
+      fromDate: fromBeyondDate,
+      totalSessions: totalBeyondSessions,
+      totalMinutes: totalBeyondMinutes,
+      totalsByUnit: [...beyondUnitTotals.values()],
+      items: beyondItems,
+      shortfalls,
+    },
+    warnings,
+    effectiveState,
+  };
+}
+
+/** Format duration in minutes into readable Japanese hours/minutes text. */
+export function formatDurationJa(minutes: number): string {
+  const rounded = Math.max(0, Math.round(minutes));
+  if (rounded < 60) return `${rounded}分`;
+  if (rounded >= 6000) {
+    return `${Math.round(rounded / 60).toLocaleString('ja-JP')}時間`;
+  }
+  const hours = Math.floor(rounded / 60);
+  const mins = rounded % 60;
+  return mins > 0 ? `${hours}時間${mins}分` : `${hours}時間`;
+}
+
+/** Render a simple plain-text session list suitable for pasting into task lists. */
+export function formatPlainTaskList(result: ExtractDesiredTasksResult, days: number): string {
+  const windowDays = Math.max(1, Math.floor(days));
+  const lines: string[] = [
+    `■ 直近${windowDays}日間の学習セッション（${result.tasks.length}枠）`,
+    '',
+  ];
+
+  for (const summary of result.daySummaries) {
+    const dayTasks = result.tasks.filter((t) => t.date === summary.date);
+    if (dayTasks.length === 0) {
+      lines.push(`【${summary.date}】予定なし`);
+      lines.push('');
+      continue;
+    }
+    const marginPart =
+      summary.marginMinutes !== null ? `（調整余白 ${summary.marginMinutes}分）` : '';
+    lines.push(`【${summary.date}】${summary.taskCount}枠・${summary.scheduledMinutes}分${marginPart}`);
+    for (const task of dayTasks) {
+      const check = task.complete ? '[x]' : '[ ]';
+      lines.push(`- ${check} ${task.title}（${task.totalMinutes}分）`);
+    }
+    lines.push('');
+  }
+
+  lines.push(`【${windowDays + 1}日目以降（${result.beyond.fromDate}〜）の残量】`);
+  if (result.beyond.totalSessions === 0 && result.beyond.shortfalls.length === 0) {
+    lines.push('対象以降の残り予定はありません。');
+  } else {
+    const unitsPart = result.beyond.totalsByUnit
+      .map((u) => `${u.count.toLocaleString('ja-JP')}${u.unit}`)
+      .join('・');
+    lines.push(
+      `合計: ${unitsPart || '0'}・約${formatDurationJa(result.beyond.totalMinutes)}（${result.beyond.totalSessions.toLocaleString('ja-JP')}枠）`,
+    );
+    for (const item of result.beyond.items) {
+      const roundText = item.multiRound ? ` ${item.round + 1}周目` : '';
+      lines.push(
+        `- ${item.materialName}${roundText}: ${item.count.toLocaleString('ja-JP')}${item.unit}（約${formatDurationJa(item.minutes)}）`,
+      );
+    }
+    if (result.beyond.shortfalls.length > 0) {
+      lines.push('未配置:');
+      for (const sh of result.beyond.shortfalls) {
+        const roundText = sh.multiRound ? ` ${sh.round + 1}周目` : '';
+        lines.push(
+          `- ${sh.materialName}${roundText}: ${sh.count.toLocaleString('ja-JP')}${sh.unit}（約${formatDurationJa(sh.minutes)}）`,
+        );
+      }
+    }
+  }
+
+  return lines.join('\n').trimEnd();
 }
 
 function activeRecordSumForDate(
@@ -391,15 +777,25 @@ export function applyInboundGoogleTasks(
   }
 
   const inboundMinDate = addDays(todayDate, -3);
-  const inboundMaxDate = addDays(todayDate, days - 1);
-  const sortedKeys = [...remoteByKey.keys()].sort();
+  const inboundMaxDate = addDays(todayDate, Math.max(1, Math.floor(days)) - 1);
+  const sortedKeys = [...remoteByKey.keys()].sort((a, b) => {
+    const pa = parseTaskKey(a);
+    const pb = parseTaskKey(b);
+    if (!pa && !pb) return a.localeCompare(b);
+    if (!pa) return 1;
+    if (!pb) return -1;
+    return (
+      pa.date.localeCompare(pb.date) ||
+      pa.materialId.localeCompare(pb.materialId) ||
+      pa.round - pb.round ||
+      (pa.ordinal ?? 0) - (pb.ordinal ?? 0)
+    );
+  });
 
   for (const key of sortedKeys) {
-    const parts = key.split('|');
-    if (parts.length !== 3) continue;
-    const [taskDate, materialId, roundStr] = parts;
-    const round = Number(roundStr);
-    if (!taskDate || !materialId || !Number.isInteger(round)) continue;
+    const parsed = parseTaskKey(key);
+    if (!parsed) continue;
+    const { date: taskDate, materialId, round } = parsed;
     if (taskDate < inboundMinDate || taskDate > inboundMaxDate) continue;
 
     const remote = remoteByKey.get(key)!;
@@ -412,38 +808,139 @@ export function applyInboundGoogleTasks(
 
     if (remote.status === 'completed' && prevStatus !== 'completed') {
       const baseView = mutated ? workingState : reconciledState;
-      const targetCount = plannedCountForTask(
-        baseView,
-        taskDate,
-        materialId,
-        round,
-        todayDate,
-        prev,
-      );
 
       let recordDate = taskDate;
       let needed: number;
-      if (taskDate === todayDate) {
-        const row = todayStudyRows(baseView, todayDate, false).find(
-          (r) => r.materialId === materialId && r.round === round,
+
+      if (parsed.version === 1) {
+        const targetCount = plannedCountForTask(
+          baseView,
+          taskDate,
+          materialId,
+          round,
+          todayDate,
+          prev,
         );
-        if (row && (row.progress.target ?? 0) > 0) {
-          needed = row.progress.complete
-            ? 0
-            : Math.max(0, (row.progress.target ?? 0) - (row.progress.recorded ?? 0));
-        } else {
+        if (taskDate === todayDate) {
+          const row = todayStudyRows(baseView, todayDate, false).find(
+            (r) => r.materialId === materialId && r.round === round,
+          );
+          if (row && (row.progress.target ?? 0) > 0) {
+            needed = row.progress.complete
+              ? 0
+              : Math.max(0, (row.progress.target ?? 0) - (row.progress.recorded ?? 0));
+          } else {
+            const already = activeRecordSumForDate(baseView, taskDate, materialId, round);
+            needed = Math.max(0, targetCount - already);
+          }
+        } else if (taskDate < todayDate) {
           const already = activeRecordSumForDate(baseView, taskDate, materialId, round);
           needed = Math.max(0, targetCount - already);
+        } else {
+          recordDate = todayDate;
+          const alreadySynced = entryState.syncedRecordIds.some((id) =>
+            baseView.records.some((r) => r.id === id && !r.cancelled),
+          );
+          needed = alreadySynced ? 0 : targetCount;
         }
-      } else if (taskDate < todayDate) {
-        const already = activeRecordSumForDate(baseView, taskDate, materialId, round);
-        needed = Math.max(0, targetCount - already);
+      } else if (taskDate <= todayDate) {
+        const baselineSessions = baseView.plan?.progressBaseline?.sessions;
+        const planSlots = displayPlanSessions(baseView, todayDate)
+          .filter(
+            (s) =>
+              s.kind === 'study' &&
+              s.date === taskDate &&
+              s.materialId === materialId &&
+              s.round === round,
+          )
+          .map((s) => {
+            const baseSlot = taskDate === todayDate ? baselineSessions?.[s.id] : undefined;
+            return {
+              ...s,
+              planned: baseSlot?.count ?? s.count,
+            };
+          })
+          .filter((s) => s.planned > 0)
+          .sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+
+        let stubs: { key: string; planned: number }[] = planSlots.map((s, idx) => ({
+          key: `${taskDate}|${materialId}|${round}|s${idx + 1}`,
+          planned: s.planned,
+        }));
+
+        const todayRow =
+          taskDate === todayDate
+            ? todayStudyRows(baseView, todayDate, false).find(
+                (r) => r.materialId === materialId && r.round === round,
+              )
+            : undefined;
+
+        if (stubs.length === 0) {
+          if (taskDate === todayDate && todayRow && (todayRow.progress.target ?? 0) > 0) {
+            stubs = [
+              {
+                key: `${todayDate}|${materialId}|${round}|s1`,
+                planned: todayRow.progress.target ?? 0,
+              },
+            ];
+          } else if (taskDate < todayDate) {
+            stubs = Object.entries(nextTasksState)
+              .map(([k, entry]) => ({ key: k, parsed: parseTaskKey(k), entry }))
+              .filter(
+                (x): x is { key: string; parsed: ParsedTaskKey; entry: SyncTaskEntry } =>
+                  !!x.parsed &&
+                  x.parsed.version === 2 &&
+                  x.parsed.date === taskDate &&
+                  x.parsed.materialId === materialId &&
+                  x.parsed.round === round,
+              )
+              .sort((a, b) => (a.parsed.ordinal ?? 0) - (b.parsed.ordinal ?? 0))
+              .map((x) => ({
+                key: x.key,
+                planned: x.entry.plannedCount,
+              }));
+          }
+        }
+
+        const { credits, unallocatedBudget } = assignSessionCredits(
+          baseView,
+          todayDate,
+          taskDate,
+          materialId,
+          round,
+          stubs,
+          nextTasksState,
+          todayRow,
+        );
+        const matchedStub = stubs.find((s) => s.key === key);
+        if (matchedStub) {
+          const credit = credits.get(key);
+          needed = credit?.complete ? 0 : Math.max(0, matchedStub.planned - (credit?.recorded ?? 0));
+        } else {
+          const fallbackPlanned = prev?.plannedCount ?? 0;
+          const alreadySynced = entryState.syncedRecordIds.some((id) =>
+            baseView.records.some((r) => r.id === id && !r.cancelled),
+          );
+          needed = alreadySynced ? 0 : Math.max(0, fallbackPlanned - unallocatedBudget);
+        }
       } else {
         recordDate = todayDate;
+        const futureSlots = displayPlanSessions(baseView, todayDate)
+          .filter(
+            (s) =>
+              s.kind === 'study' &&
+              s.count > 0 &&
+              s.date === taskDate &&
+              s.materialId === materialId &&
+              s.round === round,
+          )
+          .sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+        const slotSession = parsed.ordinal ? futureSlots[parsed.ordinal - 1] : undefined;
+        const targetPlanned = slotSession?.count ?? prev?.plannedCount ?? 0;
         const alreadySynced = entryState.syncedRecordIds.some((id) =>
           baseView.records.some((r) => r.id === id && !r.cancelled),
         );
-        needed = alreadySynced ? 0 : targetCount;
+        needed = alreadySynced ? 0 : targetPlanned;
       }
 
       const avail = remaining(baseView, materialId, round);
@@ -537,6 +1034,7 @@ export function planOutboundGoogleTasks(
     committedState,
     context,
     days,
+    inbound.nextTasksState,
   );
   const warnings = [...inbound.warnings];
   for (const w of extractWarnings) {
@@ -586,6 +1084,7 @@ export function planOutboundGoogleTasks(
         remoteDueDay !== desiredDueDay ||
         (remote.notes ?? '') !== desired.notes ||
         remote.status !== desired.status;
+      const clearCompleted = desired.status === 'needsAction' && remote.status === 'completed';
 
       if (changed) {
         mutations.push({
@@ -596,7 +1095,7 @@ export function planOutboundGoogleTasks(
           due: desired.due,
           notes: desired.notes,
           status: desired.status,
-          clearCompleted: desired.status === 'needsAction' && remote.status === 'completed',
+          clearCompleted,
         });
         updatedKeys.push(desired.key);
       } else {
@@ -607,7 +1106,9 @@ export function planOutboundGoogleTasks(
         taskId: remote.id,
         lastSeenTaskStatus: desired.status,
         plannedCount: desired.planned,
-        syncedRecordIds: nextTasksState[desired.key]?.syncedRecordIds ?? [],
+        syncedRecordIds: clearCompleted
+          ? []
+          : nextTasksState[desired.key]?.syncedRecordIds ?? [],
       };
     }
   }
@@ -637,6 +1138,7 @@ export function planOutboundGoogleTasks(
   }
 
   const nextSyncState: SyncState = {
+    schemaVersion: SYNC_SCHEMA_VERSION,
     taskListId: snapshot.taskListId ?? snapshot.syncState.taskListId ?? null,
     taskListTitle: snapshot.taskListTitle ?? listTitle,
     lastSyncedAt: context.timestamp,

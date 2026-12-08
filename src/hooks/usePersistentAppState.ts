@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { Props } from '../components/common';
 import { executeGoogleTasksSync, loadGoogleTasksStatus } from '../desktopGoogleTasks';
+import { DEFAULT_SYNC_DAYS } from '../domain/googleTasksSync';
 import { AppState, today } from '../domain/model';
 import { reconcilePlanning } from '../domain/planning';
 import { validateMaterialChanges } from '../domain/materialConstraints';
@@ -86,7 +87,7 @@ export function usePersistentAppState() {
         update: updateRef.current,
         date: today(),
         minute: now.getHours() * 60 + now.getMinutes(),
-        days: status.days ?? 14,
+        days: status.days ?? DEFAULT_SYNC_DAYS,
         listTitle: status.taskListTitle || 'StudyPlan',
         dryRun: false,
         timeoutMs: 20_000,

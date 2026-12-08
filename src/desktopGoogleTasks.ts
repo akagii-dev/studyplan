@@ -29,6 +29,7 @@ export interface SyncTaskEntry {
 }
 
 export interface SyncState {
+  schemaVersion?: number | null;
   taskListId: string | null;
   taskListTitle: string | null;
   lastSyncedAt: string | null;

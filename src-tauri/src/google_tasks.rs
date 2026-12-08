@@ -30,6 +30,7 @@ const CLIENT_SECRET_FILE: &str = "client_secret.json";
 const TOKEN_FILE: &str = "token.json";
 const SYNC_STATE_FILE: &str = "sync-state.json";
 const AUTH_TIMEOUT: Duration = Duration::from_secs(300);
+const CURRENT_SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,6 +60,8 @@ pub struct SyncTaskEntry {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncState {
+    #[serde(default)]
+    pub schema_version: Option<u32>,
     #[serde(default)]
     pub task_list_id: Option<String>,
     #[serde(default)]
@@ -271,6 +274,12 @@ impl GoogleTasksService {
         };
         let token = self.read_token()?;
         let sync_state = self.read_sync_state()?;
+        // Ignore legacy v1 `days` (e.g. 14) on upgrade so the client migrates to the new default (3).
+        let effective_days = if sync_state.schema_version.unwrap_or(1) >= CURRENT_SCHEMA_VERSION {
+            sync_state.days
+        } else {
+            None
+        };
         Ok(GoogleTasksStatus {
             has_client_secret: client_id_hint.is_some(),
             has_token: token.is_some(),
@@ -280,7 +289,7 @@ impl GoogleTasksService {
             task_list_title: sync_state.task_list_title,
             last_synced_at: sync_state.last_synced_at,
             tracked_count: sync_state.tasks.len(),
-            days: sync_state.days,
+            days: effective_days,
             sync_on_close: sync_state.sync_on_close,
         })
     }
@@ -334,6 +343,7 @@ impl GoogleTasksService {
         } else {
             list_title.trim().to_string()
         };
+        sync_state.schema_version = Some(CURRENT_SCHEMA_VERSION);
         sync_state.sync_on_close = sync_on_close;
         sync_state.days = Some(days);
         sync_state.task_list_title = Some(normalized_title);
@@ -1157,6 +1167,7 @@ mod tests {
             },
         );
         let state = SyncState {
+            schema_version: None,
             task_list_id: Some("list-1".to_string()),
             task_list_title: Some("StudyPlan".to_string()),
             last_synced_at: Some("2026-12-06T10:00:00Z".to_string()),
@@ -1401,6 +1412,7 @@ mod tests {
             },
         );
         let next_state = SyncState {
+            schema_version: Some(CURRENT_SCHEMA_VERSION),
             task_list_id: Some("list-1".to_string()),
             task_list_title: Some("StudyPlan".to_string()),
             last_synced_at: Some("2026-12-06T12:00:00Z".to_string()),
@@ -1472,6 +1484,7 @@ mod tests {
             },
         );
         let initial = SyncState {
+            schema_version: None,
             task_list_id: Some("list-existing".to_string()),
             task_list_title: Some("StudyPlan".to_string()),
             last_synced_at: Some("2026-12-08T10:00:00Z".to_string()),
@@ -1484,6 +1497,9 @@ mod tests {
             &serde_json::to_vec(&initial).unwrap(),
         )
         .unwrap();
+
+        let legacy_status = service.status().await.unwrap();
+        assert_eq!(legacy_status.days, None);
 
         assert!(service.update_settings(true, 0, "StudyPlan").await.is_err());
 

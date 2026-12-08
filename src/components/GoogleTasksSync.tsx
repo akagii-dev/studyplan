@@ -12,7 +12,11 @@ import {
   type SyncExecutionResult,
 } from '../desktopGoogleTasks';
 import {
+  ALLOWED_SYNC_DAYS,
+  DEFAULT_SYNC_DAYS,
   extractDesiredTasks,
+  formatDurationJa,
+  formatPlainTaskList,
   type DesiredGoogleTask,
 } from '../domain/googleTasksSync';
 import { AppState } from '../domain/model';
@@ -29,14 +33,14 @@ function formatDateTime(value: string | number | null | undefined): string {
   return d.toLocaleString('ja-JP');
 }
 
-function groupPreviewByDate(tasks: DesiredGoogleTask[]) {
+function groupTasksByDate(tasks: DesiredGoogleTask[]) {
   const groups = new Map<string, DesiredGoogleTask[]>();
   for (const task of tasks) {
     const list = groups.get(task.date);
     if (list) list.push(task);
     else groups.set(task.date, [task]);
   }
-  return [...groups.entries()];
+  return groups;
 }
 
 export function GoogleTasksSync({
@@ -53,11 +57,13 @@ export function GoogleTasksSync({
   const syncOnCloseId = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const daysInitialized = useRef(false);
+  const copiedTimerRef = useRef<number | null>(null);
 
   const [status, setStatus] = useState<GoogleTasksStatus | null>(null);
-  const [days, setDays] = useState<number>(14);
+  const [days, setDays] = useState<number>(DEFAULT_SYNC_DAYS);
   const [listTitle, setListTitle] = useState<string>('StudyPlan');
   const [syncOnClose, setSyncOnClose] = useState<boolean>(false);
+  const [copied, setCopied] = useState<boolean>(false);
   const [pending, setPending] = useState<PendingAction>('load');
   const [error, setError] = useState<string>('');
   const [report, setReport] = useState<SyncExecutionResult | null>(null);
@@ -67,7 +73,7 @@ export function GoogleTasksSync({
     setSyncOnClose(next.syncOnClose);
     if (!daysInitialized.current) {
       daysInitialized.current = true;
-      if (next.days && [7, 14, 30].includes(next.days)) {
+      if (next.days && (ALLOWED_SYNC_DAYS as readonly number[]).includes(next.days)) {
         setDays(next.days);
       }
       if (next.taskListTitle) {
@@ -98,6 +104,14 @@ export function GoogleTasksSync({
   }, []);
 
   useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented && pending === null) {
         event.preventDefault();
@@ -118,7 +132,41 @@ export function GoogleTasksSync({
     return extractDesiredTasks(state, context, days);
   }, [state, date, minute, days]);
 
-  const groupedPreview = useMemo(() => groupPreviewByDate(preview.tasks), [preview.tasks]);
+  const tasksByDate = useMemo(() => groupTasksByDate(preview.tasks), [preview.tasks]);
+  const visibleDaySummaries = useMemo(
+    () => preview.daySummaries.filter((d) => d.taskCount > 0),
+    [preview.daySummaries],
+  );
+  const beyondUnitsText = useMemo(
+    () =>
+      preview.beyond.totalsByUnit
+        .map((u) => `${u.count.toLocaleString('ja-JP')}${u.unit}`)
+        .join('・'),
+    [preview.beyond.totalsByUnit],
+  );
+
+  async function handleCopyPlainList() {
+    if (busy || !preview.effectiveState.plan) return;
+    setError('');
+    try {
+      const text = formatPlainTaskList(preview, days);
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copiedTimerRef.current = null;
+      }, 2000);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? `クリップボードへのコピーに失敗しました: ${cause.message}`
+          : 'クリップボードへのコピーに失敗しました。',
+      );
+    }
+  }
 
   async function handleSelectSecret() {
     if (pending !== null) return;
@@ -248,7 +296,7 @@ export function GoogleTasksSync({
               Google タスク同期
             </h2>
             <p className="m-0 mt-1 text-[12px] text-muted">
-              直近の予定を Google Tasks と手動で双方向同期します（日付のみ期限・時刻はメモ欄に記載）。
+              直近の学習セッション（既定3日分）を内容付きで Google Tasks と双方向同期します（4日目以降の残量は下で総量確認）。
             </p>
           </div>
           <button
@@ -340,8 +388,9 @@ export function GoogleTasksSync({
                 }
               }}
             >
+              <option value={3}>3日（標準）</option>
               <option value={7}>7日</option>
-              <option value={14}>14日（標準）</option>
+              <option value={14}>14日</option>
               <option value={30}>30日</option>
             </select>
           </Field>
@@ -430,33 +479,100 @@ export function GoogleTasksSync({
         )}
 
         <div className="grid gap-2 border-t border-line pt-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="m-0 text-[14px]">同期対象の予定プレビュー（{days}日分・計 {preview.tasks.length}件）</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="m-0 text-[14px]">
+              同期対象の学習セッション（{days}日分・計 {preview.tasks.length}枠）
+            </h3>
+            <button
+              type="button"
+              className="min-h-11"
+              disabled={busy || !preview.effectiveState.plan}
+              onClick={() => void handleCopyPlainList()}
+            >
+              {copied ? 'コピーしました' : '一覧をコピー'}
+            </button>
           </div>
           {preview.warnings.map((w, idx) => (
             <p key={idx} className="m-0 text-[12px] text-muted">
               {w}
             </p>
           ))}
-          {groupedPreview.length === 0 ? (
+          {visibleDaySummaries.length === 0 ? (
             <p className="m-0 text-[12px] text-muted">直近 {days} 日間の同期対象タスクはありません。</p>
           ) : (
-            <div className="grid max-h-56 gap-2 overflow-auto rounded-[6px] border border-line bg-soft p-3 text-[12px]">
-              {groupedPreview.map(([dayKey, items]) => (
-                <div key={dayKey} className="grid gap-1">
-                  <strong className="text-ink">{dayKey}</strong>
-                  {items.map((item) => (
-                    <div key={item.key} className="flex flex-wrap items-baseline justify-between gap-2 pl-2">
-                      <span>
-                        [{item.complete ? '完' : '未'}] {item.title}
-                      </span>
-                      <span className="text-muted tabular-nums">
-                        {item.totalMinutes}分{item.slotsText ? ` (${item.slotsText})` : ''}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ))}
+            <div className="grid max-h-56 gap-2.5 overflow-auto rounded-[6px] border border-line bg-soft p-3 text-[12px]">
+              {visibleDaySummaries.map((day) => {
+                const items = tasksByDate.get(day.date) ?? [];
+                return (
+                  <div key={day.date} className="grid gap-1">
+                    <strong className="text-ink tabular-nums">
+                      {day.date}（{day.taskCount}枠・{day.scheduledMinutes}分
+                      {day.marginMinutes !== null ? ` ／ 調整余白 ${day.marginMinutes}分` : ''}）
+                    </strong>
+                    {items.map((item) => (
+                      <div key={item.key} className="flex flex-wrap items-baseline justify-between gap-2 pl-2">
+                        <span>
+                          [{item.complete ? '完' : '未'}] {item.title}
+                        </span>
+                        <span className="text-muted tabular-nums">{item.totalMinutes}分</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-2 border-t border-line pt-3">
+          <h3 className="m-0 text-[14px]">{days + 1}日目以降の残量（総量）</h3>
+          {preview.beyond.totalSessions === 0 && preview.beyond.shortfalls.length === 0 ? (
+            <p className="m-0 text-[12px] text-muted">
+              {preview.beyond.fromDate}〜 の残り予定はありません。
+            </p>
+          ) : (
+            <div className="grid gap-2 rounded-[6px] border border-line bg-soft p-3 text-[12px]">
+              <p className="m-0 font-[650] text-ink tabular-nums">
+                {preview.beyond.fromDate}〜 の残量: {beyondUnitsText || '0'}・約
+                {formatDurationJa(preview.beyond.totalMinutes)}（
+                {preview.beyond.totalSessions.toLocaleString('ja-JP')}枠 /{' '}
+                {preview.beyond.items.length}項目）
+              </p>
+              {preview.beyond.shortfalls.length > 0 && (
+                <p className="m-0 text-warning">
+                  未配置あり:{' '}
+                  {preview.beyond.shortfalls
+                    .map(
+                      (sh) =>
+                        `${sh.materialName}${sh.multiRound ? ` ${sh.round + 1}周目` : ''} ${sh.count.toLocaleString('ja-JP')}${sh.unit}`,
+                    )
+                    .join(' ／ ')}
+                </p>
+              )}
+              {preview.beyond.items.length > 0 && (
+                <details>
+                  <summary className="min-h-11 cursor-pointer content-center font-[650]">
+                    内訳を表示（{preview.beyond.items.length}件）
+                  </summary>
+                  <div className="mt-2 grid max-h-44 gap-1 overflow-auto">
+                    {preview.beyond.items.map((item) => (
+                      <div
+                        key={`${item.materialId}|${item.round}`}
+                        className="flex flex-wrap items-baseline justify-between gap-2 pl-1"
+                      >
+                        <span>
+                          {item.materialName}
+                          {item.multiRound ? ` ${item.round + 1}周目` : ''}
+                        </span>
+                        <span className="text-muted tabular-nums">
+                          {item.count.toLocaleString('ja-JP')}
+                          {item.unit}（約{formatDurationJa(item.minutes)} / {item.sessionCount}枠）
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
             </div>
           )}
         </div>

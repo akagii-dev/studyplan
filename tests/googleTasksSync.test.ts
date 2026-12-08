@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { RemoteSnapshot, RemoteTask, SyncState, TaskMutation } from '../src/desktopGoogleTasks';
 import {
   applyInboundGoogleTasks,
+  DEFAULT_SYNC_DAYS,
   extractDesiredTasks,
+  formatPlainTaskList,
+  parseTaskKey,
   planOutboundGoogleTasks,
+  SYNC_SCHEMA_VERSION,
 } from '../src/domain/googleTasksSync';
 import { addDays, AppState, initialState } from '../src/domain/model';
 import { PlanningContext } from '../src/domain/planner/context';
@@ -122,7 +126,7 @@ function applyMockMutations(
 }
 
 describe('Google Tasks 双方向同期ドメインロジック', () => {
-  it('14日分のみ抽出し、時間帯メモ・部分進捗を記載し、不要な未完了管理タスクだけを削除する', () => {
+  it('既定3日分をセッション単位で抽出し、4日目以降総量・プレーン出力・不要v1未完了タスク削除を行う', () => {
     const ctx = makeContext();
     let seq = 0;
     const base = buildPlanState();
@@ -144,29 +148,51 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
       TODAY,
     );
 
-    const { tasks: desired } = extractDesiredTasks(partial, ctx, 14);
-    const maxDay = addDays(TODAY, 13);
-    expect(desired.length).toBeGreaterThan(0);
-    expect(desired.every((t) => t.date >= TODAY && t.date <= maxDay)).toBe(true);
-    expect(desired.some((t) => t.date === addDays(TODAY, 14))).toBe(false);
+    const extracted = extractDesiredTasks(partial, ctx);
+    const maxDay = addDays(TODAY, DEFAULT_SYNC_DAYS - 1);
+    expect(extracted.tasks.length).toBeGreaterThan(0);
+    expect(extracted.tasks.every((t) => t.date >= TODAY && t.date <= maxDay)).toBe(true);
+    expect(extracted.tasks.some((t) => t.date === addDays(TODAY, DEFAULT_SYNC_DAYS))).toBe(false);
+    expect(extracted.daySummaries).toHaveLength(DEFAULT_SYNC_DAYS);
+    expect(extracted.daySummaries[0].marginMinutes).not.toBeNull();
+    expect(extracted.beyond.fromDate).toBe(addDays(TODAY, DEFAULT_SYNC_DAYS));
+    expect(extracted.beyond.totalSessions).toBeGreaterThan(0);
+    expect(extracted.beyond.items.length).toBeGreaterThan(0);
 
-    const todayMinso = desired.find((t) => t.date === TODAY && t.materialId === 'mat-minso')!;
-    expect(todayMinso.title).toContain('済1/残');
-    expect(todayMinso.notes).toContain('目安時間:');
-    expect(todayMinso.notes).toContain(`[studyplan:v1 key=${todayMinso.key}]`);
+    const todayMinpoSlots = extracted.tasks.filter(
+      (t) => t.date === TODAY && t.materialId === 'mat-minpo',
+    );
+    expect(todayMinpoSlots.length).toBeGreaterThanOrEqual(2);
+    expect(todayMinpoSlots[0].title).toMatch(/^\d{2}:\d{2}-\d{2}:\d{2} 民法問題集/);
+    expect(todayMinpoSlots[0].notes).toContain('内容:');
+    expect(todayMinpoSlots[0].notes).toContain('枠:');
+    expect(todayMinpoSlots[0].notes).toContain(`[studyplan:v2 key=${todayMinpoSlots[0].key}]`);
+    expect(parseTaskKey(todayMinpoSlots[0].key)).toEqual({
+      version: 2,
+      date: TODAY,
+      materialId: 'mat-minpo',
+      round: 0,
+      ordinal: 1,
+    });
+
+    const plain = formatPlainTaskList(extracted, DEFAULT_SYNC_DAYS);
+    expect(plain).toContain(`■ 直近${DEFAULT_SYNC_DAYS}日間の学習セッション`);
+    expect(plain).toContain(`【${TODAY}】`);
+    expect(plain).toContain('調整余白');
+    expect(plain).toContain(`【${DEFAULT_SYNC_DAYS + 1}日目以降（${extracted.beyond.fromDate}〜）の残量】`);
 
     const remoteBefore: RemoteTask[] = [
       { id: 'unmanaged', title: '手動タスク', notes: '個人メモ', status: 'needsAction' },
       {
-        id: 'obsolete-incomplete',
-        title: '古い予定',
-        notes: `[studyplan:v1 key=${addDays(TODAY, 2)}|mat-deleted|0]`,
+        id: 'obsolete-v1-incomplete',
+        title: '旧形式の未完了タスク',
+        notes: `[studyplan:v1 key=${addDays(TODAY, 1)}|mat-minpo|0]`,
         status: 'needsAction',
       },
       {
         id: 'obsolete-completed',
         title: '完了済み古い予定',
-        notes: `[studyplan:v1 key=${addDays(TODAY, 1)}|mat-deleted|0]`,
+        notes: `[studyplan:v1 key=${TODAY}|mat-deleted|0]`,
         status: 'completed',
         completed: ctx.timestamp,
       },
@@ -181,13 +207,13 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
         lastSyncedAt: null,
         days: 14,
         tasks: {
-          [`${addDays(TODAY, 2)}|mat-deleted|0`]: {
-            taskId: 'obsolete-incomplete',
+          [`${addDays(TODAY, 1)}|mat-minpo|0`]: {
+            taskId: 'obsolete-v1-incomplete',
             lastSeenTaskStatus: 'needsAction',
             plannedCount: 2,
             syncedRecordIds: [],
           },
-          [`${addDays(TODAY, 1)}|mat-deleted|0`]: {
+          [`${TODAY}|mat-deleted|0`]: {
             taskId: 'obsolete-completed',
             lastSeenTaskStatus: 'completed',
             plannedCount: 2,
@@ -197,14 +223,27 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
       },
     };
 
-    const inbound = applyInboundGoogleTasks(partial, snapshot, ctx, 14, () => `r-${++seq}`);
-    const outbound = planOutboundGoogleTasks(inbound.nextState, snapshot, inbound, ctx, 14, 'StudyPlan');
+    const inbound = applyInboundGoogleTasks(
+      partial,
+      snapshot,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      () => `r-${++seq}`,
+    );
+    const outbound = planOutboundGoogleTasks(
+      inbound.nextState,
+      snapshot,
+      inbound,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
 
-    expect(outbound.deletedKeys).toEqual([`${addDays(TODAY, 2)}|mat-deleted|0`]);
+    expect(outbound.deletedKeys).toEqual([`${addDays(TODAY, 1)}|mat-minpo|0`]);
     const deletedIds = new Set(
       outbound.mutations.filter((m) => m.kind === 'delete').map((m) => m.taskId),
     );
-    expect(deletedIds.has('obsolete-incomplete')).toBe(true);
+    expect(deletedIds.has('obsolete-v1-incomplete')).toBe(true);
     expect(deletedIds.has('unmanaged')).toBe(false);
     expect(deletedIds.has('obsolete-completed')).toBe(false);
   });
@@ -217,21 +256,30 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
       taskListTitle: 'StudyPlan',
       tasks: [],
       syncState: {
+        schemaVersion: SYNC_SCHEMA_VERSION,
         taskListId: 'list-1',
         taskListTitle: 'StudyPlan',
         lastSyncedAt: null,
-        days: 14,
+        days: DEFAULT_SYNC_DAYS,
         syncOnClose: true,
         tasks: {},
       },
     };
 
-    const in1 = applyInboundGoogleTasks(state, emptySnapshot, ctx, 14, () => 'id-1');
+    const in1 = applyInboundGoogleTasks(state, emptySnapshot, ctx, DEFAULT_SYNC_DAYS, () => 'id-1');
     expect(in1.mutated).toBe(false);
     expect(in1.nextState).toBe(state);
-    const out1 = planOutboundGoogleTasks(in1.nextState, emptySnapshot, in1, ctx, 14, 'StudyPlan');
+    const out1 = planOutboundGoogleTasks(
+      in1.nextState,
+      emptySnapshot,
+      in1,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
     expect(out1.createdKeys.length).toBe(out1.desiredTasks.length);
     expect(out1.nextSyncState.syncOnClose).toBe(true);
+    expect(out1.nextSyncState.schemaVersion).toBe(SYNC_SCHEMA_VERSION);
 
     const applied = applyMockMutations(emptySnapshot.tasks, out1.mutations, out1.nextSyncState);
     const secondSnapshot: RemoteSnapshot = {
@@ -240,83 +288,131 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
       tasks: applied.tasks,
       syncState: applied.syncState,
     };
-    const in2 = applyInboundGoogleTasks(state, secondSnapshot, ctx, 14, () => 'id-2');
+    const in2 = applyInboundGoogleTasks(
+      state,
+      secondSnapshot,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      () => 'id-2',
+    );
     expect(in2.mutated).toBe(false);
     expect(in2.nextState).toBe(state);
-    const out2 = planOutboundGoogleTasks(in2.nextState, secondSnapshot, in2, ctx, 14, 'StudyPlan');
+    const out2 = planOutboundGoogleTasks(
+      in2.nextState,
+      secondSnapshot,
+      in2,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
     expect(out2.mutations).toHaveLength(0);
     expect(out2.unchangedCount).toBe(out2.desiredTasks.length);
     expect(out2.nextSyncState.syncOnClose).toBe(true);
+    expect(out2.nextSyncState.schemaVersion).toBe(SYNC_SCHEMA_VERSION);
   });
 
-  it('部分進捗ありの完了は残数のみ記録し、未来日の前倒し完了は当日付で記録する', () => {
+  it('同日の複数セッションを順不同（2枠目先完了）で完了しても枠ごとの進捗を保つ', () => {
     const ctx = makeContext();
     let seq = 0;
     const base = buildPlanState();
-    const withPartial = settleRewards(
-      recordAndAdjust(
-        base,
-        {
-          id: 'manual-keep',
-          materialId: 'mat-minso',
-          round: 0,
-          count: 1,
-          cancelled: false,
-          date: TODAY,
-          createdAt: ctx.timestamp,
-          updatedAt: ctx.timestamp,
-        },
-        ctx,
-      ),
-      TODAY,
-    );
 
     const snap1: RemoteSnapshot = {
       taskListId: 'list-1',
       taskListTitle: 'StudyPlan',
       tasks: [],
-      syncState: { taskListId: 'list-1', taskListTitle: 'StudyPlan', lastSyncedAt: null, days: 14, tasks: {} },
+      syncState: {
+        schemaVersion: SYNC_SCHEMA_VERSION,
+        taskListId: 'list-1',
+        taskListTitle: 'StudyPlan',
+        lastSyncedAt: null,
+        days: DEFAULT_SYNC_DAYS,
+        tasks: {},
+      },
     };
-    const in1 = applyInboundGoogleTasks(withPartial, snap1, ctx, 14, () => `g-${++seq}`);
-    const out1 = planOutboundGoogleTasks(in1.nextState, snap1, in1, ctx, 14, 'StudyPlan');
-    const afterOut1 = applyMockMutations(snap1.tasks, out1.mutations, out1.nextSyncState);
+    const in1 = applyInboundGoogleTasks(base, snap1, ctx, DEFAULT_SYNC_DAYS, () => `g-${++seq}`);
+    const out1 = planOutboundGoogleTasks(
+      in1.nextState,
+      snap1,
+      in1,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
+    const after1 = applyMockMutations(snap1.tasks, out1.mutations, out1.nextSyncState);
 
-    const minsoTodayPlanned = out1.desiredTasks.find(
-      (t) => t.date === TODAY && t.materialId === 'mat-minso',
-    )!.planned;
-    const tomorrowDate = addDays(TODAY, 1);
-    const tomorrowTask = afterOut1.tasks.find(
-      (t) => t.due?.startsWith(tomorrowDate) && t.title.includes('民法問題集'),
+    const slot1Desired = out1.desiredTasks.find(
+      (t) => t.date === TODAY && t.materialId === 'mat-minpo' && t.ordinal === 1,
     )!;
-    const todayMinsoTask = afterOut1.tasks.find(
-      (t) => t.due?.startsWith(TODAY) && t.title.includes('民訴問題集'),
+    const slot2Desired = out1.desiredTasks.find(
+      (t) => t.date === TODAY && t.materialId === 'mat-minpo' && t.ordinal === 2,
     )!;
-    todayMinsoTask.status = 'completed';
-    tomorrowTask.status = 'completed';
+    expect(slot1Desired).toBeDefined();
+    expect(slot2Desired).toBeDefined();
+
+    // 2枠目だけを先に完了する
+    const remoteSlot2 = after1.tasks.find((t) =>
+      t.notes?.includes(`[studyplan:v2 key=${slot2Desired.key}]`),
+    )!;
+    remoteSlot2.status = 'completed';
 
     const snap2: RemoteSnapshot = {
       taskListId: 'list-1',
       taskListTitle: 'StudyPlan',
-      tasks: afterOut1.tasks,
-      syncState: afterOut1.syncState,
+      tasks: after1.tasks,
+      syncState: after1.syncState,
     };
-    const in2 = applyInboundGoogleTasks(withPartial, snap2, ctx, 14, () => `g-${++seq}`);
+    const in2 = applyInboundGoogleTasks(base, snap2, ctx, DEFAULT_SYNC_DAYS, () => `g-${++seq}`);
     expect(in2.mutated).toBe(true);
-    expect(in2.recorded.length).toBe(2);
+    expect(in2.recorded).toHaveLength(1);
+    expect(in2.recorded[0].key).toBe(slot2Desired.key);
+    expect(in2.recorded[0].count).toBe(slot2Desired.planned);
 
-    const minsoTodaySum = in2.nextState.records
-      .filter((r) => !r.cancelled && r.materialId === 'mat-minso')
+    const out2 = planOutboundGoogleTasks(
+      in2.nextState,
+      snap2,
+      in2,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
+    const after2 = applyMockMutations(snap2.tasks, out2.mutations, out2.nextSyncState);
+    const outSlot1After = out2.desiredTasks.find((t) => t.key === slot1Desired.key)!;
+    const outSlot2After = out2.desiredTasks.find((t) => t.key === slot2Desired.key)!;
+    expect(outSlot1After.status).toBe('needsAction');
+    expect(outSlot1After.recorded).toBe(0);
+    expect(outSlot2After.status).toBe('completed');
+    expect(outSlot2After.recorded).toBe(slot2Desired.planned);
+
+    // 続けて1枠目も完了する
+    const remoteSlot1 = after2.tasks.find((t) =>
+      t.notes?.includes(`[studyplan:v2 key=${slot1Desired.key}]`),
+    )!;
+    remoteSlot1.status = 'completed';
+
+    const snap3: RemoteSnapshot = {
+      taskListId: 'list-1',
+      taskListTitle: 'StudyPlan',
+      tasks: after2.tasks,
+      syncState: after2.syncState,
+    };
+    const in3 = applyInboundGoogleTasks(
+      in2.nextState,
+      snap3,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      () => `g-${++seq}`,
+    );
+    expect(in3.recorded).toHaveLength(1);
+    expect(in3.recorded[0].key).toBe(slot1Desired.key);
+    expect(in3.recorded[0].count).toBe(slot1Desired.planned);
+
+    const minpoSum = in3.nextState.records
+      .filter((r) => !r.cancelled && r.date === TODAY && r.materialId === 'mat-minpo')
       .reduce((acc, r) => acc + r.count, 0);
-    expect(minsoTodaySum).toBe(minsoTodayPlanned);
-
-    const minpoRecorded = in2.recorded.find((r) => r.key.startsWith(`${tomorrowDate}|mat-minpo`))!;
-    expect(minpoRecorded.date).toBe(TODAY);
-
-    const out2 = planOutboundGoogleTasks(in2.nextState, snap2, in2, ctx, 14, 'StudyPlan');
-    expect(out2.desiredTasks.length).toBeGreaterThan(0);
+    expect(minpoSum).toBe(slot1Desired.planned + slot2Desired.planned);
   });
 
-  it('完了チェックを外すと同期が作成した gtask-* 記録のみ取り消し手入力記録は保持し clearCompleted を送る', () => {
+  it('手入力部分進捗では残数のみ記録し、取消時は同期記録のみ削除して clearCompleted を送る', () => {
     const ctx = makeContext();
     let seq = 0;
     const base = buildPlanState();
@@ -325,7 +421,7 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
         base,
         {
           id: 'user-manual-keep',
-          materialId: 'mat-minso',
+          materialId: 'mat-minpo',
           round: 0,
           count: 1,
           cancelled: false,
@@ -342,16 +438,43 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
       taskListId: 'list-1',
       taskListTitle: 'StudyPlan',
       tasks: [],
-      syncState: { taskListId: 'list-1', taskListTitle: 'StudyPlan', lastSyncedAt: null, days: 14, tasks: {} },
+      syncState: {
+        schemaVersion: SYNC_SCHEMA_VERSION,
+        taskListId: 'list-1',
+        taskListTitle: 'StudyPlan',
+        lastSyncedAt: null,
+        days: DEFAULT_SYNC_DAYS,
+        tasks: {},
+      },
     };
-    const in1 = applyInboundGoogleTasks(withManual, snap1, ctx, 14, () => `g-${++seq}`);
-    const out1 = planOutboundGoogleTasks(in1.nextState, snap1, in1, ctx, 14, 'StudyPlan');
+    const in1 = applyInboundGoogleTasks(
+      withManual,
+      snap1,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      () => `g-${++seq}`,
+    );
+    const out1 = planOutboundGoogleTasks(
+      in1.nextState,
+      snap1,
+      in1,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
     const after1 = applyMockMutations(snap1.tasks, out1.mutations, out1.nextSyncState);
 
-    const minsoTask = after1.tasks.find(
-      (t) => t.due?.startsWith(TODAY) && t.title.includes('民訴問題集'),
+    const slot1Desired = out1.desiredTasks.find(
+      (t) => t.date === TODAY && t.materialId === 'mat-minpo' && t.ordinal === 1,
     )!;
-    minsoTask.status = 'completed';
+    expect(slot1Desired.planned).toBeGreaterThanOrEqual(2);
+    expect(slot1Desired.recorded).toBe(1);
+    expect(slot1Desired.title).toContain(`済1/残${slot1Desired.planned - 1}`);
+
+    const minpoSlot1Task = after1.tasks.find((t) =>
+      t.notes?.includes(`[studyplan:v2 key=${slot1Desired.key}]`),
+    )!;
+    minpoSlot1Task.status = 'completed';
 
     const snap2: RemoteSnapshot = {
       taskListId: 'list-1',
@@ -359,14 +482,30 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
       tasks: after1.tasks,
       syncState: after1.syncState,
     };
-    const in2 = applyInboundGoogleTasks(withManual, snap2, ctx, 14, () => `g-${++seq}`);
-    const out2 = planOutboundGoogleTasks(in2.nextState, snap2, in2, ctx, 14, 'StudyPlan');
+    const in2 = applyInboundGoogleTasks(
+      withManual,
+      snap2,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      () => `g-${++seq}`,
+    );
+    expect(in2.mutated).toBe(true);
+    expect(in2.recorded).toHaveLength(1);
+    expect(in2.recorded[0].count).toBe(slot1Desired.planned - 1);
+
+    const out2 = planOutboundGoogleTasks(
+      in2.nextState,
+      snap2,
+      in2,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
     const after2 = applyMockMutations(snap2.tasks, out2.mutations, out2.nextSyncState);
 
-    // Clear completion back on Google Tasks
-    const minsoAfter = after2.tasks.find((t) => t.id === minsoTask.id)!;
-    minsoAfter.status = 'needsAction';
-    delete minsoAfter.completed;
+    const minpoAfter = after2.tasks.find((t) => t.id === minpoSlot1Task.id)!;
+    minpoAfter.status = 'needsAction';
+    delete minpoAfter.completed;
 
     const snap3: RemoteSnapshot = {
       taskListId: 'list-1',
@@ -374,7 +513,13 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
       tasks: after2.tasks,
       syncState: after2.syncState,
     };
-    const in3 = applyInboundGoogleTasks(in2.nextState, snap3, ctx, 14, () => `g-${++seq}`);
+    const in3 = applyInboundGoogleTasks(
+      in2.nextState,
+      snap3,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      () => `g-${++seq}`,
+    );
     expect(in3.mutated).toBe(true);
     expect(in3.cancelled).toHaveLength(1);
 
@@ -383,8 +528,8 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
     expect(manualRec.cancelled).toBe(false);
     expect(gtaskRec.cancelled).toBe(true);
 
-    // If StudyPlan marks it incomplete, clearCompleted should be true when patching a completed remote task
-    minsoAfter.status = 'completed';
+    // StudyPlan 側未完了の状態でリモートだけ completed のままなら clearCompleted を送る
+    minpoAfter.status = 'completed';
     const in3b = applyInboundGoogleTasks(
       in3.nextState,
       {
@@ -393,41 +538,129 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
           ...snap3.syncState,
           tasks: {
             ...snap3.syncState.tasks,
-            [`${TODAY}|mat-minso|0`]: {
-              ...snap3.syncState.tasks[`${TODAY}|mat-minso|0`],
+            [slot1Desired.key]: {
+              ...snap3.syncState.tasks[slot1Desired.key],
               lastSeenTaskStatus: 'completed',
             },
           },
         },
       },
       ctx,
-      14,
+      DEFAULT_SYNC_DAYS,
       () => `g-${++seq}`,
     );
-    const out3b = planOutboundGoogleTasks(in3b.nextState, snap3, in3b, ctx, 14, 'StudyPlan');
+    const out3b = planOutboundGoogleTasks(
+      in3b.nextState,
+      snap3,
+      in3b,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
     const patch = out3b.mutations.find(
       (m): m is Extract<TaskMutation, { kind: 'patch' }> =>
-        m.kind === 'patch' && m.key === `${TODAY}|mat-minso|0`,
+        m.kind === 'patch' && m.key === slot1Desired.key,
     );
     expect(patch?.clearCompleted).toBe(true);
   });
 
-  it('確認待ち計画案がある場合は Inbound を安全スキップし、syncState 消失後もマーカーで重複作成しない', () => {
+  it('未来日セッションの前倒し完了は当日付で記録され、同日に残作業があれば clearCompleted しつつ syncedRecordIds を初期化する', () => {
     const ctx = makeContext();
+    let seq = 0;
     const base = buildPlanState();
 
-    // First sync populates Google Tasks
     const snap1: RemoteSnapshot = {
       taskListId: 'list-1',
       taskListTitle: 'StudyPlan',
       tasks: [],
-      syncState: { taskListId: 'list-1', taskListTitle: 'StudyPlan', lastSyncedAt: null, days: 14, tasks: {} },
+      syncState: {
+        schemaVersion: SYNC_SCHEMA_VERSION,
+        taskListId: 'list-1',
+        taskListTitle: 'StudyPlan',
+        lastSyncedAt: null,
+        days: DEFAULT_SYNC_DAYS,
+        tasks: {},
+      },
     };
-    const in1 = applyInboundGoogleTasks(base, snap1, ctx, 14, () => 'g-1');
-    const out1 = planOutboundGoogleTasks(in1.nextState, snap1, in1, ctx, 14, 'StudyPlan');
+    const in1 = applyInboundGoogleTasks(base, snap1, ctx, DEFAULT_SYNC_DAYS, () => `g-${++seq}`);
+    const out1 = planOutboundGoogleTasks(
+      in1.nextState,
+      snap1,
+      in1,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
     const after1 = applyMockMutations(snap1.tasks, out1.mutations, out1.nextSyncState);
 
-    // Mark completed, then test proposal guard
+    const tomorrowDate = addDays(TODAY, 1);
+    const tomorrowSlotDesired = out1.desiredTasks.find(
+      (t) => t.date === tomorrowDate && t.materialId === 'mat-minpo' && t.ordinal === 1,
+    )!;
+    const tomorrowRemote = after1.tasks.find((t) =>
+      t.notes?.includes(`[studyplan:v2 key=${tomorrowSlotDesired.key}]`),
+    )!;
+    tomorrowRemote.status = 'completed';
+
+    const snap2: RemoteSnapshot = {
+      taskListId: 'list-1',
+      taskListTitle: 'StudyPlan',
+      tasks: after1.tasks,
+      syncState: after1.syncState,
+    };
+    const in2 = applyInboundGoogleTasks(base, snap2, ctx, DEFAULT_SYNC_DAYS, () => `g-${++seq}`);
+    expect(in2.mutated).toBe(true);
+    expect(in2.recorded).toHaveLength(1);
+    expect(in2.recorded[0].key).toBe(tomorrowSlotDesired.key);
+    expect(in2.recorded[0].date).toBe(TODAY);
+
+    const out2 = planOutboundGoogleTasks(
+      in2.nextState,
+      snap2,
+      in2,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
+    const tomorrowAfterDesired = out2.desiredTasks.find((t) => t.key === tomorrowSlotDesired.key);
+    expect(tomorrowAfterDesired?.status).toBe('needsAction');
+    const reopenPatch = out2.mutations.find(
+      (m): m is Extract<TaskMutation, { kind: 'patch' }> =>
+        m.kind === 'patch' && m.key === tomorrowSlotDesired.key,
+    );
+    expect(reopenPatch?.clearCompleted).toBe(true);
+    expect(out2.nextSyncState.tasks[tomorrowSlotDesired.key].syncedRecordIds).toEqual([]);
+  });
+
+  it('計画案がある場合は Inbound を安全スキップし、syncState 消失後も v2 マーカー再紐付けと旧 v1 完了取込を行う', () => {
+    const ctx = makeContext();
+    let seq = 0;
+    const base = buildPlanState();
+
+    const snap1: RemoteSnapshot = {
+      taskListId: 'list-1',
+      taskListTitle: 'StudyPlan',
+      tasks: [],
+      syncState: {
+        schemaVersion: SYNC_SCHEMA_VERSION,
+        taskListId: 'list-1',
+        taskListTitle: 'StudyPlan',
+        lastSyncedAt: null,
+        days: DEFAULT_SYNC_DAYS,
+        tasks: {},
+      },
+    };
+    const in1 = applyInboundGoogleTasks(base, snap1, ctx, DEFAULT_SYNC_DAYS, () => `g-${++seq}`);
+    const out1 = planOutboundGoogleTasks(
+      in1.nextState,
+      snap1,
+      in1,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
+    const after1 = applyMockMutations(snap1.tasks, out1.mutations, out1.nextSyncState);
+
     after1.tasks[0].status = 'completed';
     const withProposal = propose(base, addDays(TODAY, 1), 'テスト用計画案', ctx);
     const snapLostState: RemoteSnapshot = {
@@ -437,16 +670,74 @@ describe('Google Tasks 双方向同期ドメインロジック', () => {
       syncState: { taskListId: null, taskListTitle: null, lastSyncedAt: null, days: null, tasks: {} },
     };
 
-    const inGuarded = applyInboundGoogleTasks(withProposal, snapLostState, ctx, 14, () => 'g-2');
+    const inGuarded = applyInboundGoogleTasks(
+      withProposal,
+      snapLostState,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      () => `g-${++seq}`,
+    );
     expect(inGuarded.mutated).toBe(false);
     expect(inGuarded.nextState).toBe(withProposal);
     expect(inGuarded.warnings.some((w) => w.includes('確認待ちの計画案'))).toBe(true);
 
-    // Reset remote status back to needsAction and sync base without syncState -> 0 new inserts via marker match
     after1.tasks[0].status = 'needsAction';
-    const inRelink = applyInboundGoogleTasks(base, snapLostState, ctx, 14, () => 'g-3');
-    const outRelink = planOutboundGoogleTasks(inRelink.nextState, snapLostState, inRelink, ctx, 14, 'StudyPlan');
+    const inRelink = applyInboundGoogleTasks(
+      base,
+      snapLostState,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      () => `g-${++seq}`,
+    );
+    const outRelink = planOutboundGoogleTasks(
+      inRelink.nextState,
+      snapLostState,
+      inRelink,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      'StudyPlan',
+    );
     expect(outRelink.createdKeys).toHaveLength(0);
     expect(outRelink.unchangedCount).toBe(outRelink.desiredTasks.length);
+
+    // 旧 v1 タスクへの未取り込み完了チェックも v1->v2 移行時に取り込む
+    const v1Key = `${TODAY}|mat-minso|0`;
+    const legacySnapshot: RemoteSnapshot = {
+      taskListId: 'list-1',
+      taskListTitle: 'StudyPlan',
+      tasks: [
+        {
+          id: 'legacy-minso-1',
+          title: '民訴問題集 2問',
+          notes: `[studyplan:v1 key=${v1Key}]`,
+          status: 'completed',
+          completed: ctx.timestamp,
+        },
+      ],
+      syncState: {
+        taskListId: 'list-1',
+        taskListTitle: 'StudyPlan',
+        lastSyncedAt: ctx.timestamp,
+        days: 14,
+        tasks: {
+          [v1Key]: {
+            taskId: 'legacy-minso-1',
+            lastSeenTaskStatus: 'needsAction',
+            plannedCount: 2,
+            syncedRecordIds: [],
+          },
+        },
+      },
+    };
+    const inLegacy = applyInboundGoogleTasks(
+      base,
+      legacySnapshot,
+      ctx,
+      DEFAULT_SYNC_DAYS,
+      () => `legacy-${++seq}`,
+    );
+    expect(inLegacy.mutated).toBe(true);
+    expect(inLegacy.recorded).toHaveLength(1);
+    expect(inLegacy.recorded[0].key).toBe(v1Key);
   });
 });

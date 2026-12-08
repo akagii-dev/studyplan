@@ -16,6 +16,12 @@
 
 ## 各版の記録
 
+### v2.6.1（2026-12-08、ThinkPad-E14）
+
+- Google タスク同期のメモ欄からタイトル重複行・「進捗」行・ラベルを削除し、`試験名 / N/M枠・計X問`（単一枠なら `試験名`）の 1 行補足＋末尾 `[studyplan:v2 ...]` タグへ簡素化（`src/domain/googleTasksSync.ts`・`tests/googleTasksSync.test.ts`）。
+- 版番号更新後の検証：`pnpm lan:assets` 成功、`pnpm verify` 成功（`eslint --max-warnings 0`・`tsc --noEmit`・`vitest run` 40ファイル・482件・`vite build`）、`pnpm demo:smoke` 成功、`cargo test` 成功（49件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）。UI/Rust ロジック変更なしのため `PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui`（80件）・`pnpm test:ui`（15件・スキップ0件）は `0e711ae` 時点を引き継ぎ。
+- 未実施：配布インストーラーの隔離アカウントでの起動・インストール試験、実 Google アカウント／実ブラウザを使った本番環境での E2E UI 操作試験、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.6.0（2026-12-08、ThinkPad-E14）
 
 - Google タスク同期を既定 3 日分（`3日／7日／14日／30日`）かつ学習セッション単位（`[studyplan:v2 key=date|materialId|round|sN]`）へ刷新し、時間帯・内容明記のタイトル／メモ、2 パス進捗帰属（`assignSessionCredits`）による同日複数枠の順不同完了と手入力保護、v1 同期状態（`days: 14`・旧未完了タスク）からの自動移行に対応（`schemaVersion: 2`）。

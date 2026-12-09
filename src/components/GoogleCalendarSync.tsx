@@ -389,7 +389,7 @@ export function GoogleCalendarSync({
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className="[&:not(:empty)]:border-s-[3px] [&:not(:empty)]:border-s-accent [&:not(:empty)]:ps-3 [&:not(:empty)]:text-[13px] [&:not(:empty)]:text-ink"
+          className="[&:not(:empty)]:rounded-control [&:not(:empty)]:border [&:not(:empty)]:border-accent/25 [&:not(:empty)]:bg-accent-soft [&:not(:empty)]:px-4 [&:not(:empty)]:py-3 [&:not(:empty)]:text-[13px] [&:not(:empty)]:text-ink"
         >
           {report && (
             <>

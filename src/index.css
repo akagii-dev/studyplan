@@ -62,6 +62,7 @@
   --color-control: var(--control-border);
   --color-backdrop: var(--backdrop);
   --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
   --color-band: var(--band);
   --color-on-band: var(--on-band);
   --color-band-muted: var(--band-muted);

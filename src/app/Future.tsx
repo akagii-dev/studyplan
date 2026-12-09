@@ -19,6 +19,7 @@ function FutureRestart({ onRestart }: {
   onRestart: (from: string) => Promise<void>;
 }) {
   const { date: reference } = usePlanningClock();
+  const game = useGameUi();
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(reference);
   const [error, setError] = useState('');
@@ -33,12 +34,12 @@ function FutureRestart({ onRestart }: {
   useLayoutEffect(() => {
     if (open) input.current?.focus({ preventScroll: true });
   }, [open]);
-  return <details className="future-disclosure my-4 [&>summary]:min-h-11 [&>summary]:cursor-pointer [&>summary]:content-center future-restart-panel" open={open} onKeyDown={(event) => {
+  return <details className={`future-disclosure future-restart-panel my-4 [&>summary]:min-h-11 [&>summary]:cursor-pointer [&>summary]:content-center ${game ? '' : 'rounded-card border border-line bg-surface px-5 py-1.5 [box-shadow:var(--shadow-card)] [&>summary]:text-[13px] [&>summary]:font-semibold [&>summary]:text-ink'}`} open={open} onKeyDown={(event) => {
     if (event.key === 'Escape' && !event.defaultPrevented && open) { event.preventDefault(); close(); }
   }}>
     <summary ref={trigger} aria-disabled={sending || undefined}
       onClick={(event) => { event.preventDefault(); if (!sending) { if (open) close(); else { setDate(reference); setOpen(true); } } }}>計画を仕切り直す</summary>
-    {open && <section aria-label="計画の仕切り直し">
+    {open && <section className={game ? undefined : 'mt-1 border-t border-line pt-3 pb-3'} aria-label="計画の仕切り直し">
       <form className="future-restart grid w-[20rem] max-w-full gap-2 p-1 [&_p]:m-0 [&_p]:text-[1rem]" onSubmit={(event) => {
         event.preventDefault();
         if (sending) return;
@@ -62,8 +63,9 @@ function FutureRestart({ onRestart }: {
 const weekYear =
   'future-week-year text-[1rem] font-normal text-muted';
 /** A material line with its quantity at the end. */
-const quantityRow =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 py-1.5 text-[1rem]';
+const quantityRow = (game: boolean) =>
+  `grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 text-[1rem] ${
+    game ? 'py-1.5' : '-mx-2 rounded-control px-2 py-2 transition-colors [@media(hover:hover)]:hover:bg-soft/45 [&+li]:border-t [&+li]:border-line/50'}`;
 /** Planned and recorded quantity of a line. */
 const quantityText =
   'future-quantity flex max-w-[15rem] flex-wrap items-baseline justify-end gap-x-2.5 gap-y-1 wrap-anywhere';
@@ -123,10 +125,14 @@ export function Future({
     if (quantity.rows.length && !groups.has(date)) groups.set(date, []);
   }
   const shortfalls = state.plan?.shortfalls ?? [];
+  const examColor = (examId?: string) =>
+    state.settings.exams.find((exam) => exam.id === examId)?.color ?? 'var(--accent)';
+  const materialExamColor = (materialId?: string) =>
+    examColor(state.settings.materials.find((material) => material.id === materialId)?.examId);
   return (
-    <div className="future-page max-w-[900px] [:where(&)_button]:min-h-11 [:where(&)_button]:max-w-full [:where(&)_button]:whitespace-normal [:where(&)_button]:wrap-anywhere [:where(&)_summary]:min-h-11 [:where(&)_summary]:cursor-pointer [:where(&)_summary]:py-2 [:where(&)_form]:scroll-my-3">
-      <div className="future-week mb-1 flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="週間予定の表示範囲">
-        <div className="future-week-navigation flex min-w-0 flex-wrap items-center gap-1">
+    <div className="future-page game:max-w-[960px] [:where(&)_button]:min-h-11 [:where(&)_button]:max-w-full [:where(&)_button]:whitespace-normal [:where(&)_button]:wrap-anywhere [:where(&)_summary]:min-h-11 [:where(&)_summary]:cursor-pointer [:where(&)_summary]:py-2 [:where(&)_form]:scroll-my-3">
+      <div className={`future-week mb-4 flex flex-wrap items-center gap-x-2 gap-y-2 ${game ? 'mb-1' : 'rounded-card border border-line bg-surface px-3.5 py-2.5 [box-shadow:var(--shadow-card)]'}`} role="group" aria-label="週間予定の表示範囲">
+        <div className="future-week-navigation flex min-w-0 flex-wrap items-center gap-2">
         <div className="future-week-range flex min-w-0 items-center gap-1">
           <button className={`shrink-0 p-3 ${periodButton}`} aria-label="前の週" onClick={() => moveWeek(addDays(week, -7))}><ChevronLeft className="shrink-0" size={20} strokeWidth={1.75} aria-hidden="true" /></button>
           <time className="flex min-w-0 flex-wrap items-baseline justify-center gap-x-1.5 text-center wrap-anywhere" dateTime={week} aria-live="polite" aria-label={weekRangeLabel(week)}>
@@ -137,21 +143,24 @@ export function Future({
         </div>
         {game
           ? <button className={`${periodButton} font-display font-black italic`} aria-label="今日" onClick={() => moveWeek(currentWeek)}><span lang="en">TODAY</span></button>
-          : <button className={periodButton} onClick={() => moveWeek(currentWeek)}>今日</button>}
+          : <button className="min-h-11 rounded-control border border-control bg-surface px-3.5 py-2 text-[.875rem] font-semibold text-ink" onClick={() => moveWeek(currentWeek)}>今日</button>}
         </div>
-        <ScheduleViewSwitch calendar={false} onSwitch={() => onCalendar(week, false)} />
+        <ScheduleViewSwitch calendar={false} onSwitch={() => onCalendar(week === currentWeek ? reference : week, false)} />
       </div>
-      {state.proposal && <button className="primary" onClick={onProposal}>計画案を確認</button>}
+      {state.proposal && <button className="primary mb-3" onClick={onProposal}>計画案を確認</button>}
       <div role="status" aria-live="polite" aria-atomic="true" className="future-notice [&:not(:empty)]:my-2">{adjustmentNotice && !needsReview ? '未消化分を調整しました' : ''}</div>
-      {needsReview && <p className="future-reconciliation my-3 border-s-[3px] border-s-warning ps-3 wrap-anywhere" role="status">
+      {needsReview && <p className="future-reconciliation my-3 rounded-control border border-warning-line bg-warning-bg px-4 py-3 text-warning wrap-anywhere game:rounded-none game:border-0 game:border-s-[3px] game:border-s-warning game:bg-transparent game:px-0 game:py-0 game:ps-3 game:text-ink" role="status">
         調整未反映・要確認。現在の計画を保持しています。{reviewReason ? ` ${reviewReason}` : ''}
       </p>}
       <ShortfallDetails state={state} inWeek />
       {groups.size ? (
-        [...groups]
+        <div className={game ? '' : 'overflow-hidden rounded-card border border-line bg-surface px-6 py-1 [box-shadow:var(--shadow-card)] max-[600px]:px-4'}>
+        {[...groups]
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([date, sessions]) => {
             const quantity = quantities.get(date) ?? calendarDisplayQuantity(state, date, reference);
+            const isToday = date === reference;
+            const isPast = date < reference;
             const rows = new Map<string, { session: Session; count: number; minutes: number; needsReview: boolean }>();
             for (const session of sessions) {
               const key = JSON.stringify([
@@ -169,17 +178,44 @@ export function Future({
                 needsReview: !!existing?.needsReview || unavailableIds.has(session.id),
               });
             }
+            const studyTotals = date <= reference
+              ? quantity.rows.map((row) => ({ count: row.planned ?? row.actual, unit: row.unit }))
+              : [...rows.values()]
+                  .filter(({ session }) => session.kind === 'study')
+                  .map(({ session, count }) => ({
+                    count,
+                    unit: materialUnit(state.settings.materials.find((material) => material.id === session.materialId)?.unit),
+                  }));
+            const units = new Set(studyTotals.map((item) => item.unit));
+            const totalCount = units.size === 1 ? studyTotals.reduce((sum, item) => sum + (item.count ?? 0), 0) : 0;
+            const totalUnit = units.size === 1 ? [...units][0] : '';
             return (
-              <section className="future-day grid grid-cols-[9rem_minmax(0,1fr)] gap-x-4 gap-y-2 py-2 [.future-day+&]:border-t [.future-day+&]:border-line max-[600px]:grid-cols-[minmax(0,1fr)] max-[600px]:gap-0" key={date}>
-                <h2 className="m-0 mb-1.5 flex flex-wrap content-start items-center gap-x-1.5 text-[17px] game:font-display game:text-[18px] game:font-black game:italic">
-                  <time dateTime={date}>{shortDayLabel(date)}</time>
-                  {date === reference && (game
-                    ? <span className="future-today ms-0 -skew-x-[12deg] bg-accent px-2 text-[.8125rem] font-display font-black italic text-on-accent"><span aria-hidden="true" lang="en">TODAY</span><span className="sr-only">今日</span></span>
-                    : <span className="future-today ms-0 text-[.875rem] font-medium text-accent">今日</span>)}
+              <section
+                className={`future-day grid gap-x-4 gap-y-2 py-4 [.future-day+&]:border-t [.future-day+&]:border-t-line max-[600px]:grid-cols-[minmax(0,1fr)] max-[600px]:gap-1 ${
+                  game
+                    ? 'grid-cols-[9.5rem_minmax(0,1fr)]'
+                    : `grid-cols-[11rem_minmax(0,1fr)] ${
+                        isToday ? '-mx-6 border-s-[3px] border-s-accent px-6 max-[600px]:-mx-4 max-[600px]:px-4' : ''
+                      }`
+                }`}
+                key={date}
+              >
+                <h2 className={`m-0 flex flex-col content-start items-start gap-1 text-[16px] max-[600px]:flex-row max-[600px]:flex-wrap max-[600px]:items-center max-[600px]:gap-x-2 game:flex-row game:flex-wrap game:items-center game:gap-x-2 game:gap-y-1 game:font-display game:text-[18px] game:font-black game:italic ${!game && isPast ? 'text-muted' : ''}`}>
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <time dateTime={date}>{shortDayLabel(date)}</time>
+                    {isToday && (game
+                      ? <span className="future-today ms-0 -skew-x-[12deg] bg-accent px-2 text-[.8125rem] font-display font-black italic text-on-accent"><span aria-hidden="true" lang="en">TODAY</span><span className="sr-only">今日</span></span>
+                      : <span className="future-today ms-0 inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 text-[12px] font-semibold text-accent">今日</span>)}
+                  </span>
+                  {!game && totalCount > 0 && (
+                    <span className="text-[12px] font-medium text-muted tabular-nums">
+                      計 {totalCount}{totalUnit}
+                    </span>
+                  )}
                 </h2>
                 <ul className="m-0 min-w-0 list-none p-0">
                   {date <= reference && quantity.rows.map((row) => {
-                      const progress = date === reference ? studyProgressView(state, row, date, reference) : progressView(row, date, reference);
+                      const progress = isToday ? studyProgressView(state, row, date, reference) : progressView(row, date, reference);
                       const matching = sessions.filter(
                         (s) =>
                           s.kind === 'study' &&
@@ -187,12 +223,20 @@ export function Future({
                           s.round === row.round,
                       );
                       return (
-                        <li className={quantityRow} key={JSON.stringify([row.materialId, row.round, row.unit])}>
-                          <span className="min-w-0 wrap-anywhere">
-                            {row.name} · {row.round + 1}周目
-                          </span>
+                        <li className={quantityRow(game)} key={JSON.stringify([row.materialId, row.round, row.unit])}>
+                          {game ? (
+                            <span className="min-w-0 wrap-anywhere">
+                              {row.name} · {row.round + 1}周目
+                            </span>
+                          ) : (
+                            <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere">
+                              <span aria-hidden="true" className="inline-block h-3.5 w-[3px] shrink-0 rounded-full" style={{ background: materialExamColor(row.materialId) }} />
+                              <span className={isPast ? 'font-medium text-muted' : 'font-semibold text-ink'}>{row.name}</span>
+                              <span className="inline-flex items-center rounded-control bg-soft px-2 py-0.5 text-[12px] font-medium text-muted">{row.round + 1}周目</span>
+                            </span>
+                          )}
                           <span className={quantityText}>
-                            <ProgressValue value={progress} />
+                            <ProgressValue value={progress} tone={!game && isPast ? 'text-muted' : ''} />
                             {matching.some((s) => unavailableIds.has(s.id)) && <span>配置要確認</span>}
                             {matching.some((s) => s.fixed) && (
                               <span className="future-fixed text-[1rem] text-muted">
@@ -205,16 +249,28 @@ export function Future({
                     })}
                   {[...rows.values()]
                     .filter(({ session }) => date > reference || session.kind === 'review')
-                    .map(({ session, count, minutes, needsReview: rowNeedsReview }) => (
-                      <li className={quantityRow}
+                    .map(({ session, count, minutes, needsReview: rowNeedsReview }) => {
+                      const title = session.kind === 'review'
+                        ? `${state.settings.exams.find((exam) => exam.id === session.examId)?.name ?? '試験'} · 復習`
+                        : (state.settings.materials.find((material) => material.id === session.materialId)?.name ?? session.materialId);
+                      const badge = session.kind === 'review' ? null : `${session.round + 1}周目`;
+                      const barColor = session.kind === 'review' ? examColor(session.examId) : materialExamColor(session.materialId);
+                      return (
+                      <li className={quantityRow(game)}
                         key={`${session.kind}/${session.materialId}/${session.round}/${session.examId}/${session.fixed}`}
                       >
-                        <span className="min-w-0 wrap-anywhere">
-                          {session.kind === 'review'
-                            ? `${state.settings.exams.find((exam) => exam.id === session.examId)?.name ?? '試験'} · 復習`
-                            : `${state.settings.materials.find((material) => material.id === session.materialId)?.name ?? session.materialId} · ${session.round + 1}周目`}
-                        </span>
-                        <span className={quantityText}><strong className="text-[1.125rem] tabular-nums game:font-display game:font-black game:italic">
+                        {game ? (
+                          <span className="min-w-0 wrap-anywhere">
+                            {badge ? `${title} · ${badge}` : title}
+                          </span>
+                        ) : (
+                          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere">
+                            <span aria-hidden="true" className="inline-block h-3.5 w-[3px] shrink-0 rounded-full" style={{ background: barColor }} />
+                            <span className={isPast ? 'font-medium text-muted' : 'font-semibold text-ink'}>{title}</span>
+                            {badge && <span className="inline-flex items-center rounded-control bg-soft px-2 py-0.5 text-[12px] font-medium text-muted">{badge}</span>}
+                          </span>
+                        )}
+                        <span className={quantityText}><strong className={`text-[1.125rem] tabular-nums game:font-display game:font-black game:italic ${!game && isPast ? 'text-muted' : ''}`}>
                           {session.kind === 'review' ? duration(minutes) : progressView({
                             planned: count, actual: 0, reported: false,
                             unit: quantity.rows.find(row => row.materialId === session.materialId && row.round === session.round)?.unit ??
@@ -225,15 +281,24 @@ export function Future({
                         {rowNeedsReview && <span>配置要確認</span>}
                         </span>
                       </li>
-                    ))}
+                      );
+                    })}
                 </ul>
               </section>
             );
-          })
+          })}
+        </div>
       ) : (
-        <p>
-          {shortfalls.length ? 'この週に配置済み予定はありません。' : 'この週の予定はありません。'}
-        </p>
+        <div className={game ? '' : 'rounded-card border border-line bg-surface px-6 py-8 text-center [box-shadow:var(--shadow-card)]'}>
+          <p className={game ? '' : 'mb-0 text-muted'}>
+            {shortfalls.length ? 'この週に配置済み予定はありません。' : 'この週の予定はありません。'}
+          </p>
+          {!game && week !== currentWeek && (
+            <button type="button" className="mt-4" onClick={() => moveWeek(currentWeek)}>
+              今週の予定へ戻る
+            </button>
+          )}
+        </div>
       )}
       {onRestart && !state.proposal && <FutureRestart onRestart={onRestart} />}
 

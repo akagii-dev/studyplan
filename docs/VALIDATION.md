@@ -16,6 +16,12 @@
 
 ## 各版の記録
 
+### v2.8.0（2026-12-10、B650M-PG-LIGHTN）
+
+- Fresh-UI をゼロベース再設計（Quiet Editorial Workbench）し、桜井 UI 原則・Hallmark・`better-*` スキルの基準を反映（`src/styles/tokens.css`・`src/styles/base.css`・`src/styles/components.css`・`src/index.css`・`src/app/AppShell.tsx`・`src/app/Dashboard.tsx`・`src/app/Future.tsx`・`src/app/SettingsHub.tsx`・`src/components/TodayRecorder.tsx`・`src/components/Calendar.tsx`・`src/components/CalendarDaySummary.tsx`・`src/components/Progress.tsx`・`src/components/StudyNote.tsx`・`src/components/GoogleCalendarSync.tsx`・`src/components/common.tsx`）。2 層サーフェス、同心円角丸（`12px` / `8px` / `10px`+`6px`）、中央揃えコンテナ（通常 `1000px`／カレンダー `1240px`）、フラット固定ウェイトナビ、ダークモードのカード影廃止と純白・純黒排除、週間予定の今日左 `3px` アクセント線・日別合計問数・過去日トーン調整・教材名＋周回タグ＋試験カラー細バー統一・カレンダー切替時の今日初期選択を実装（ゲーム UI は維持）。
+- `pnpm lan:assets` 成功、`pnpm verify` 成功（`eslint --max-warnings 0` 0警告・`tsc --noEmit`・`vitest run` 40ファイル・481件・`vite build`）、`pnpm verify:ui` 成功（80件、広幅・狭幅・ライト／ダーク・全3テーマ・Fresh／ゲームUI・200%拡大・文字間隔・Axe WCAG 2.2 AA 検査含む）、`pnpm demo:smoke` 成功、`cargo test` 成功（49件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）。
+- 未実施：Rust／SQLite 保存ロジックに変更なしのため Windows/Tauri ネイティブ E2E（`pnpm test:ui`）は `v2.7.0` 時点（15件・スキップ0件）を引き継ぎ、配布インストーラー（`StudyPlan-2.8.0-setup.exe`）の隔離アカウントでの起動・インストール試験、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.7.0（2026-12-09、B650M-PG-LIGHTN）
 
 - Google タスク同期を Google Calendar API v3 片方向同期へ置き換え（`src/domain/googleCalendarSync.ts`・`src/desktopGoogleCalendar.ts`・`src-tauri/src/google_calendar.rs`・`src/components/GoogleCalendarSync.tsx`・`tests/googleCalendarSync.test.ts`）。専用サブカレンダーの保護（`primary` 変更禁止）、開始〜終了時刻付きセッション登録、完了時 `✓ ` 更新、`[studyplan:v2 key=...]` 管理タグ、`syncOnClose`、旧 `google-tasks/client_secret.json` 読取フォールバックを実装。

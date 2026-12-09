@@ -98,9 +98,11 @@ export function History({
     }
   }
   return (
-    <section className="card">
-      <h2>これまでの記録</h2>
-      <button onClick={onRecordPast}>過去日の学習を記録</button>
+    <section className="card game:max-w-[960px]">
+      <div className="row mb-4">
+        <h2>これまでの記録</h2>
+        <button onClick={onRecordPast}>過去日の学習を記録</button>
+      </div>
       {resultMessage && (
         <div className="history-result" role="status">
           <p>
@@ -152,8 +154,8 @@ export function History({
           </thead>
           <tbody>
             {[...activeRecords].reverse().map((r) => (
-              <tr key={r.id}>
-                <td>
+              <tr key={r.id} className="transition-colors hover:bg-soft/45">
+                <td className="tabular-nums">
                   {r.date}
                   <small className="block">{r.updatedAt !== r.createdAt ? '訂正あり' : ''}</small>
                 </td>
@@ -161,7 +163,7 @@ export function History({
                   {state.settings.materials.find((m) => m.id === r.materialId)?.name}
                   <small className="block">{r.round + 1}周目</small>
                 </td>
-                <td>
+                <td className="tabular-nums">
                   {editing === r.id ? (
                     <NumberInput
                       fieldKey={`correction-${r.id}`}

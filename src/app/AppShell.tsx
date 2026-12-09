@@ -1,16 +1,25 @@
 import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeft, CalendarRange, CheckCircle2, Clock, SlidersHorizontal } from 'lucide-react';
 import { version } from '../../package.json';
 import { Props } from '../components/common';
 import { today, weekday } from '../domain/model';
 import { demoMode, lanMode } from '../runtime';
 import { Page, navigation, pageNames, pageTitles } from './navigation';
 import { UiStyleProvider } from './uiStyle';
-/** A text tab in the top bar; the current page is underlined. On phones the tabs move to a bottom bar. */
+
+const navIcons = {
+  dashboard: CheckCircle2,
+  future: CalendarRange,
+  history: Clock,
+  settings: SlidersHorizontal,
+} as const;
+
+/** Fresh UI: flat constant-weight tabs in the top bar; icon+label bottom bar on phones. */
 const navButton = (active: boolean) =>
-  `min-h-11 rounded-none bg-transparent px-1 text-[15px] whitespace-nowrap [border:0] hover:enabled:bg-transparent hover:enabled:text-ink max-[700px]:min-h-14 max-[700px]:w-full max-[700px]:min-w-0 max-[700px]:px-px max-[700px]:text-[13px] max-[700px]:focus-visible:outline-offset-[-3px] ${
+  `min-h-10 rounded-control px-3 py-1.5 text-[14px] font-semibold whitespace-nowrap [border:0] max-[700px]:min-h-14 max-[700px]:w-full max-[700px]:min-w-0 max-[700px]:flex-col max-[700px]:gap-0.5 max-[700px]:rounded-none max-[700px]:px-1 max-[700px]:py-1.5 max-[700px]:text-[12px] max-[700px]:focus-visible:outline-offset-[-3px] ${
     active
-      ? 'active font-bold text-ink underline decoration-2 underline-offset-8'
-      : 'font-normal text-muted'}`;
+      ? 'active bg-accent-soft text-accent hover:enabled:bg-accent-soft'
+      : 'bg-transparent text-muted hover:enabled:bg-soft hover:enabled:text-ink'}`;
 /**
  * Game UI: a tab on the black band. The current page sits on a slanted signal-color plate drawn
  * behind the label, so the label and its focus ring stay upright.
@@ -78,6 +87,7 @@ export function AppShell({
   const navigationPage = page === 'calendar' ? 'future' : page;
   const active = { name: pageNames[page] };
   const game = state?.uiStyle === 'game';
+  const freshContainer = page === 'calendar' ? 'max-w-[1240px]' : 'max-w-[1000px]';
   useLayoutEffect(() => {
     const suppressTransitions = (applyChange: () => void) => {
       const style = document.createElement('style');
@@ -137,15 +147,17 @@ export function AppShell({
   return (
     <UiStyleProvider style={game ? 'game' : 'fresh'} update={update}>
     <div
-      className="app-shell min-h-[100vh]"
+      className="app-shell min-h-[100dvh]"
       data-input-mode={keyboardNavigation ? 'keyboard' : 'pointer'}
       onPointerDownCapture={() => { keyboardInput.current = false; setKeyboardNavigation(false); }}
       onKeyDownCapture={() => { keyboardInput.current = true; setKeyboardNavigation(true); }}
       inert={blocked || undefined}
     >
-      <header className={`app-header flex h-16 items-center gap-10 ${game ? 'border-b-4 border-b-accent bg-band text-on-band' : 'border-b border-b-line bg-surface'} px-16 max-[1150px]:gap-6 max-[1150px]:px-8 max-[700px]:h-auto max-[700px]:min-h-14 max-[700px]:gap-3 max-[700px]:px-4`}>
+      <header className={`app-header ${game ? 'flex h-16 items-center gap-10 border-b-4 border-b-accent bg-band px-16 text-on-band max-[1150px]:gap-6 max-[1150px]:px-8 max-[700px]:h-auto max-[700px]:min-h-14 max-[700px]:gap-3 max-[700px]:px-4' : 'border-b border-b-line bg-surface'}`}>
+        <div className={game ? 'contents' : `mx-auto flex h-16 ${freshContainer} items-center gap-6 px-8 max-[1150px]:gap-4 max-[1150px]:px-6 max-[700px]:h-auto max-[700px]:min-h-14 max-[700px]:gap-3 max-[700px]:px-4`}>
         <a
-          className={game ? 'text-[17px] font-display font-black italic tracking-[0.02em] text-on-band no-underline' : 'text-[15px] font-bold text-ink no-underline'}
+          className={game ? 'text-[17px] font-display font-black italic tracking-[0.02em] text-on-band no-underline' : 'text-[15px] font-bold tracking-[-0.02em] text-ink no-underline'}
+          aria-label="StudyPlan ホーム"
           href="#"
           onClick={(e) => {
             e.preventDefault();
@@ -154,20 +166,30 @@ export function AppShell({
         >
           {game ? <>Study<span className="text-accent">/</span>Plan</> : 'StudyPlan'}
         </a>
-        <nav id="app-sidebar" aria-label="主な画面" className={`flex gap-7 max-[700px]:fixed max-[700px]:right-0 max-[700px]:bottom-0 max-[700px]:left-0 max-[700px]:z-4 max-[700px]:grid max-[700px]:grid-cols-[repeat(4,minmax(0,1fr))] max-[700px]:gap-0 ${game ? 'max-[700px]:overflow-x-clip max-[700px]:border-t-4 max-[700px]:border-t-accent max-[700px]:bg-band' : 'max-[700px]:border-t max-[700px]:border-t-line max-[700px]:bg-surface'} max-[700px]:pb-[env(safe-area-inset-bottom,0px)]`}>
-          {navigation.map((n, index) => (
-            <button
-              key={n.id}
-              className={game ? gameNavButton(navigationPage === n.id, index) : navButton(navigationPage === n.id)}
-              aria-current={navigationPage === n.id ? 'page' : undefined}
-              aria-label={game ? n.name : undefined}
-              onClick={() => setPage(n.id)}
-            >
-              {game ? <span lang="en">{n.label}</span> : n.name}
-            </button>
-          ))}
+        <nav id="app-sidebar" aria-label="主な画面" className={`flex ${game ? 'gap-7' : 'items-center gap-1'} max-[700px]:fixed max-[700px]:right-0 max-[700px]:bottom-0 max-[700px]:left-0 max-[700px]:z-4 max-[700px]:grid max-[700px]:grid-cols-[repeat(4,minmax(0,1fr))] max-[700px]:gap-0 max-[700px]:rounded-none max-[700px]:border-0 max-[700px]:p-0 ${game ? 'max-[700px]:overflow-x-clip max-[700px]:border-t-4 max-[700px]:border-t-accent max-[700px]:bg-band' : 'max-[700px]:border-t max-[700px]:border-t-line max-[700px]:bg-surface'} max-[700px]:pb-[env(safe-area-inset-bottom,0px)]`}>
+          {navigation.map((n, index) => {
+            const Icon = navIcons[n.id];
+            return (
+              <button
+                key={n.id}
+                className={game ? gameNavButton(navigationPage === n.id, index) : navButton(navigationPage === n.id)}
+                aria-current={navigationPage === n.id ? 'page' : undefined}
+                aria-label={game ? n.name : undefined}
+                onClick={() => setPage(n.id)}
+              >
+                {game ? (
+                  <span lang="en">{n.label}</span>
+                ) : (
+                  <>
+                    <Icon size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+                    <span>{n.name}</span>
+                  </>
+                )}
+              </button>
+            );
+          })}
         </nav>
-        <span className={`save-status ms-auto text-[12px] ${saving ? (game ? 'pending font-bold text-on-band' : 'pending text-warning') : game ? 'text-band-muted' : 'text-muted'}`} role="status">
+        <span className={`save-status ms-auto text-[12px] ${game ? (saving ? 'pending font-bold text-on-band' : 'text-band-muted') : `font-medium ${saving ? 'pending text-warning' : 'text-muted'}`}`} role="status">
           {recovering
             ? '保存未確認'
             : connectionError
@@ -178,18 +200,23 @@ export function AppShell({
                 ? lanMode ? '✓ Windowsに保存済み' : '✓ 保存済み'
                 : '○ まだ保存されていません'}
         </span>
+        </div>
       </header>
       <main className="min-w-0 max-[700px]:pb-[calc(64px+env(safe-area-inset-bottom,0px))]">
         {/* Game UI: content sits on a white paper panel with a hard ink shadow over the signal-color page. */}
-        <div className={`@container ${game ? 'mx-auto mt-10 mb-12 max-w-[1280px] border-4 border-band bg-surface shadow-[12px_12px_0_var(--band)] max-[1359px]:mx-8 max-[700px]:mx-2 max-[700px]:mt-4 max-[700px]:shadow-[6px_6px_0_var(--band)]' : 'm-auto max-w-[1280px]'} px-16 pt-12 pb-12 max-[1150px]:px-8 max-[1150px]:pt-8 max-[700px]:px-4 max-[700px]:pt-5 max-[700px]:pb-8`}>
+        <div className={`@container ${game ? 'mx-auto mt-10 mb-12 max-w-[1280px] border-4 border-band bg-surface px-16 pt-12 pb-12 shadow-[12px_12px_0_var(--band)] max-[1359px]:mx-8 max-[1150px]:px-8 max-[1150px]:pt-8 max-[700px]:mx-2 max-[700px]:mt-4 max-[700px]:px-4 max-[700px]:pt-5 max-[700px]:pb-8 max-[700px]:shadow-[6px_6px_0_var(--band)]' : `mx-auto ${freshContainer} px-8 pt-8 pb-12 max-[1150px]:px-6 max-[1150px]:pt-6 max-[700px]:px-4 max-[700px]:pt-5 max-[700px]:pb-8`}`}>
           {demoMode && (
-            <p className="mx-0 mt-0 mb-[1.25rem] border-b border-b-line pb-[0.75rem] text-[14px] text-muted" role="status">
+            <p className={`mx-0 mt-0 mb-5 text-[13px] text-muted ${game ? 'border-b border-b-line pb-3 text-[14px]' : 'rounded-control border border-line bg-surface px-4 py-2.5'}`} role="status">
               公開デモです。入力内容はこのブラウザー内だけに保存され、デスクトップ版とは共有されません。
             </p>
           )}
-          <div className={`flex items-center justify-between ${(page === 'future' || page === 'calendar') ? 'future-heading mb-2 max-w-[900px] flex-nowrap gap-3 [&>div]:min-w-0' : 'mb-7 max-[700px]:mb-[18px] max-[700px]:flex-wrap max-[700px]:gap-2'}`}>
+          <div className={`flex items-baseline justify-between ${(page === 'future' || page === 'calendar') ? `future-heading mb-4 ${game ? 'max-w-[960px]' : ''} flex-nowrap gap-3 [&>div]:min-w-0` : `mb-6 ${game ? 'max-w-[960px]' : ''} max-[700px]:mb-4 max-[700px]:flex-wrap max-[700px]:gap-2`}`}>
             <div>
-              {onBack && <button className="detail-back mb-[0.5rem]" onClick={onBack}>← {backLabel}へ戻る</button>}
+              {onBack && (
+                <button className={`detail-back mb-2.5 ${game ? '' : 'min-h-9 rounded-control border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-muted hover:enabled:text-ink'}`} onClick={onBack}>
+                  {game ? `← ${backLabel}へ戻る` : <><ArrowLeft size={15} strokeWidth={1.75} aria-hidden="true" />{backLabel}へ戻る</>}
+                </button>
+              )}
               {game ? (
                 <h1 className="mt-2 mb-2 text-[42px] font-display font-black italic max-[700px]:text-[28px]" aria-label={active.name} ref={pageHeading} tabIndex={-1}>
                   {[...pageTitles[page]].map((char, index) => (
@@ -197,13 +224,13 @@ export function AppShell({
                   ))}
                 </h1>
               ) : (
-                <h1 className="max-[700px]:text-[24px]" ref={pageHeading} tabIndex={-1}>
+                <h1 className="mb-0 max-[700px]:text-[22px]" ref={pageHeading} tabIndex={-1}>
                   {active.name}
                 </h1>
               )}
             </div>
             {['dashboard', 'today'].includes(page) && (
-              <span className={game ? '-skew-x-[12deg] bg-band px-3 py-1 font-display text-[13px] font-black italic text-on-band tabular-nums max-[900px]:hidden' : 'text-[13px] text-muted max-[900px]:hidden'}>
+              <span className={game ? '-skew-x-[12deg] bg-band px-3 py-1 font-display text-[13px] font-black italic text-on-band tabular-nums max-[900px]:hidden' : 'text-[13px] font-medium text-muted tabular-nums max-[900px]:hidden'}>
                 {today().replaceAll('-', ' / ')}（
                 {['日', '月', '火', '水', '木', '金', '土'][weekday(today())]}）
               </span>

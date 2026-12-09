@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { CalendarClock, ChevronRight } from 'lucide-react';
 import { Props, duration, ShortfallDetails } from '../components/common';
 import { StudyNote } from '../components/StudyNote';
 import { LoginBonus, RewardProgress } from '../components/Rewards';
@@ -10,7 +10,7 @@ import { Page } from './navigation';
 import { useGameUi } from './uiStyle';
 /** Status of the adjustment after a record. */
 const adjustmentNote =
-  'daily-adjustment mb-4 rounded-card bg-soft px-3.5 py-2.5';
+  'daily-adjustment mb-4 rounded-card border border-warning-line bg-warning-bg px-5 py-4 text-warning game:border-0 game:bg-soft game:px-3.5 game:py-2.5 game:text-ink';
 
 export function Dashboard({
   state,
@@ -22,10 +22,10 @@ export function Dashboard({
   const game = useGameUi();
   if (!state.plan)
     return (
-      <div className="daily-page max-w-[900px]"><section className="card">
+      <div className="daily-page game:max-w-[960px]"><section className="card">
         <h2>学習計画をつくる</h2>
         <button className="primary" onClick={() => navigate('setup')}>
-          設定を始める <ChevronRight size={17} />
+          設定を始める <ChevronRight size={17} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </section><StudyNote state={state} update={update} /></div>
     );
@@ -34,7 +34,7 @@ export function Dashboard({
   const result = currentProgressAdjustment(state);
   const reviews = state.plan.sessions.filter((session) => session.date === today() && session.kind === 'review');
   return (
-    <div className="daily-page max-w-[900px]">
+    <div className="daily-page game:max-w-[960px]">
       {reconciliation?.status === 'blocked' ? (
         <div className={adjustmentNote} role="status">
           <strong>調整未反映・要確認。現在の計画を保持しています。</strong>
@@ -53,20 +53,21 @@ export function Dashboard({
           {result.detail && <small className="mt-[5px] block">{result.detail}</small>}
         </div>
       )}
-      <section className="card dashboard-today max-w-[900px] pt-3">
+      <section className="card dashboard-today game:max-w-[960px] game:pt-3">
         <TodayRecorder state={state} update={update} target={recordTarget} />
         {reviews.length > 0 && (
           <div className="daily-reviews mt-3.5 border-t border-line">
             {reviews.map((session) => (
               <div key={session.id} className="flex justify-between gap-3 py-3">
                 <strong>{state.settings.exams.find((exam) => exam.id === session.examId)?.name ?? '試験'} · 復習</strong>
-                <span>{duration(session.end - session.start)}</span>
+                <span className="tabular-nums text-muted">{duration(session.end - session.start)}</span>
               </div>
             ))}
           </div>
         )}
-        <div className="dashboard-today-actions mt-4 flex justify-end">
+        <div className="dashboard-today-actions mt-4 flex justify-end border-t border-line pt-4 game:border-t-0 game:pt-0">
           <button type="button" onClick={() => navigate('today')}>
+            {!game && <CalendarClock size={16} strokeWidth={1.75} aria-hidden="true" />}
             今日のスケジュール
           </button>
         </div>

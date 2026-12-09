@@ -27,7 +27,7 @@ export function CalendarDaySummary({
   return (
     <div className="calendar-day-summary grid min-w-0 gap-[0.35rem] [&_small]:block [&_strong]:block" role="group" aria-label={`${date}の日合計`}>
       {day.classes.length > 0 && (
-        <button className="calendar-busy my-1 block w-full min-w-0 whitespace-normal rounded-card border-s-[3px] border-s-[var(--busy-border)] bg-[var(--busy-bg)] px-[7px] py-[5px] text-left text-[12px] text-[var(--busy-ink)] wrap-anywhere hover:enabled:border-ink hover:enabled:bg-soft [&_small]:text-[12px] [&_small]:text-[var(--busy-muted)]" onClick={onSelect}>
+        <button className="calendar-busy my-1 block w-full min-w-0 whitespace-normal rounded-[6px] game:rounded-none border-s-[3px] border-s-[var(--busy-border)] bg-[var(--busy-bg)] px-[7px] py-[5px] text-left text-[12px] text-[var(--busy-ink)] wrap-anywhere hover:enabled:border-ink hover:enabled:bg-soft [&_small]:text-[12px] [&_small]:text-[var(--busy-muted)]" onClick={onSelect}>
           <strong>授業</strong>
           <small>
             {duration(day.classMinutes)} · {day.classes.length}件
@@ -44,7 +44,7 @@ export function CalendarDaySummary({
         return (
           <button
             key={id}
-            className={`calendar-event mb-1 block w-full min-w-0 whitespace-normal rounded-card border-0 px-1.5 text-left text-[12px] text-ink wrap-anywhere ${examSurface} ${examSurfaceHover} [&_small]:text-[12px] [&_small]:text-muted [&_small]:wrap-anywhere ${density === 'standard' ? 'py-1.5' : 'py-[3px]'}`}
+            className={`calendar-event mb-1 block w-full min-w-0 whitespace-normal rounded-[6px] game:rounded-none border-0 px-1.5 text-left text-[12px] text-ink wrap-anywhere ${examSurface} ${examSurfaceHover} [&_small]:text-[12px] [&_small]:text-muted [&_small]:wrap-anywhere ${density === 'standard' ? 'py-1.5' : 'py-[3px]'}`}
             data-exam={id}
             style={{ '--exam-color': exam?.color } as CSSProperties}
             onClick={onSelect}

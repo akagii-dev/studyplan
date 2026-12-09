@@ -123,10 +123,10 @@ export function ProgressValue({ value, layout = 'inline-flex flex-wrap items-bas
   );
 }
 
-/** One option of the segmented switch; the current view is filled in the action gray. */
+/** One option of the segmented switch; constant weight, elevated surface active state in both light and dark. */
 const switchOption = (active: boolean) =>
-  `min-h-11 min-w-11 max-w-full rounded-none [border:0] px-3.5 py-[9px] text-[1rem] whitespace-normal wrap-anywhere ${
-    active ? 'active bg-action font-semibold text-on-action [box-shadow:none]' : 'bg-transparent text-ink hover:enabled:bg-soft'}`;
+  `min-h-11 min-w-11 max-w-full rounded-[6px] [border:0] px-3.5 py-2 text-[.9375rem] font-semibold whitespace-normal wrap-anywhere ${
+    active ? 'active bg-surface text-ink [box-shadow:var(--shadow-card)] hover:enabled:bg-surface' : 'bg-transparent text-muted hover:enabled:bg-surface/65 hover:enabled:text-ink'}`;
 
 /** Game UI: the current view is a slanted ink plate with a signal-color shadow. */
 const switchGameOption = (active: boolean) =>
@@ -136,7 +136,7 @@ const switchGameOption = (active: boolean) =>
 export function ScheduleViewSwitch({ calendar, onSwitch }: { calendar: boolean; onSwitch: () => void }) {
   const game = useGameUi();
   const button = game ? switchGameOption : switchOption;
-  return <div className={`ms-auto flex max-w-full flex-wrap whitespace-nowrap max-[600px]:ms-0 ${game ? 'gap-1 p-1' : 'overflow-hidden rounded-control border border-control bg-surface p-0'}`} role="group" aria-label="予定の表示切替">
+  return <div className={`ms-auto flex max-w-full flex-wrap whitespace-nowrap max-[600px]:ms-0 ${game ? 'gap-1 p-1' : 'gap-1 rounded-[10px] border border-line bg-page p-1'}`} role="group" aria-label="予定の表示切替">
     <button className={button(!calendar)} data-return-focus="schedule-week" aria-pressed={!calendar} onClick={() => { if (calendar) onSwitch(); }}>週間予定</button>
     <button className={button(calendar)} data-return-focus="schedule-calendar" aria-pressed={calendar} onClick={() => { if (!calendar) onSwitch(); }}>カレンダー表示</button>
   </div>;
@@ -148,22 +148,22 @@ export function ShortfallDetails({ state, onReview, inWeek = false }: { state: A
   if (!shortfalls.length) return null;
   const minutes = shortfalls.reduce((sum, item) => sum + item.minutes, 0);
   return (
-    <section className={`shortfall-summary mx-0 ${inWeek ? 'mt-3 mb-1' : 'mt-[18px] mb-0 border-t border-t-line pt-3.5'}`} aria-label="未配置の学習">
-      <h2 className={`mx-0 mt-0 mb-2 font-semibold text-ink ${inWeek ? 'text-[1.125rem]' : 'text-[14px]'}`}>
+    <section className={`shortfall-summary mx-0 ${inWeek ? 'mt-3 mb-4 rounded-card border border-warning-line bg-warning-bg px-5 py-4 text-warning game:mb-1 game:rounded-none game:border-0 game:bg-transparent game:p-0 game:text-ink' : 'mt-5 mb-5 rounded-card border border-warning-line bg-warning-bg px-6 py-5 text-warning game:mb-0 game:rounded-none game:border-0 game:border-t game:border-t-line game:bg-transparent game:px-0 game:pt-3.5 game:pb-0 game:text-ink'}`} aria-label="未配置の学習">
+      <h2 className={`mx-0 mt-0 mb-2 font-semibold ${inWeek ? 'text-[1rem]' : 'text-[14px]'}`}>
         未配置 {shortfalls.length}件・{duration(minutes).replace(' ', '')}
       </h2>
       <ul className={`mx-0 mt-0 list-none p-0 ${inWeek ? 'mb-0' : 'mb-3.5'}`}>
         {shortfalls.map((item) => (
-          <li className={inWeek ? 'py-1' : 'border-b border-b-line py-[7px]'} key={`${item.materialId}/${item.round}`}>
+          <li className={inWeek ? 'py-1' : 'border-b border-warning-line/40 py-2 last:border-b-0 game:border-b-line'} key={`${item.materialId}/${item.round}`}>
             <div className="flex items-baseline justify-between gap-2.5">
               <span className={`wrap-anywhere ${inWeek ? 'min-w-0' : ''}`}>
                 {state.settings.materials.find((material) => material.id === item.materialId)
                   ?.name ?? item.materialId}{' '}
                 · {item.round + 1}周目
               </span>
-              <strong className="whitespace-nowrap">{item.count}{materialUnit(state.settings.materials.find((material) => material.id === item.materialId)?.unit)}</strong>
+              <strong className="whitespace-nowrap tabular-nums">{item.count}{materialUnit(state.settings.materials.find((material) => material.id === item.materialId)?.unit)}</strong>
             </div>
-            <p className="mx-0 mt-1 mb-0 text-[.875rem] text-muted">{item.reason}</p>
+            <p className="mx-0 mt-1 mb-0 text-[.875rem] [color:inherit] game:text-muted">{item.reason}</p>
           </li>
         ))}
       </ul>

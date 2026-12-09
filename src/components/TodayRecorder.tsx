@@ -1,4 +1,5 @@
 import { FormEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { studyInputLabel } from '../domain/studyProgress';
 import { Props, ProgressValue } from './common';
 import { remaining, today } from '../domain/model';
@@ -153,13 +154,23 @@ export function TodayRecorder({ state, update, target }: Props & { target?: Reco
     });
   }
 
+  const clearedCount = rows.filter((row) => row.progress.complete).length;
+  const allCleared = rows.length > 0 && clearedCount === rows.length;
+
   return (
     <>
       {game && <TodayClear rows={rows} />}
-      {!game && rows.length > 0 && rows.every((row) => row.progress.complete) && (
-        <p className="daily-all-clear mt-0 mb-3 border-s-[3px] border-s-accent ps-3 text-[1rem] font-semibold text-accent tabular-nums">
-          今日の予定をすべて完了（{rows.length}件）
-        </p>
+      {!game && rows.length > 0 && (
+        allCleared ? (
+          <div className="daily-all-clear mb-4 flex items-center gap-2.5 rounded-control border border-accent/25 bg-accent-soft px-4 py-3 text-[1rem] font-semibold text-accent tabular-nums">
+            <CheckCircle2 size={18} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+            <span>今日の予定をすべて完了（{rows.length}件）</span>
+          </div>
+        ) : (
+          <p className="mb-3 text-[13px] font-semibold text-muted tabular-nums">
+            今日の完了 <strong className="ms-1 text-[15px] text-ink">{clearedCount}</strong> / {rows.length}件
+          </p>
+        )
       )}
       {rows.length ? (
         <div className="daily-record-list border-t border-line" role="list">
@@ -174,9 +185,9 @@ export function TodayRecorder({ state, update, target }: Props & { target?: Reco
                     {row.progress.complete && <ClearStamp animate={landed.has(id)} />}
                   </div>
                 ) : (
-                  <div className="daily-record-name flex min-w-0 flex-wrap gap-x-2.5 gap-y-1 wrap-anywhere @max-[430px]:mb-1.5">
-                    <strong className={`text-[16px] ${row.progress.complete ? 'text-muted' : ''}`}>{row.materialName}</strong>
-                    <span className="text-muted">{row.round + 1}周目</span>
+                  <div className="daily-record-name flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere @max-[430px]:mb-1.5">
+                    <strong className={`text-[16px] ${row.progress.complete ? 'font-semibold text-muted' : 'text-ink'}`}>{row.materialName}</strong>
+                    <span className="inline-flex items-center rounded-control bg-soft px-2 py-0.5 text-[12px] font-medium text-muted">{row.round + 1}周目</span>
                   </div>
                 )}
                 <div className="daily-record-amounts flex min-w-0 flex-wrap justify-end gap-x-2.5 gap-y-1 text-right @max-[700px]:col-start-1 @max-[430px]:mb-1.5 @max-[430px]:justify-start @max-[430px]:text-left">

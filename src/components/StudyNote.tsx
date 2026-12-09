@@ -36,10 +36,10 @@ export function StudyNote({ state, update }: Props) {
   }
   return <form className="card study-note grid gap-2.5 [&_.field]:m-0" onSubmit={event => void save(event)} aria-label="ターム・メモ">
     {game && <h2 className="mb-1">次のターム</h2>}
-    {limit && <div className="study-term grid gap-1.5 border-b border-line pb-3 [&_p]:m-0 [&_p]:wrap-anywhere [&_span]:text-muted" role="group" aria-label="ターム">
-      {current && <p><span>現在のターム：</span><b>{current.items.map(termItemLabel).join('、')}</b></p>}
-      <p><span>次のターム：</span><b>{next ? next.items.map(termItemLabel).join('、') : current ? 'なし（最後のターム）' : 'なし'}</b></p>
-      {parallel.length > 0 && <p><span>並行：</span><b>{parallel.map(termItemLabel).join('、')}</b></p>}
+    {limit && <div className="study-term grid gap-2 border-b border-line pb-3.5 [&_p]:m-0 [&_p]:wrap-anywhere [&_span]:text-muted" role="group" aria-label="ターム">
+      {current && <p className="flex flex-wrap items-baseline gap-2"><span className={game ? '' : 'inline-flex rounded-control bg-accent-soft px-2 py-0.5 text-[12px] font-semibold text-accent!'}>現在のターム：</span><b>{current.items.map(termItemLabel).join('、')}</b></p>}
+      <p className="flex flex-wrap items-baseline gap-2"><span className={game ? '' : 'inline-flex rounded-control bg-soft px-2 py-0.5 text-[12px] font-medium'}>次のターム：</span><b>{next ? next.items.map(termItemLabel).join('、') : current ? 'なし（最後のターム）' : 'なし'}</b></p>
+      {parallel.length > 0 && <p className="flex flex-wrap items-baseline gap-2"><span className={game ? '' : 'inline-flex rounded-control bg-soft px-2 py-0.5 text-[12px] font-medium'}>並行：</span><b>{parallel.map(termItemLabel).join('、')}</b></p>}
     </div>}
     {game ? <textarea name="studyMemo" aria-label="メモ" placeholder="メモ" rows={2} maxLength={4000} className="resize-y"
       value={memo} onChange={event => setMemo(event.target.value)} />

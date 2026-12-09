@@ -2,6 +2,10 @@
 * {
   box-sizing: border-box;
 }
+html,
+body {
+  overflow-x: clip;
+}
 body {
   margin: 0;
 }
@@ -12,14 +16,22 @@ h4,
 p {
   margin-top: 0;
 }
+h1,
+h2,
+h3 {
+  overflow-wrap: break-word;
+  min-width: 0;
+}
 h2 {
-  font-size: calc(20px * var(--text-scale, 1));
-  line-height: 1.6;
+  font-size: calc(18px * var(--text-scale, 1));
+  line-height: 1.5;
+  letter-spacing: -0.01em;
   font-weight: 700;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 h3 {
-  font-size: calc(16px * var(--text-scale, 1));
+  font-size: calc(15px * var(--text-scale, 1));
+  line-height: 1.5;
   font-weight: 700;
   margin-bottom: 10px;
 }
@@ -60,11 +72,11 @@ th {
   font-weight: 600;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
-  padding: 13px 10px;
-  background: var(--surface);
+  padding: 11px 12px;
+  background: var(--soft);
 }
 td {
-  padding: 14px 10px;
+  padding: 14px 12px;
   border-bottom: 1px solid var(--border);
 }
 progress {
@@ -96,8 +108,16 @@ button {
   font-weight: 600;
   line-height: 1.4;
   transition:
-    background-color 0.12s,
-    border-color 0.12s;
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.08s ease;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(:disabled) {
+    transform: translateY(0.5px);
+  }
 }
 input,
 select {
@@ -157,10 +177,10 @@ input[type='color'] {
   padding: 3px;
 }
 h1 {
-  font-size: calc(28px * var(--text-scale, 1));
-  line-height: 1.5;
-  letter-spacing: 0.02em;
-  margin-bottom: 8px;
+  font-size: calc(26px * var(--text-scale, 1));
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  margin-bottom: 6px;
   font-weight: 700;
 }
 /* Game UI element defaults, layered over the Fresh UI defaults above. */
@@ -179,13 +199,25 @@ h1 {
     linear-gradient(112deg, transparent 0 64%, var(--accent) 64% 71%, transparent 71% 74%, var(--accent) 74% 75%, transparent 75%);
 }
 :where([data-ui='game']) h2 {
+  font-size: calc(20px * var(--text-scale, 1));
+  line-height: 1.6;
+  letter-spacing: 0;
   font-weight: 800;
+}
+:where([data-ui='game']) th {
+  background: var(--surface);
 }
 :where([data-ui='game']) button {
   border: 2px solid var(--ink);
   font-weight: 800;
 }
+:where([data-ui='game']) button:active:not(:disabled) {
+  transform: none;
+}
 :where([data-ui='game']) h1 {
+  font-size: calc(28px * var(--text-scale, 1));
+  line-height: 1.5;
+  letter-spacing: 0.02em;
   font-family: var(--font-display);
   font-weight: 900;
 }

@@ -197,7 +197,7 @@ export function Calendar({
       >
         {level !== 'compact' && (
           <div className={detailRow}>
-            <span className="eyebrow text-[12px] tracking-[0.06em]">{e?.name}</span>
+            <span className="eyebrow text-[12px]">{e?.name}</span>
             {level === 'detailed' && (
               <div className="grid justify-items-end gap-0.5 text-right">
                 <span className="planned-time block text-[12px] tabular-nums">
@@ -290,7 +290,7 @@ export function Calendar({
     const study = all.filter((x) => x.date === date);
     return (
       <>
-        <section className="card today-schedule max-w-[900px]" aria-label="今日の予定一覧">
+        <section className="card today-schedule game:max-w-[900px]" aria-label="今日の予定一覧">
           <h2>
             {date}（{weekdays[weekday(date)]}）
           </h2>
@@ -325,7 +325,7 @@ export function Calendar({
     calendarRef.current?.querySelector<HTMLButtonElement>('.date-number[aria-pressed="true"]')?.focus({ preventScroll: true });
   };
   const selectedDayPanel = showDay && (
-    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-surface p-4 [box-shadow:var(--shadow-popover)] bottom-20 right-4 z-12 h-max max-h-[min(45dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))]" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
+    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-surface p-4 [box-shadow:var(--shadow-dialog)] bottom-20 right-4 z-12 h-max max-h-[min(45dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))]" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
       <div className={panelHeading}>
       <button
         className={panelClose}
@@ -355,7 +355,7 @@ export function Calendar({
   );
   return (
     <>
-      <div className="calendar-toolbar schedule-toolbar m-0 mb-1 flex max-w-[900px] flex-wrap items-center justify-between gap-x-2 gap-y-1 [&>*]:min-w-0">
+      <div className={`calendar-toolbar schedule-toolbar m-0 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 [&>*]:min-w-0 ${game ? 'mb-1 max-w-[900px]' : 'mb-4 rounded-card border border-line bg-surface px-3.5 py-2.5 [box-shadow:var(--shadow-card)]'}`}>
         <div className="calendar-period flex flex-wrap items-center gap-1">
           <button aria-label="前の期間" className={`${periodButton} px-2.5 py-[7px] text-[12px]`} onClick={() => jump(-1)}>
             <ChevronLeft size={20} strokeWidth={1.75} aria-hidden />
@@ -366,8 +366,8 @@ export function Calendar({
           <button aria-label="次の期間" className={`${periodButton} px-2.5 py-[7px] text-[12px]`} onClick={() => jump(1)}>
             <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
-          <div className="calendar-today-actions flex items-center gap-1">
-            <button className={`future-today ${periodButton} px-3.5 py-2.5 text-[.875rem] ${game ? 'font-display font-black italic' : 'font-medium'}`}
+          <div className="calendar-today-actions flex items-center gap-1.5">
+            <button className={`future-today ${game ? `${periodButton} px-3.5 py-2.5 text-[.875rem] font-display font-black italic` : 'min-h-11 rounded-control border border-control bg-surface px-3.5 py-2 text-[.875rem] font-semibold text-ink'}`}
               aria-label={game ? '今日' : undefined}
               onClick={() => { setShowDay(false); setSelected(today()); }}>
               {game ? <span lang="en">TODAY</span> : '今日'}
@@ -457,10 +457,10 @@ export function Calendar({
           actionLabel="再計画で期間を見直す"
         />
       )}
-      <div className="legend mb-[17px] flex flex-wrap items-center gap-[18px]">
+      <div className="legend mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5">
         {state.settings.exams.map((e) => (
-          <span key={e.id} className="flex items-center gap-1.5 text-[12px] text-muted">
-            <i className="block size-[7px] rounded-full" style={{ background: e.color }} />
+          <span key={e.id} className={game ? 'flex items-center gap-1.5 text-[12px] text-muted' : 'inline-flex items-center gap-1.5 text-[12px] font-medium text-muted'}>
+            <i aria-hidden="true" className={game ? 'block size-2 rounded-full' : 'block h-3 w-[3px] rounded-full'} style={{ background: e.color }} />
             {e.name}
           </span>
         ))}
@@ -487,9 +487,9 @@ export function Calendar({
       <div className="calendar-only-layout grid min-w-0 gap-5" ref={calendarRef} onFocusCapture={(event) => { if (showDay && !detailRef.current?.contains(event.target)) setShowDay(false); }}>
         {selectedDayPanel}
         <div
-          className={`calendar-grid ${view} density-${density} mb-[23px] overflow-hidden bg-surface ${game ? 'border-2 border-ink shadow-[8px_8px_0_var(--ink)]' : 'rounded-card border border-line'}`}
+          className={`calendar-grid ${view} density-${density} mb-[23px] overflow-hidden bg-surface ${game ? 'border-2 border-ink shadow-[8px_8px_0_var(--ink)]' : 'rounded-card border border-line [box-shadow:var(--shadow-card)]'}`}
         >
-          <div className={`calendar-head grid grid-cols-[repeat(7,minmax(0,1fr))] @max-[680px]:hidden ${game ? 'bg-band text-on-band' : 'border-b border-line bg-surface'}`}>
+          <div className={`calendar-head grid grid-cols-[repeat(7,minmax(0,1fr))] @max-[680px]:hidden ${game ? 'bg-band text-on-band' : 'border-b border-line bg-soft'}`}>
             {[1, 2, 3, 4, 5, 6, 0].map((d) => (
               <span key={d} className={`text-center @max-[430px]:py-2 ${game ? 'py-2.5 font-display text-[13px] font-black italic text-on-band' : 'py-3 text-[12px] font-semibold text-muted'}`}>{weekdays[d]}</span>
             ))}

@@ -109,9 +109,14 @@ export function SettingsHub({
   const highPriorityPages = new Set(['today', ...(state.proposal ? ['replan'] : [])]);
   const lowPriorityPages = new Set(['setup', 'backup']);
   return (
-    <div className="max-w-[900px]">
+    <div className="game:max-w-[960px]">
       <section className="card" aria-label="基本設定">
-        <h2 className="mb-2">基本設定 <span className="ms-1.5 text-[13px] font-medium text-muted">{readyCount}/3</span></h2>
+        <h2 className="mb-2 flex flex-wrap items-center gap-2">
+          基本設定
+          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-semibold tabular-nums game:rounded-none game:bg-transparent game:px-0 ${readyCount === 3 ? 'bg-accent-soft text-accent' : 'bg-soft text-muted'}`}>
+            {readyCount}/3
+          </span>
+        </h2>
         <div>
           <div className={settingsRow(!!invalidExam || (attempted && missing.some((issue) => issue.id === 'exams')))}>
             <div className={rowLabel}>
@@ -218,6 +223,7 @@ export function SettingsHub({
         </div>
       </details>
 
+      <div className={ui.game ? '' : 'mb-5 grid gap-5 sm:grid-cols-2 [&>.card]:mb-0'}>
       {sections.map((section) => (
         <section className="card" key={section.title}>
           <h2>{section.title}</h2>
@@ -247,6 +253,7 @@ export function SettingsHub({
           </div>
         </section>
       ))}
+      </div>
       {desktopLanAvailable() && <LanSharing />}
       <section className="card">
         <h2>表示</h2>
@@ -311,14 +318,14 @@ export function SettingsHub({
         </div>
         <div
           aria-hidden="true"
-          className="mt-4 grid gap-3 rounded-card border border-line bg-surface p-4 game:border-2 game:border-ink game:shadow-[4px_4px_0_var(--ink)]"
+          className="mt-4 grid gap-3 rounded-control border border-line bg-page p-4 game:border-2 game:border-ink game:bg-surface game:shadow-[4px_4px_0_var(--ink)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2 font-semibold text-ink game:font-display game:font-black game:italic">
-              <span className="inline-block size-3 rounded-full bg-accent game:rounded-none" />
-              民法短答 · 1周目
+              民法短答
+              <span className="rounded-control bg-soft px-2 py-0.5 text-[12px] font-medium text-muted game:bg-transparent game:px-0">1周目</span>
             </span>
-            <span className="font-semibold text-accent tabular-nums">完了 / あと6問</span>
+            <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[13px] font-semibold text-accent tabular-nums game:rounded-none game:bg-transparent game:px-0">完了 / あと6問</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[calc(12px*var(--text-scale,1))]">
             <span className="inline-flex min-h-9 items-center rounded-control bg-action px-3.5 py-1 font-semibold text-on-action game:-skew-x-[10deg] game:font-display game:font-black game:italic game:shadow-[3px_3px_0_var(--accent)]">

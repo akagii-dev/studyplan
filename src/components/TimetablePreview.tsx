@@ -28,7 +28,7 @@ export function TimetablePreview({
   const busy = unavailableEvents(settings, validDate);
   const available = freeIntervalsForDate(settings, validDate);
   return (
-    <section className="mt-[22px] rounded-[12px] border border-line bg-surface p-[18px] [&_.field]:max-w-[260px]" aria-label="授業を除いた学習枠の確認">
+    <section className="mt-[22px] rounded-card border border-line bg-surface p-[18px] [&_.field]:max-w-[260px]" aria-label="授業を除いた学習枠の確認">
       <h3>選択したコマは「授業・学習不可」です</h3>
       <p>授業前後の移動・準備：各 {settings.classTransition ?? 0}分です。</p>
       <Field label="学習枠を確認する日">
@@ -43,7 +43,7 @@ export function TimetablePreview({
       <p>
         {validDate}（{weekdays[weekday(validDate)]}）・{periodLabel}：{from}〜{to}
       </p>
-      <dl className="mx-0 my-3 [&_dd]:mx-0 [&_dd]:mt-1 [&_dd]:mb-0 [&_dd]:text-[13px] [&_dt]:text-[12px] [&_dt]:font-[650] [&>div]:border-b [&>div]:border-b-line [&>div]:p-3">
+      <dl className="mx-0 my-3 [&_dd]:mx-0 [&_dd]:mt-1 [&_dd]:mb-0 [&_dd]:text-[13px] [&_dt]:text-[12px] [&_dt]:font-semibold [&>div]:border-b [&>div]:border-b-line [&>div]:p-3">
         <div>
           <dt>登録した学習可能枠</dt>
           <dd>

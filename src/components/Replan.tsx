@@ -33,7 +33,7 @@ import { usePlanningClock } from '../hooks/usePlanningClock';
 import { runBusyTask } from '../hooks/busyTask';
 import { check, statusText } from './ui';/** One decision step of the plan review, separated by a rule. */
 const decision =
-  'replan-decision border-t border-t-line py-[1.25rem] first-of-type:mt-[1.25rem] [&_h3]:mx-0 [&_h3]:mt-0 [&_h3]:mb-[0.75rem] [&_ul]:mx-0 [&_ul]:my-[0.5rem] [&_ul]:pl-[1.25rem] max-[640px]:[&_.actions]:w-full max-[640px]:[&_.actions_button]:w-full';
+  'replan-decision border-t border-t-line py-[1.25rem] first-of-type:mt-[1.25rem] [&_h3]:mx-0 [&_h3]:mt-0 [&_h3]:mb-[0.75rem] [&_ul]:mx-0 [&_ul]:my-[0.5rem] [&_ul]:ps-[1.25rem] max-[640px]:[&_.actions]:w-full max-[640px]:[&_.actions_button]:w-full';
 
 const groupBy = <T,>(items: T[], key: (item: T) => string): [string, T[]][] => {
   const groups = new Map<string, T[]>();
@@ -465,7 +465,7 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
                   <p id={approvalStatusId} className="sr-only">現在は更新できません。下の問題を解消してください。</p>
                 )}
                 {summaryBlocks.length > 0 && (
-                  <section className="mt-[22px] rounded-[9px] border border-line bg-soft p-[18px] [&_button]:text-[12px] [&_li]:flex [&_li]:flex-wrap [&_li]:items-center [&_li]:justify-between [&_li]:gap-2.5 [&_li]:px-0 [&_li]:py-2 [&_li]:text-[12px] [&_ul]:list-none [&_ul]:p-0" aria-label="承認前の確認">
+                  <section className="mt-[22px] rounded-card border border-line bg-soft p-[18px] [&_button]:text-[12px] [&_li]:flex [&_li]:flex-wrap [&_li]:items-center [&_li]:justify-between [&_li]:gap-2.5 [&_li]:px-0 [&_li]:py-2 [&_li]:text-[12px] [&_ul]:list-none [&_ul]:p-0" aria-label="承認前の確認">
                     <p id={approvalStatusId}>現在は更新できません。下の問題を解消してください。</p>
                     {summaryBlocks.length > 0 && (
                       <ul>

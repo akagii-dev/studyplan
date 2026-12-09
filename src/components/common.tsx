@@ -53,7 +53,7 @@ export function Field({
   );
 }
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-[10px] border border-dashed border-line bg-surface px-[22px] py-10 text-center text-muted [.card_&]:my-5 [&_h3]:mx-0 [&_h3]:mt-3.5 [&_h3]:mb-1 [&_h3]:text-muted [&_h3+p]:mt-0 [&_p]:mx-0 [&_p]:mt-3 [&_p]:mb-0 [&_p]:text-[12px] [&_p]:text-muted [&_svg]:text-muted">{children}</div>;
+  return <div className="rounded-card border border-dashed border-line bg-surface px-[22px] py-10 text-center text-muted [.card_&]:my-5 [&_h3]:mx-0 [&_h3]:mt-3.5 [&_h3]:mb-1 [&_h3]:text-muted [&_h3+p]:mt-0 [&_p]:mx-0 [&_p]:mt-3 [&_p]:mb-0 [&_p]:text-[12px] [&_p]:text-muted [&_svg]:text-muted">{children}</div>;
 }
 export function duration(n: number) {
   return n >= 60
@@ -91,8 +91,8 @@ export function Warning({
   label?: string;
 }) {
   return (
-    <section className={`warning my-5 rounded-[9px] border border-warning-line bg-warning-bg game:rounded-none game:border-2 game:shadow-[6px_6px_0_var(--accent)] px-6 py-5 text-warning wrap-anywhere [&_h3]:[color:inherit] [&_li]:text-[11px] [&_p]:text-[12px] [&_p]:[color:inherit] [&_small]:[color:inherit] ${className}`} aria-label={label ?? title}>
-      <h3 className="m-0 font-[650]">{title}</h3>
+    <section className={`warning my-5 rounded-card border border-warning-line bg-warning-bg game:border-2 game:shadow-[6px_6px_0_var(--accent)] px-6 py-5 text-warning wrap-anywhere [&_h3]:[color:inherit] [&_li]:text-[12px] [&_p]:text-[12px] [&_p]:[color:inherit] [&_small]:[color:inherit] ${className}`} aria-label={label ?? title}>
+      <h3 className="m-0 font-semibold">{title}</h3>
       <div className="warning-content mt-3">{children}</div>
     </section>
   );
@@ -126,7 +126,7 @@ export function ProgressValue({ value, layout = 'inline-flex flex-wrap items-bas
 /** One option of the segmented switch; the current view is filled in the action gray. */
 const switchOption = (active: boolean) =>
   `min-h-11 min-w-11 max-w-full rounded-none [border:0] px-3.5 py-[9px] text-[1rem] whitespace-normal wrap-anywhere ${
-    active ? 'active bg-action font-[650] text-on-action [box-shadow:none]' : 'bg-transparent text-ink hover:enabled:bg-soft'}`;
+    active ? 'active bg-action font-semibold text-on-action [box-shadow:none]' : 'bg-transparent text-ink hover:enabled:bg-soft'}`;
 
 /** Game UI: the current view is a slanted ink plate with a signal-color shadow. */
 const switchGameOption = (active: boolean) =>

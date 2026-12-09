@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { Props } from '../components/common';
-import { executeGoogleTasksSync, loadGoogleTasksStatus } from '../desktopGoogleTasks';
-import { DEFAULT_SYNC_DAYS } from '../domain/googleTasksSync';
+import { executeGoogleCalendarSync, loadGoogleCalendarStatus } from '../desktopGoogleCalendar';
+import { DEFAULT_SYNC_DAYS } from '../domain/googleCalendarSync';
 import { AppState, today } from '../domain/model';
 import { reconcilePlanning } from '../domain/planning';
 import { validateMaterialChanges } from '../domain/materialConstraints';
@@ -63,7 +63,6 @@ export function usePersistentAppState() {
     setError(message);
   }, []);
   const dismissError = useCallback(() => showError(''), [showError]);
-  const updateRef = useRef<Props['update']>(async () => {});
   const {
     closing,
     closeSyncError,
@@ -78,17 +77,16 @@ export function usePersistentAppState() {
     showError,
     async (onBeginSync) => {
       if (!isTauri() || !dataRef.current?.plan) return;
-      const status = await loadGoogleTasksStatus();
+      const status = await loadGoogleCalendarStatus();
       if (!status.syncOnClose || !status.hasClientSecret || !status.hasToken) return;
       onBeginSync();
       const now = new Date();
-      await executeGoogleTasksSync({
+      await executeGoogleCalendarSync({
         state: dataRef.current,
-        update: updateRef.current,
         date: today(),
         minute: now.getHours() * 60 + now.getMinutes(),
         days: status.days ?? DEFAULT_SYNC_DAYS,
-        listTitle: status.taskListTitle || 'StudyPlan',
+        calendarSummary: status.calendarSummary || 'StudyPlan',
         dryRun: false,
         timeoutMs: 20_000,
       });
@@ -280,7 +278,6 @@ export function usePersistentAppState() {
     queue.current = task.catch(() => {});
     return task;
   };
-  updateRef.current = update;
   const restore = async (text?: string) => {
     if (unconfirmed.current) throw new Error('保存状態を確認できるまで復元できません。');
     if (exclusive.current) throw new Error('復元が進行中です。');

@@ -71,7 +71,7 @@ export function StudyRecordForm({ state, value, onChange, onSubmit, reference, f
         </select>
       </Field>
     </div>
-    {material?.rounds[value.round] && <div className="progress-summary mx-0 mt-1.5 mb-7 flex justify-between rounded-[8px] bg-soft px-5 py-[15px] text-[12px] text-muted @max-[430px]:flex-wrap @max-[430px]:gap-[7px] @max-[430px]:p-3 [&_b]:mx-[3px] [&_b]:my-0 [&_b]:text-[20px] [&_b]:text-muted">
+    {material?.rounds[value.round] && <div className="progress-summary mx-0 mt-1.5 mb-7 flex justify-between rounded-card bg-soft px-5 py-[15px] text-[12px] text-muted @max-[430px]:flex-wrap @max-[430px]:gap-[7px] @max-[430px]:p-3 [&_b]:mx-[3px] [&_b]:my-0 [&_b]:text-[20px] [&_b]:text-muted">
       <span>完了 <b>{completed(state, material.id, value.round)}</b>{unit}</span>
       <span>残り <b>{left}</b>{unit}</span>
     </div>}

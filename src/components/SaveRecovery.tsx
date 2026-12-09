@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { lanMode } from '../runtime';
 
 /** Dimmed full-window layer that keeps a save dialog in front of the app. */
-export const saveOverlay = 'fixed inset-0 z-1000 grid place-items-center bg-[#18252b88] [&_.card]:m-6 [&_.card]:max-w-[500px]';
+export const saveOverlay =
+  'fixed inset-0 z-1000 grid place-items-center bg-backdrop p-4 [&>section]:w-[min(500px,calc(100vw-32px))] [&>section]:rounded-card [&>section]:border [&>section]:border-line [&>section]:bg-surface [&>section]:p-6 [&>section]:text-ink [&>section]:[box-shadow:var(--shadow-dialog)] [&>section]:overscroll-contain game:[&>section]:border-2 game:[&>section]:border-ink game:[&>section]:shadow-[8px_8px_0_var(--ink)]';
 
 export function SaveRecovery({
   checking,
@@ -34,7 +35,7 @@ export function SaveRecovery({
   }
   return (
     <div className={saveOverlay} role="dialog" aria-modal="true" aria-label="保存状態の確認">
-      <section className="card save-recovery max-h-[calc(100vh-48px)] overflow-auto [&_details_p]:wrap-anywhere">
+      <section className="save-recovery max-h-[calc(100dvh-48px)] overflow-auto [&_details_p]:wrap-anywhere">
         {confirmClose ? (
           <>
             <h2>保存を確認せずに終了しますか？</h2>

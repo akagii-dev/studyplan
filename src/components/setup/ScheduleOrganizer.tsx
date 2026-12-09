@@ -304,7 +304,7 @@ export function ScheduleOrganizer({
           id={settingsId}
           role="dialog"
           aria-labelledby={`${settingsId}-title`}
-          className="card compact organizer-display-settings fixed m-0 overflow-auto rounded-card border border-line bg-surface p-4 shadow-[0_6px_24px_#0003] z-13 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))]"
+          className="card compact organizer-display-settings fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-surface p-4 [box-shadow:var(--shadow-popover)] z-13 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))]"
           style={settingsPosition}
           onKeyDown={(event) => {
             if (event.key === 'Tab') {
@@ -380,7 +380,7 @@ export function ScheduleOrganizer({
                 <button
                   ref={settingsButtonRef}
                   type="button"
-                  className={`${periodButton} px-2.5 py-[7px] text-[11px]`}
+                  className={`${periodButton} px-2.5 py-[7px] text-[12px]`}
                   aria-label="配分の設定"
                   aria-haspopup="dialog"
                   aria-expanded={settingsOpen}
@@ -554,7 +554,7 @@ export function ScheduleOrganizer({
                             {m.name}
                           </strong>
                         </div>
-                        <div className="ml-auto flex shrink-0 items-center gap-4">
+                        <div className="ms-auto flex shrink-0 items-center gap-4">
                           <span
                             className={`whitespace-nowrap text-[13px] tabular-nums ${rem === 0 ? 'font-semibold text-accent' : 'text-muted'}`}
                           >
@@ -630,7 +630,7 @@ export function ScheduleOrganizer({
 
           {!simulation.ok ? (
             <div role="alert" className="error mb-4">
-              <ul className="m-0 pl-4">
+              <ul className="m-0 ps-4">
                 {simulation.errors.map((message, index) => (
                   <li key={index}>{message}</li>
                 ))}
@@ -640,7 +640,7 @@ export function ScheduleOrganizer({
             <>
               {simulation.conflicts.length > 0 && (
                 <div role="alert" className="error mb-4">
-                  <ul className="m-0 pl-4">
+                  <ul className="m-0 ps-4">
                     {simulation.conflicts.map((message, index) => (
                       <li key={index}>{message}</li>
                     ))}
@@ -752,8 +752,8 @@ export function ScheduleOrganizer({
 
               {needsApply && simulation.unreported.length > 0 && (
                 <div className="confirmation-panel my-3">
-                  <p className="mt-0 font-[650]">未報告の予定を確認してください</p>
-                  <ul className="mt-1 mb-2 pl-4 text-[12px]">
+                  <p className="mt-0 font-semibold">未報告の予定を確認してください</p>
+                  <ul className="mt-1 mb-2 ps-4 text-[12px]">
                     {simulation.unreported.map((line) => (
                       <li key={line}>{line}</li>
                     ))}

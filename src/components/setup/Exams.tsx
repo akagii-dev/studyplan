@@ -154,7 +154,7 @@ export function Exams({
               <p>
                 {e.start} → {e.target}
               </p>
-              <div className="flex gap-[9px] [&>span]:rounded-[4px] [&>span]:bg-soft [&>span]:px-[7px] [&>span]:py-[3px] [&>span]:text-[10px] [&>span]:text-muted">
+              <div className="flex gap-[9px] [&>span]:rounded-card [&>span]:bg-soft [&>span]:px-[7px] [&>span]:py-[3px] [&>span]:text-[12px] [&>span]:text-muted">
                 <span>復習 {e.reviewDays}日</span>
               </div>
               {!state.plan?.settingsSnapshot?.exams.some((x) => x.id === e.id) && (

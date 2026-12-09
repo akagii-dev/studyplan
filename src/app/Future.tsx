@@ -46,7 +46,7 @@ function FutureRestart({ onRestart }: {
         void onRestart(date).catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
           .finally(() => setSending(false));
       }}>
-        <label htmlFor="restart-date" className="font-[650]">開始日</label>
+        <label htmlFor="restart-date" className="font-semibold">開始日</label>
         <input ref={input} id="restart-date" className="min-h-11 appearance-none" type="date" required min={reference} value={date}
           onChange={(event) => setDate(event.target.value)} />
         <div className="future-restart-controls flex flex-wrap items-center gap-2">
@@ -128,12 +128,12 @@ export function Future({
       <div className="future-week mb-1 flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="週間予定の表示範囲">
         <div className="future-week-navigation flex min-w-0 flex-wrap items-center gap-1">
         <div className="future-week-range flex min-w-0 items-center gap-1">
-          <button className={`shrink-0 p-3 ${periodButton}`} aria-label="前の週" onClick={() => moveWeek(addDays(week, -7))}><ChevronLeft className="shrink-0" size={20} strokeWidth={2.5} aria-hidden="true" /></button>
+          <button className={`shrink-0 p-3 ${periodButton}`} aria-label="前の週" onClick={() => moveWeek(addDays(week, -7))}><ChevronLeft className="shrink-0" size={20} strokeWidth={1.75} aria-hidden="true" /></button>
           <time className="flex min-w-0 flex-wrap items-baseline justify-center gap-x-1.5 text-center wrap-anywhere" dateTime={week} aria-live="polite" aria-label={weekRangeLabel(week)}>
             <span className={weekYear}>{week.slice(0, 4)}</span>{' '}
             <strong className="text-[1.125rem] tabular-nums">{shortDate(week)}–{week.slice(0, 4) !== weekEnd.slice(0, 4) && <><span className={weekYear}>{weekEnd.slice(0, 4)}</span>{' '}</>}{shortDate(weekEnd)}</strong>
           </time>
-          <button className={`shrink-0 p-3 ${periodButton}`} aria-label="次の週" onClick={() => moveWeek(addDays(week, 7))}><ChevronRight className="shrink-0" size={20} strokeWidth={2.5} aria-hidden="true" /></button>
+          <button className={`shrink-0 p-3 ${periodButton}`} aria-label="次の週" onClick={() => moveWeek(addDays(week, 7))}><ChevronRight className="shrink-0" size={20} strokeWidth={1.75} aria-hidden="true" /></button>
         </div>
         {game
           ? <button className={`${periodButton} font-display font-black italic`} aria-label="今日" onClick={() => moveWeek(currentWeek)}><span lang="en">TODAY</span></button>

@@ -1,6 +1,6 @@
 [package]
 name = "studyplan"
-version = "2.6.2"
+version = "2.7.0"
 description = "ローカル学習計画アプリ"
 edition = "2021"
 default-run = "studyplan"

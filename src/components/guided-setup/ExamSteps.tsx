@@ -75,7 +75,7 @@ export function ExamSteps(ctx: StepContext): QuestionView | undefined {
     case 'exam.color':
       title = 'この試験の色を選んでください。';
       content = (
-        <div className={`${wizardOptions} [&_button_svg]:ml-auto [&_i]:mr-[7px] [&_i]:block [&_i]:size-[17px] [&_i]:rounded-[50%] grid-cols-[1fr_1fr]`}>
+        <div className={`${wizardOptions} [&_button_svg]:ms-auto [&_i]:me-[7px] [&_i]:block [&_i]:size-[17px] [&_i]:rounded-[50%] grid-cols-[1fr_1fr]`}>
           {examColors.map(({ value: color, name }) => (
             <button
               key={color}

@@ -156,6 +156,11 @@ export function TodayRecorder({ state, update, target }: Props & { target?: Reco
   return (
     <>
       {game && <TodayClear rows={rows} />}
+      {!game && rows.length > 0 && rows.every((row) => row.progress.complete) && (
+        <p className="daily-all-clear mt-0 mb-3 border-s-[3px] border-s-accent ps-3 text-[1rem] font-semibold text-accent tabular-nums">
+          今日の予定をすべて完了（{rows.length}件）
+        </p>
+      )}
       {rows.length ? (
         <div className="daily-record-list border-t border-line" role="list">
           {rows.map((row) => {

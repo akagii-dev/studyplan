@@ -39,8 +39,8 @@ const sections: { title: string; pages: { page: Page; label: string }[] }[] = [
 
 /** One row of the settings list; a row that needs fixing is marked in the error color. */
 const settingsRow = (error = false) =>
-  `grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-b-line py-2.5 max-[700px]:grid-cols-[minmax(0,1fr)] max-[700px]:gap-1.5 [&_b]:text-[14px] [&_span]:text-[12px] [&_small]:text-[12px] [&_button]:min-h-11 [&_button:enabled]:border-control [&_button:enabled]:text-ink max-[700px]:[&>button]:[justify-self:start] [&_details]:text-[12px] [&_details]:text-muted [&_details_summary]:w-fit [&_details_summary]:cursor-pointer [&_details_p]:my-1 [&_details_ul]:my-1 [&_details_ul]:pl-[18px] ${
-    error ? 'border-l-[3px] border-l-error pl-2.5 [&_span]:text-error [&_small]:text-error' : '[&_span]:text-muted [&_small]:text-muted'}`;
+  `grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-b-line py-2.5 max-[700px]:grid-cols-[minmax(0,1fr)] max-[700px]:gap-1.5 [&_b]:text-[14px] [&_span]:text-[12px] [&_small]:text-[12px] [&_button]:min-h-11 [&_button:enabled]:border-control [&_button:enabled]:text-ink max-[700px]:[&>button]:[justify-self:start] [&_details]:text-[12px] [&_details]:text-muted [&_details_summary]:w-fit [&_details_summary]:cursor-pointer [&_details_p]:my-1 [&_details_ul]:my-1 [&_details_ul]:ps-[18px] ${
+    error ? 'border-s-[3px] border-s-error ps-2.5 [&_span]:text-error [&_small]:text-error' : '[&_span]:text-muted [&_small]:text-muted'}`;
 const rowLabel = 'grid min-w-0 gap-0.5';
 const rowActions = 'flex gap-1.5 max-[700px]:flex-wrap max-[700px]:[justify-self:start]';
 
@@ -106,10 +106,12 @@ export function SettingsHub({
     navigate(message.includes('通学') ? 'commute' : 'focus');
   };
 
+  const highPriorityPages = new Set(['today', ...(state.proposal ? ['replan'] : [])]);
+  const lowPriorityPages = new Set(['setup', 'backup']);
   return (
     <div className="max-w-[900px]">
       <section className="card" aria-label="基本設定">
-        <h2 className="mb-2">基本設定 <span className="ml-1.5 text-[13px] font-medium text-muted">{readyCount}/3</span></h2>
+        <h2 className="mb-2">基本設定 <span className="ms-1.5 text-[13px] font-medium text-muted">{readyCount}/3</span></h2>
         <div>
           <div className={settingsRow(!!invalidExam || (attempted && missing.some((issue) => issue.id === 'exams')))}>
             <div className={rowLabel}>
@@ -148,7 +150,7 @@ export function SettingsHub({
             </button>
           </div>
         </div>
-        <div id="settings-plan-check" className="scroll-mt-5 pt-4 [&_.error]:mb-3 [&_li]:mt-2 [&_li_button]:ml-2 [&_ul]:mx-0 [&_ul]:mt-2 [&_ul]:mb-0 [&_ul]:pl-5">
+        <div id="settings-plan-check" className="scroll-mt-5 pt-4 [&_.error]:mb-3 [&_li]:mt-2 [&_li_button]:ms-2 [&_ul]:mx-0 [&_ul]:mt-2 [&_ul]:mb-0 [&_ul]:ps-5">
           {attempted && missing.length > 0 && (
             <p className="error" role="alert">未登録の項目を入力してください。</p>
           )}
@@ -166,15 +168,15 @@ export function SettingsHub({
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            <button className="primary" onClick={checkAndGenerate}>計画案を作成</button>
+            <button className="primary min-h-11 px-5" onClick={checkAndGenerate}>計画案を作成</button>
             {state.settings.exams.length > 0 && state.settings.materials.length > 0 && (
-              <button onClick={() => navigate('organize')}>配分・組み替え</button>
+              <button className="min-h-11 font-semibold" onClick={() => navigate('organize')}>配分・組み替え</button>
             )}
           </div>
         </div>
       </section>
 
-      <details className="card settings-extra [&_summary]:cursor-pointer [&_summary]:text-[16px] [&_summary]:font-[650] open:[&_summary]:mb-3">
+      <details className="card settings-extra [&_summary]:cursor-pointer [&_summary]:text-[16px] [&_summary]:font-semibold open:[&_summary]:mb-3">
         <summary>追加の条件{attentionCount ? ` · 要確認 ${attentionCount}件` : ''}</summary>
         <div className="border-t border-t-line">
           <div className={settingsRow()}>
@@ -208,7 +210,7 @@ export function SettingsHub({
               <b>学習枠の期間</b>
               <span>{!state.settings.exams.length ? '試験の設定後に確認' : !studyCount ? '学習枠の設定後に確認' : gaps.length ? `未登録 ${gaps.length}期間` : '設定済み'}</span>
               {!!gaps.length && (
-                <ul className="m-0 pl-[18px] text-[12px] text-muted">{gaps.map((gap) => <li key={gap.id}>{gap.studyGap?.examName}：{gap.studyGap?.from}〜{gap.studyGap?.to}。{gap.impact}</li>)}</ul>
+                <ul className="m-0 ps-[18px] text-[12px] text-muted">{gaps.map((gap) => <li key={gap.id}>{gap.studyGap?.examName}：{gap.studyGap?.from}〜{gap.studyGap?.to}。{gap.impact}</li>)}</ul>
               )}
             </div>
             <button onClick={() => openAvailability('study')}>設定・確認</button>
@@ -219,12 +221,29 @@ export function SettingsHub({
       {sections.map((section) => (
         <section className="card" key={section.title}>
           <h2>{section.title}</h2>
-          <div className="flex flex-wrap gap-2 [&_button:enabled]:border-control [&_button:enabled]:text-ink">
+          {section.title === '確認・管理' && state.proposal && (
+            <p className="mt-0 mb-3 text-[13px] font-semibold text-accent">
+              確認待ちの計画案があります
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2 [&_button:not(.primary):enabled]:border-control">
             {section.pages
               .filter(({ page }) => !demoMode || page !== 'backup')
-              .map(({ page, label }) => (
-                <button key={page} onClick={() => navigate(page)}>{label}</button>
-              ))}
+              .map(({ page, label }) => {
+                const buttonClass =
+                  page === 'replan' && state.proposal
+                    ? 'primary min-h-11'
+                    : highPriorityPages.has(page)
+                      ? 'min-h-11 font-semibold text-ink'
+                      : lowPriorityPages.has(page)
+                        ? 'min-h-11 text-muted hover:enabled:text-ink'
+                        : 'min-h-11 text-ink';
+                return (
+                  <button key={page} className={buttonClass} onClick={() => navigate(page)}>
+                    {label}
+                  </button>
+                );
+              })}
           </div>
         </section>
       ))}
@@ -274,6 +293,41 @@ export function SettingsHub({
               <option value="lime">若草</option>
             </select>
           </label>
+          <label>
+            文字サイズ
+            <select
+              value={state.textScale ?? 'standard'}
+              onChange={(event) =>
+                void update((current) => ({
+                  ...current,
+                  textScale: event.target.value as AppState['textScale'],
+                }))
+              }
+            >
+              <option value="standard">標準（14px）</option>
+              <option value="large">大きめ（16px）</option>
+            </select>
+          </label>
+        </div>
+        <div
+          aria-hidden="true"
+          className="mt-4 grid gap-3 rounded-card border border-line bg-surface p-4 game:border-2 game:border-ink game:shadow-[4px_4px_0_var(--ink)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2 font-semibold text-ink game:font-display game:font-black game:italic">
+              <span className="inline-block size-3 rounded-full bg-accent game:rounded-none" />
+              民法短答 · 1周目
+            </span>
+            <span className="font-semibold text-accent tabular-nums">完了 / あと6問</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[calc(12px*var(--text-scale,1))]">
+            <span className="inline-flex min-h-9 items-center rounded-control bg-action px-3.5 py-1 font-semibold text-on-action game:-skew-x-[10deg] game:font-display game:font-black game:italic game:shadow-[3px_3px_0_var(--accent)]">
+              主操作
+            </span>
+            <span className="inline-flex min-h-9 items-center rounded-control border border-control bg-surface px-3.5 py-1 font-semibold text-ink game:border-2 game:border-ink">
+              補助操作
+            </span>
+          </div>
         </div>
       </section>
       {ui.game && (

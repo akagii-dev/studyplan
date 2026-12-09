@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { sessionPolicy } from '../../domain/sessionPolicy';
 import { Field, Props } from '../common';
+import { choices } from '../ui';
 import { BufferSelector } from './fields';
+
+const focusPresets = [
+  { label: '短め集中', block: 25, rest: 5 },
+  { label: '標準', block: 50, rest: 10 },
+  { label: '長め集中', block: 90, rest: 15 },
+] as const;
+
 export function Focus({ state, update }: Props) {
   const s = state.settings;
   const patch = (key: string, value: number) =>
@@ -9,6 +17,35 @@ export function Focus({ state, update }: Props) {
   return (
     <section className="card max-w-[780px]">
       <h2>最長でどのくらい続けて勉強できますか？</h2>
+      <div className="mb-4 grid gap-1.5">
+        <span className="text-[calc(12px*var(--text-scale,1))] font-semibold text-muted">
+          よく使う組み合わせ
+        </span>
+        <div className={choices} role="group" aria-label="連続時間と休憩の組み合わせ">
+          {focusPresets.map((preset) => {
+            const active = s.block === preset.block && s.rest === preset.rest;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                className={`min-h-11 ${active ? 'selected' : ''}`}
+                aria-pressed={active}
+                onClick={() =>
+                  void update((x) => ({
+                    ...x,
+                    settings: { ...x.settings, block: preset.block, rest: preset.rest },
+                    proposal: null,
+                  }))
+                }
+              >
+                <span>
+                  {preset.label}（{preset.block}分／休憩{preset.rest}分）
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <Field label="連続で勉強できる最長時間（分）">
         <input
           type="number"

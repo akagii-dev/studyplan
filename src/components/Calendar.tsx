@@ -20,8 +20,8 @@ import { CalendarDaySummary } from './CalendarDaySummary';
 import { Empty, Field, Props, duration, weekdays, ScheduleViewSwitch, ProgressValue, Warning } from './common';
 import { StudyCoverageNotice } from './SetupImpact';
 import { displayPlanSessions } from '../domain/planDisplay';
-import { desktopGoogleTasksAvailable } from '../desktopGoogleTasks';
-import { GoogleTasksSync } from './GoogleTasksSync';
+import { desktopGoogleCalendarAvailable } from '../desktopGoogleCalendar';
+import { GoogleCalendarSync } from './GoogleCalendarSync';
 import { examSurface, periodButton } from './ui';/** Floating panel heading with its close button at the end. */
 const panelHeading =
   'day-panel-heading mb-2 flex flex-row-reverse flex-wrap items-start justify-between gap-2';
@@ -30,11 +30,10 @@ const panelClose =
   'day-panel-close m-0 min-h-11 max-w-full';
 /** A small line of details in a session card. */
 const detailRow =
-  'row flex-wrap items-start gap-[5px] text-[10px]';
+  'row flex-wrap items-start gap-[5px] text-[12px]';
 
 export function Calendar({
   state,
-  update,
   onRecord,
   onReplan,
   onFuture,
@@ -193,12 +192,12 @@ export function Calendar({
     return (
       <div
         key={s.id}
-        className={`session-detail density-${level} ${todayOnly ? 'my-[18px]' : 'my-[15px]'} ${examSurface} ${game ? 'border-2 border-ink shadow-[4px_4px_0_var(--ink)]' : 'rounded-[3px] border border-[color-mix(in_srgb,var(--exam-color,var(--accent))_28%,var(--border))]'} px-[11px] py-2.5`}
+        className={`session-detail density-${level} ${todayOnly ? 'my-[18px]' : 'my-[15px]'} ${examSurface} ${game ? 'border-2 border-ink shadow-[4px_4px_0_var(--ink)]' : 'rounded-card border border-[color-mix(in_srgb,var(--exam-color,var(--accent))_28%,var(--border))]'} px-[11px] py-2.5`}
         style={{ '--exam-color': e?.color } as CSSProperties}
       >
         {level !== 'compact' && (
           <div className={detailRow}>
-            <span className="eyebrow text-[11px] tracking-[.6px]">{e?.name}</span>
+            <span className="eyebrow text-[12px] tracking-[0.06em]">{e?.name}</span>
             {level === 'detailed' && (
               <div className="grid justify-items-end gap-0.5 text-right">
                 <span className="planned-time block text-[12px] tabular-nums">
@@ -239,7 +238,7 @@ export function Calendar({
           )}
         <div className="actions mt-2.5">
           {s.kind === 'study' && s.date <= today() && (
-            <button className="primary small px-[7px] py-[5px] text-[9px]" onClick={() => onRecord(s)}>
+            <button className="primary small px-3 py-1.5 text-[12px]" onClick={() => onRecord(s)}>
               進捗を記録
             </button>
           )}
@@ -271,7 +270,7 @@ export function Calendar({
       x.session ? (
         detail(x.session, level)
       ) : (
-        <div className={`busy-event rounded-[6px] game:rounded-none bg-[var(--busy-bg)] text-[11px] text-[var(--busy-ink)] ${todayOnly ? 'my-[18px] p-2' : 'mb-4 p-3'}`} key={x.id}>
+        <div className={`busy-event rounded-card bg-[var(--busy-bg)] text-[12px] text-[var(--busy-ink)] ${todayOnly ? 'my-[18px] p-2' : 'mb-4 p-3'}`} key={x.id}>
           <b>
             {x.busy!.kind === 'class'
               ? '授業：' + (x.busy!.name.trim() || '大学の授業')
@@ -326,7 +325,7 @@ export function Calendar({
     calendarRef.current?.querySelector<HTMLButtonElement>('.date-number[aria-pressed="true"]')?.focus({ preventScroll: true });
   };
   const selectedDayPanel = showDay && (
-    <aside className="card day-panel fixed m-0 overflow-auto rounded-card border border-line bg-surface p-4 shadow-[0_6px_24px_#0003] bottom-20 right-4 z-12 h-max max-h-[min(45dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))]" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
+    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-surface p-4 [box-shadow:var(--shadow-popover)] bottom-20 right-4 z-12 h-max max-h-[min(45dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))]" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
       <div className={panelHeading}>
       <button
         className={panelClose}
@@ -358,14 +357,14 @@ export function Calendar({
     <>
       <div className="calendar-toolbar schedule-toolbar m-0 mb-1 flex max-w-[900px] flex-wrap items-center justify-between gap-x-2 gap-y-1 [&>*]:min-w-0">
         <div className="calendar-period flex flex-wrap items-center gap-1">
-          <button aria-label="前の期間" className={`${periodButton} px-2.5 py-[7px] text-[11px]`} onClick={() => jump(-1)}>
-            <ChevronLeft size={20} aria-hidden />
+          <button aria-label="前の期間" className={`${periodButton} px-2.5 py-[7px] text-[12px]`} onClick={() => jump(-1)}>
+            <ChevronLeft size={20} strokeWidth={1.75} aria-hidden />
           </button>
           <h2 className="m-0 whitespace-nowrap text-[1.125rem]">
             {Number(selected.slice(0, 4))}年 {Number(selected.slice(5, 7))}月
           </h2>
-          <button aria-label="次の期間" className={`${periodButton} px-2.5 py-[7px] text-[11px]`} onClick={() => jump(1)}>
-            <ChevronRight size={20} aria-hidden />
+          <button aria-label="次の期間" className={`${periodButton} px-2.5 py-[7px] text-[12px]`} onClick={() => jump(1)}>
+            <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
           <div className="calendar-today-actions flex items-center gap-1">
             <button className={`future-today ${periodButton} px-3.5 py-2.5 text-[.875rem] ${game ? 'font-display font-black italic' : 'font-medium'}`}
@@ -373,7 +372,7 @@ export function Calendar({
               onClick={() => { setShowDay(false); setSelected(today()); }}>
               {game ? <span lang="en">TODAY</span> : '今日'}
             </button>
-            <button ref={settingsButtonRef} className={`calendar-settings-toggle ${periodButton} px-2.5 py-[7px] text-[11px]`}
+            <button ref={settingsButtonRef} className={`calendar-settings-toggle ${periodButton} px-2.5 py-[7px] text-[12px]`}
               aria-label="カレンダーの表示設定" aria-haspopup="dialog"
               aria-expanded={settingsOpen} aria-controls={settingsId}
               onClick={() => {
@@ -386,13 +385,13 @@ export function Calendar({
                   settingsPanelRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
                 }
               }}>
-              <Settings size={20} aria-hidden />
+              <Settings size={20} strokeWidth={1.75} aria-hidden />
             </button>
-            {desktopGoogleTasksAvailable() && !todayOnly && (
+            {desktopGoogleCalendarAvailable() && !todayOnly && (
               <button
                 ref={syncButtonRef}
                 type="button"
-                className={`calendar-gtasks-toggle ${periodButton} inline-flex items-center gap-1.5 px-2.5 py-[7px] text-[12px] font-medium whitespace-nowrap`}
+                className={`calendar-gcal-toggle ${periodButton} inline-flex items-center gap-1.5 px-2.5 py-[7px] text-[12px] font-medium whitespace-nowrap`}
                 aria-haspopup="dialog"
                 aria-expanded={syncOpen}
                 onClick={() => {
@@ -400,18 +399,17 @@ export function Calendar({
                   setSyncOpen(true);
                 }}
               >
-                <RefreshCw size={16} aria-hidden />
-                <span>Googleタスク</span>
+                <RefreshCw size={16} strokeWidth={1.75} aria-hidden />
+                <span>Googleカレンダー</span>
               </button>
             )}
           </div>
         </div>
         {onFuture && <ScheduleViewSwitch calendar onSwitch={onFuture} />}
       </div>
-      {syncOpen && desktopGoogleTasksAvailable() && !todayOnly && (
-        <GoogleTasksSync
+      {syncOpen && desktopGoogleCalendarAvailable() && !todayOnly && (
+        <GoogleCalendarSync
           state={state}
-          update={update}
           onClose={(restoreFocus) => {
             setSyncOpen(false);
             if (restoreFocus) syncButtonRef.current?.focus({ preventScroll: true });
@@ -420,7 +418,7 @@ export function Calendar({
       )}
       {settingsOpen && (
         <div ref={settingsPanelRef} id={settingsId} role="dialog" aria-labelledby={settingsId + '-title'}
-          className="card compact calendar-display-settings fixed m-0 overflow-auto rounded-card border border-line bg-surface p-4 shadow-[0_6px_24px_#0003] z-13 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))]" style={settingsPosition}
+          className="card compact calendar-display-settings fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-surface p-4 [box-shadow:var(--shadow-popover)] z-13 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))]" style={settingsPosition}
           onKeyDown={event => {
             if (event.key === 'Tab') {
               const controls = settingsPanelRef.current?.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button, select');
@@ -461,7 +459,7 @@ export function Calendar({
       )}
       <div className="legend mb-[17px] flex flex-wrap items-center gap-[18px]">
         {state.settings.exams.map((e) => (
-          <span key={e.id} className="flex items-center gap-1.5 text-[10px] text-muted">
+          <span key={e.id} className="flex items-center gap-1.5 text-[12px] text-muted">
             <i className="block size-[7px] rounded-full" style={{ background: e.color }} />
             {e.name}
           </span>
@@ -508,7 +506,7 @@ export function Calendar({
                       onClick={() => selectDay(d)}
                     >
                       <button
-                        className={`date-number mb-0.5 min-h-11 min-w-11 max-w-full border-0 bg-transparent p-1 text-[.875rem] ${d === today() ? 'hover:enabled:bg-transparent' : 'hover:enabled:bg-soft'} ${view === 'month' && d.slice(0, 7) !== selected.slice(0, 7) ? 'font-medium text-muted' : 'font-[650] text-ink'}`}
+                        className={`date-number mb-0.5 min-h-11 min-w-11 max-w-full border-0 bg-transparent p-1 text-[.875rem] ${d === today() ? 'hover:enabled:bg-transparent' : 'hover:enabled:bg-soft'} ${view === 'month' && d.slice(0, 7) !== selected.slice(0, 7) ? 'font-medium text-muted' : 'font-semibold text-ink'}`}
                         aria-label={`${d}を表示`}
                         aria-pressed={d === selected}
                       >

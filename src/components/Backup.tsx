@@ -133,7 +133,7 @@ export function Backup({
       </section>
       <section className="card">
         <h2>バックアップから復元</h2>
-        <label className="relative my-[18px] inline-flex cursor-pointer items-center gap-3 rounded-[10px] border border-line bg-surface px-[18px] py-3 focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-accent">
+        <label className="relative my-[18px] inline-flex cursor-pointer items-center gap-3 rounded-card border border-line bg-surface px-[18px] py-3 focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-accent">
           <Upload size={18} />
           ファイルを選択
           <input

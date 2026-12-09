@@ -1,7 +1,7 @@
 mod backup;
 mod database;
 mod db;
-mod google_tasks;
+mod google_calendar;
 mod lan_bridge;
 mod lan_host;
 mod lan_interfaces;
@@ -29,64 +29,65 @@ async fn lan_host_stop(
     host.stop().await
 }
 #[tauri::command]
-async fn google_tasks_status(
-    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
-) -> Result<google_tasks::GoogleTasksStatus, String> {
-    gtasks.status().await
+async fn google_calendar_status(
+    gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
+) -> Result<google_calendar::GoogleCalendarStatus, String> {
+    gcal.status().await
 }
 #[tauri::command]
-async fn google_tasks_import_secret(
-    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
+async fn google_calendar_import_secret(
+    gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
     path: String,
-) -> Result<google_tasks::GoogleTasksStatus, String> {
-    gtasks.import_secret(&path).await
+) -> Result<google_calendar::GoogleCalendarStatus, String> {
+    gcal.import_secret(&path).await
 }
 #[tauri::command]
-async fn google_tasks_auth(
-    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
-) -> Result<google_tasks::GoogleTasksStatus, String> {
-    gtasks.authenticate().await
+async fn google_calendar_auth(
+    gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
+) -> Result<google_calendar::GoogleCalendarStatus, String> {
+    gcal.authenticate().await
 }
 #[tauri::command]
-async fn google_tasks_sign_out(
-    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
-) -> Result<google_tasks::GoogleTasksStatus, String> {
-    gtasks.sign_out().await
+async fn google_calendar_sign_out(
+    gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
+) -> Result<google_calendar::GoogleCalendarStatus, String> {
+    gcal.sign_out().await
 }
 #[tauri::command]
-async fn google_tasks_fetch_snapshot(
-    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
-    list_title: String,
+async fn google_calendar_fetch_snapshot(
+    gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
+    calendar_summary: String,
+    time_zone: String,
     create_if_missing: bool,
-) -> Result<google_tasks::RemoteSnapshot, String> {
-    gtasks.fetch_snapshot(&list_title, create_if_missing).await
-}
-#[tauri::command]
-async fn google_tasks_apply_mutations(
-    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
-    list_id: String,
-    operations: Vec<google_tasks::TaskMutation>,
-    next_sync_state: google_tasks::SyncState,
-) -> Result<google_tasks::ApplyMutationsResult, String> {
-    gtasks
-        .apply_mutations(&list_id, operations, next_sync_state)
+    time_min: String,
+) -> Result<google_calendar::CalendarRemoteSnapshot, String> {
+    gcal.fetch_snapshot(&calendar_summary, &time_zone, create_if_missing, &time_min)
         .await
 }
 #[tauri::command]
-async fn google_tasks_reset_state(
-    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
-) -> Result<google_tasks::GoogleTasksStatus, String> {
-    gtasks.reset_state().await
+async fn google_calendar_apply_mutations(
+    gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
+    calendar_id: String,
+    operations: Vec<google_calendar::CalendarEventMutation>,
+    next_sync_state: google_calendar::CalendarSyncState,
+) -> Result<google_calendar::CalendarApplyMutationsResult, String> {
+    gcal.apply_mutations(&calendar_id, operations, next_sync_state)
+        .await
 }
 #[tauri::command]
-async fn google_tasks_update_settings(
-    gtasks: tauri::State<'_, google_tasks::GoogleTasksService>,
+async fn google_calendar_reset_state(
+    gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
+) -> Result<google_calendar::GoogleCalendarStatus, String> {
+    gcal.reset_state().await
+}
+#[tauri::command]
+async fn google_calendar_update_settings(
+    gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
     sync_on_close: bool,
     days: u32,
-    list_title: String,
-) -> Result<google_tasks::GoogleTasksStatus, String> {
-    gtasks
-        .update_settings(sync_on_close, days, &list_title)
+    calendar_summary: String,
+) -> Result<google_calendar::GoogleCalendarStatus, String> {
+    gcal.update_settings(sync_on_close, days, &calendar_summary)
         .await
 }
 // SQLite, file and schema work runs on the blocking pool so commands never stall async workers.
@@ -189,11 +190,15 @@ pub fn run() {
             let dir = std::env::var_os("STUDYPLAN_TEST_DATA_DIR")
                 .map(|p| Ok(std::path::PathBuf::from(p)))
                 .unwrap_or(dir);
-            let gtasks_dir = dir
+            let gcal_dir = dir
                 .as_ref()
-                .map(|d| d.join("google-tasks"))
+                .map(|d| d.join("google-calendar"))
                 .map_err(Clone::clone);
-            app.manage(google_tasks::GoogleTasksService::new(gtasks_dir));
+            let legacy_secret_dir = dir.as_ref().ok().map(|d| d.join("google-tasks"));
+            app.manage(google_calendar::GoogleCalendarService::new(
+                gcal_dir,
+                legacy_secret_dir,
+            ));
             app.manage(Database::new(dir.map(|dir| dir.join("studyplan.sqlite3"))));
             if let Some(window) = app.get_webview_window("main") {
                 if let Err(error) = window_state::initialize(&window.as_ref().window()) {
@@ -231,14 +236,14 @@ pub fn run() {
             lan_host_status,
             lan_host_start,
             lan_host_stop,
-            google_tasks_status,
-            google_tasks_import_secret,
-            google_tasks_auth,
-            google_tasks_sign_out,
-            google_tasks_fetch_snapshot,
-            google_tasks_apply_mutations,
-            google_tasks_reset_state,
-            google_tasks_update_settings
+            google_calendar_status,
+            google_calendar_import_secret,
+            google_calendar_auth,
+            google_calendar_sign_out,
+            google_calendar_fetch_snapshot,
+            google_calendar_apply_mutations,
+            google_calendar_reset_state,
+            google_calendar_update_settings
         ])
         .build(tauri::generate_context!())
         .expect("StudyPlanを起動できませんでした")

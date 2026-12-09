@@ -101,7 +101,7 @@ export function GuidedSetup({
   const choice = (label: string, selected: boolean, action: () => void) => (
     <button
       key={label}
-      className={`wizard-choice relative min-h-[47px] [&>span]:pr-5 [&>svg]:absolute [&>svg]:right-3.5 ${selected ? 'selected' : ''}`}
+      className={`wizard-choice relative min-h-[47px] [&>span]:pe-5 [&>svg]:absolute [&>svg]:right-3.5 ${selected ? 'selected' : ''}`}
       aria-pressed={selected}
       onClick={action}
     >
@@ -325,8 +325,8 @@ export function GuidedSetup({
       {!mode && !w.editScope && (
         <div className="mx-0 mt-2 mb-7 flex items-center justify-between gap-2.5 max-[1000px]:gap-1.5">
           {['試験・目標', '勉強できる時間', '連続時間と休憩', '教材', '余裕率'].map((name, i) => (
-            <span key={name} className={`flex items-center gap-[7px] text-[11px] max-[1000px]:text-[9px] ${i === phase ? 'active font-[650] text-ink' : i < phase ? 'complete text-muted' : 'text-muted'}`}>
-              <i className={`grid size-6 place-items-center rounded-[50%] text-[10px] not-italic max-[1000px]:size-5 ${i === phase ? 'bg-ink text-[var(--on-ink)]' : i < phase ? 'bg-soft text-ink' : 'bg-soft'}`}>{i < phase ? <Check size={12} /> : i + 1}</i>
+            <span key={name} className={`flex items-center gap-[7px] text-[12px] ${i === phase ? 'active font-semibold text-ink' : i < phase ? 'complete text-muted' : 'text-muted'}`}>
+              <i className={`grid size-6 place-items-center rounded-[50%] text-[12px] not-italic max-[1000px]:size-5 ${i === phase ? 'bg-ink text-[var(--on-ink)]' : i < phase ? 'bg-soft text-ink' : 'bg-soft'}`}>{i < phase ? <Check size={12} /> : i + 1}</i>
               {name}
             </span>
           ))}
@@ -366,7 +366,7 @@ export function GuidedSetup({
           </div>
         )}
       </section>
-      <div className="flex items-center justify-center gap-[7px] text-[11px] text-muted">
+      <div className="flex items-center justify-center gap-[7px] text-[12px] text-muted">
         <Check size={14} />
         {mode && w.step !== 'addition.saved'
           ? '入力途中は自動保存されます。登録は最後の確認で行います。'

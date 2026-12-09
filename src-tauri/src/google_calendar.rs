@@ -22,25 +22,25 @@ use tokio::{
 };
 use url::{form_urlencoded, Url};
 
-const DEFAULT_SCOPE: &str = "https://www.googleapis.com/auth/tasks";
+const DEFAULT_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
 const DEFAULT_AUTH_URI: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const DEFAULT_TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
-const DEFAULT_TASKS_API_BASE: &str = "https://tasks.googleapis.com/tasks/v1";
+const DEFAULT_CALENDAR_API_BASE: &str = "https://www.googleapis.com/calendar/v3";
 const CLIENT_SECRET_FILE: &str = "client_secret.json";
 const TOKEN_FILE: &str = "token.json";
 const SYNC_STATE_FILE: &str = "sync-state.json";
 const AUTH_TIMEOUT: Duration = Duration::from_secs(300);
-const CURRENT_SCHEMA_VERSION: u32 = 2;
+const CURRENT_SCHEMA_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GoogleTasksStatus {
+pub struct GoogleCalendarStatus {
     pub has_client_secret: bool,
     pub has_token: bool,
     pub client_id_hint: Option<String>,
     pub token_expires_at: Option<i64>,
-    pub task_list_id: Option<String>,
-    pub task_list_title: Option<String>,
+    pub calendar_id: Option<String>,
+    pub calendar_summary: Option<String>,
     pub last_synced_at: Option<String>,
     pub tracked_count: usize,
     pub days: Option<u32>,
@@ -49,23 +49,20 @@ pub struct GoogleTasksStatus {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct SyncTaskEntry {
-    pub task_id: String,
-    pub last_seen_task_status: String,
-    pub planned_count: i64,
-    #[serde(default)]
-    pub synced_record_ids: Vec<String>,
+pub struct CalendarSyncEventEntry {
+    pub event_id: String,
+    pub date: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
-pub struct SyncState {
+pub struct CalendarSyncState {
     #[serde(default)]
     pub schema_version: Option<u32>,
     #[serde(default)]
-    pub task_list_id: Option<String>,
+    pub calendar_id: Option<String>,
     #[serde(default)]
-    pub task_list_title: Option<String>,
+    pub calendar_summary: Option<String>,
     #[serde(default)]
     pub last_synced_at: Option<String>,
     #[serde(default)]
@@ -73,70 +70,78 @@ pub struct SyncState {
     #[serde(default)]
     pub sync_on_close: bool,
     #[serde(default)]
-    pub tasks: HashMap<String, SyncTaskEntry>,
+    pub events: HashMap<String, CalendarSyncEventEntry>,
 }
 
-fn default_needs_action() -> String {
-    "needsAction".to_string()
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct RemoteTask {
+pub struct CalendarEventDateTime {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_time: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteCalendarEvent {
     pub id: String,
     #[serde(default)]
-    pub title: String,
+    pub status: Option<String>,
     #[serde(default)]
-    pub notes: Option<String>,
+    pub summary: Option<String>,
     #[serde(default)]
-    pub due: Option<String>,
-    #[serde(default = "default_needs_action")]
-    pub status: String,
+    pub description: Option<String>,
     #[serde(default)]
-    pub completed: Option<String>,
+    pub start: Option<CalendarEventDateTime>,
+    #[serde(default)]
+    pub end: Option<CalendarEventDateTime>,
+    #[serde(default)]
+    pub studyplan_key: Option<String>,
     #[serde(default)]
     pub updated: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RemoteSnapshot {
-    pub task_list_id: Option<String>,
-    pub task_list_title: Option<String>,
-    pub tasks: Vec<RemoteTask>,
-    pub sync_state: SyncState,
+pub struct CalendarRemoteSnapshot {
+    pub calendar_id: Option<String>,
+    pub calendar_summary: Option<String>,
+    pub events: Vec<RemoteCalendarEvent>,
+    pub sync_state: CalendarSyncState,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub enum TaskMutation {
+pub enum CalendarEventMutation {
     #[serde(rename_all = "camelCase")]
     Insert {
         key: String,
-        title: String,
-        due: String,
-        notes: String,
-        status: String,
+        summary: String,
+        description: String,
+        start: CalendarEventDateTime,
+        end: CalendarEventDateTime,
     },
     #[serde(rename_all = "camelCase")]
     Patch {
-        task_id: String,
-        title: String,
-        due: String,
-        notes: String,
-        status: String,
-        #[serde(default)]
-        clear_completed: bool,
+        event_id: String,
+        key: String,
+        summary: String,
+        description: String,
+        start: CalendarEventDateTime,
+        end: CalendarEventDateTime,
     },
     #[serde(rename_all = "camelCase")]
-    Delete { task_id: String },
+    Delete { event_id: String },
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ApplyMutationsResult {
+pub struct CalendarApplyMutationsResult {
     pub created_ids: HashMap<String, String>,
-    pub status: GoogleTasksStatus,
+    pub status: GoogleCalendarStatus,
 }
 
 #[derive(Debug, Clone)]
@@ -161,55 +166,105 @@ struct StoredToken {
 }
 
 #[derive(Debug, Deserialize)]
-struct TaskListItem {
+struct CalendarListEntry {
     id: String,
     #[serde(default)]
-    title: String,
+    summary: String,
+    #[serde(default)]
+    primary: bool,
+    #[serde(default, rename = "accessRole")]
+    access_role: String,
+    #[serde(default)]
+    deleted: bool,
 }
 
 #[derive(Debug, Deserialize)]
-struct TaskListsResponse {
+struct CalendarListResponse {
     #[serde(default)]
-    items: Vec<TaskListItem>,
+    items: Vec<CalendarListEntry>,
     #[serde(rename = "nextPageToken")]
     next_page_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
-struct TasksListResponse {
+struct CreatedCalendarResponse {
+    id: String,
     #[serde(default)]
-    items: Vec<RemoteTask>,
+    summary: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawExtendedProperties {
+    #[serde(default)]
+    private: HashMap<String, String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawCalendarEvent {
+    id: String,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    start: Option<CalendarEventDateTime>,
+    #[serde(default)]
+    end: Option<CalendarEventDateTime>,
+    #[serde(default, rename = "extendedProperties")]
+    extended_properties: Option<RawExtendedProperties>,
+    #[serde(default)]
+    updated: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CalendarEventsListResponse {
+    #[serde(default)]
+    items: Vec<RawCalendarEvent>,
     #[serde(rename = "nextPageToken")]
     next_page_token: Option<String>,
 }
 
 #[derive(Clone)]
-pub struct GoogleTasksService {
+pub struct GoogleCalendarService {
     dir: Result<PathBuf, String>,
+    legacy_secret_dir: Option<PathBuf>,
     http: Client,
     lock: Arc<Mutex<()>>,
     api_base_url: String,
     oauth_token_override: Option<String>,
 }
 
-impl GoogleTasksService {
-    pub fn new(dir: Result<PathBuf, String>) -> Self {
+impl GoogleCalendarService {
+    pub fn new(dir: Result<PathBuf, String>, legacy_secret_dir: Option<PathBuf>) -> Self {
         let http = Client::builder()
             .timeout(Duration::from_secs(30))
             .build()
             .expect("HTTPクライアントを初期化できませんでした");
         Self {
             dir,
+            legacy_secret_dir,
             http,
             lock: Arc::new(Mutex::new(())),
-            api_base_url: DEFAULT_TASKS_API_BASE.to_string(),
+            api_base_url: DEFAULT_CALENDAR_API_BASE.to_string(),
             oauth_token_override: None,
         }
     }
 
     #[cfg(test)]
     fn with_endpoints(dir: PathBuf, api_base_url: String, token_url: String) -> Self {
-        let mut service = Self::new(Ok(dir));
+        Self::with_endpoints_and_legacy(dir, None, api_base_url, token_url)
+    }
+
+    #[cfg(test)]
+    fn with_endpoints_and_legacy(
+        dir: PathBuf,
+        legacy_secret_dir: Option<PathBuf>,
+        api_base_url: String,
+        token_url: String,
+    ) -> Self {
+        let mut service = Self::new(Ok(dir), legacy_secret_dir);
         service.api_base_url = api_base_url;
         service.oauth_token_override = Some(token_url);
         service
@@ -218,21 +273,32 @@ impl GoogleTasksService {
     fn base_dir(&self) -> Result<&PathBuf, String> {
         self.dir
             .as_ref()
-            .map_err(|e| format!("Google タスク同期の保存先を確認できません。{e}"))
+            .map_err(|e| format!("Google カレンダー同期の保存先を確認できません。{e}"))
     }
 
     fn file_path(&self, name: &str) -> Result<PathBuf, String> {
         Ok(self.base_dir()?.join(name))
     }
 
-    fn read_client_config(&self) -> Result<ClientConfig, String> {
-        let path = self.file_path(CLIENT_SECRET_FILE)?;
-        if !path.exists() {
-            return Err(
-                "OAuth クライアント JSON が未設定です。「JSON を選択」から client_secret.json を取り込んでください。"
-                    .to_string(),
-            );
+    fn resolve_client_secret_path(&self) -> Result<Option<PathBuf>, String> {
+        let primary = self.file_path(CLIENT_SECRET_FILE)?;
+        if primary.exists() {
+            return Ok(Some(primary));
         }
+        if let Some(ref legacy_dir) = self.legacy_secret_dir {
+            let legacy = legacy_dir.join(CLIENT_SECRET_FILE);
+            if legacy.exists() {
+                return Ok(Some(legacy));
+            }
+        }
+        Ok(None)
+    }
+
+    fn read_client_config(&self) -> Result<ClientConfig, String> {
+        let path = self.resolve_client_secret_path()?.ok_or_else(|| {
+            "OAuth クライアント JSON が未設定です。「JSON を選択」から client_secret.json を取り込んでください。"
+                .to_string()
+        })?;
         let raw = fs::read_to_string(&path)
             .map_err(|e| format!("client_secret.json を読み取れません: {e}"))?;
         parse_client_secret_json(&raw)
@@ -250,56 +316,54 @@ impl GoogleTasksService {
         Ok(serde_json::from_str(&raw).ok())
     }
 
-    fn read_sync_state(&self) -> Result<SyncState, String> {
+    fn read_sync_state(&self) -> Result<CalendarSyncState, String> {
         let path = self.file_path(SYNC_STATE_FILE)?;
         if !path.exists() {
-            return Ok(SyncState::default());
+            return Ok(CalendarSyncState::default());
         }
         let raw = match fs::read_to_string(&path) {
             Ok(text) => text,
-            Err(_) => return Ok(SyncState::default()),
+            Err(_) => return Ok(CalendarSyncState::default()),
         };
         Ok(serde_json::from_str(&raw).unwrap_or_default())
     }
 
-    fn build_status(&self) -> Result<GoogleTasksStatus, String> {
-        let secret_path = self.file_path(CLIENT_SECRET_FILE)?;
-        let client_id_hint = if secret_path.exists() {
-            fs::read_to_string(&secret_path)
+    fn build_status(&self) -> Result<GoogleCalendarStatus, String> {
+        let client_id_hint = match self.resolve_client_secret_path()? {
+            Some(path) => fs::read_to_string(&path)
                 .ok()
                 .and_then(|raw| parse_client_secret_json(&raw).ok())
-                .map(|cfg| mask_client_id(&cfg.client_id))
-        } else {
-            None
+                .map(|cfg| mask_client_id(&cfg.client_id)),
+            None => None,
         };
         let token = self.read_token()?;
         let sync_state = self.read_sync_state()?;
-        // Ignore legacy v1 `days` (e.g. 14) on upgrade so the client migrates to the new default (3).
-        let effective_days = if sync_state.schema_version.unwrap_or(1) >= CURRENT_SCHEMA_VERSION {
-            sync_state.days
-        } else {
-            None
-        };
-        Ok(GoogleTasksStatus {
+        let effective_days =
+            if sync_state.schema_version.unwrap_or(0) >= CURRENT_SCHEMA_VERSION {
+                sync_state.days
+            } else {
+                None
+            };
+        Ok(GoogleCalendarStatus {
             has_client_secret: client_id_hint.is_some(),
             has_token: token.is_some(),
             client_id_hint,
             token_expires_at: token.as_ref().map(|t| t.expires_at),
-            task_list_id: sync_state.task_list_id,
-            task_list_title: sync_state.task_list_title,
+            calendar_id: sync_state.calendar_id,
+            calendar_summary: sync_state.calendar_summary,
             last_synced_at: sync_state.last_synced_at,
-            tracked_count: sync_state.tasks.len(),
+            tracked_count: sync_state.events.len(),
             days: effective_days,
             sync_on_close: sync_state.sync_on_close,
         })
     }
 
-    pub async fn status(&self) -> Result<GoogleTasksStatus, String> {
+    pub async fn status(&self) -> Result<GoogleCalendarStatus, String> {
         let _guard = self.lock.lock().await;
         self.build_status()
     }
 
-    pub async fn import_secret(&self, path: &str) -> Result<GoogleTasksStatus, String> {
+    pub async fn import_secret(&self, path: &str) -> Result<GoogleCalendarStatus, String> {
         let _guard = self.lock.lock().await;
         let raw = fs::read_to_string(path)
             .map_err(|e| format!("選択した JSON ファイルを読み取れません: {e}"))?;
@@ -309,20 +373,22 @@ impl GoogleTasksService {
         self.build_status()
     }
 
-    pub async fn sign_out(&self) -> Result<GoogleTasksStatus, String> {
+    pub async fn sign_out(&self) -> Result<GoogleCalendarStatus, String> {
         let _guard = self.lock.lock().await;
         let path = self.file_path(TOKEN_FILE)?;
         if path.exists() {
-            fs::remove_file(&path).map_err(|e| format!("認証トークンを削除できません: {e}"))?;
+            fs::remove_file(&path)
+                .map_err(|e| format!("認証トークンを削除できません: {e}"))?;
         }
         self.build_status()
     }
 
-    pub async fn reset_state(&self) -> Result<GoogleTasksStatus, String> {
+    pub async fn reset_state(&self) -> Result<GoogleCalendarStatus, String> {
         let _guard = self.lock.lock().await;
         let path = self.file_path(SYNC_STATE_FILE)?;
         if path.exists() {
-            fs::remove_file(&path).map_err(|e| format!("同期状態を初期化できません: {e}"))?;
+            fs::remove_file(&path)
+                .map_err(|e| format!("同期状態を初期化できません: {e}"))?;
         }
         self.build_status()
     }
@@ -331,29 +397,29 @@ impl GoogleTasksService {
         &self,
         sync_on_close: bool,
         days: u32,
-        list_title: &str,
-    ) -> Result<GoogleTasksStatus, String> {
+        calendar_summary: &str,
+    ) -> Result<GoogleCalendarStatus, String> {
         let _guard = self.lock.lock().await;
         if !(1..=180).contains(&days) {
             return Err("同期日数は 1〜180 日の範囲で指定してください。".to_string());
         }
         let mut sync_state = self.read_sync_state()?;
-        let normalized_title = if list_title.trim().is_empty() {
+        let normalized_summary = if calendar_summary.trim().is_empty() {
             "StudyPlan".to_string()
         } else {
-            list_title.trim().to_string()
+            calendar_summary.trim().to_string()
         };
         sync_state.schema_version = Some(CURRENT_SCHEMA_VERSION);
         sync_state.sync_on_close = sync_on_close;
         sync_state.days = Some(days);
-        sync_state.task_list_title = Some(normalized_title);
+        sync_state.calendar_summary = Some(normalized_summary);
         let dest = self.file_path(SYNC_STATE_FILE)?;
         let bytes = serde_json::to_vec_pretty(&sync_state).map_err(|e| e.to_string())?;
         write_atomic(&dest, &bytes)?;
         self.build_status()
     }
 
-    pub async fn authenticate(&self) -> Result<GoogleTasksStatus, String> {
+    pub async fn authenticate(&self) -> Result<GoogleCalendarStatus, String> {
         let _guard = self.lock.lock().await;
         let client = self.read_client_config()?;
         let (code_verifier, code_challenge) = generate_pkce()?;
@@ -447,72 +513,108 @@ impl GoogleTasksService {
 
     pub async fn fetch_snapshot(
         &self,
-        list_title: &str,
+        calendar_summary: &str,
+        time_zone: &str,
         create_if_missing: bool,
-    ) -> Result<RemoteSnapshot, String> {
+        time_min: &str,
+    ) -> Result<CalendarRemoteSnapshot, String> {
         let _guard = self.lock.lock().await;
         let sync_state = self.read_sync_state()?;
-        let lists = self.list_task_lists().await?;
+        let normalized_summary = if calendar_summary.trim().is_empty() {
+            "StudyPlan"
+        } else {
+            calendar_summary.trim()
+        };
+        let normalized_tz = if time_zone.trim().is_empty() {
+            "Asia/Tokyo"
+        } else {
+            time_zone.trim()
+        };
+
+        let calendars = self.list_calendars().await?;
+        let writable_secondary = |c: &&CalendarListEntry| -> bool {
+            !c.deleted
+                && !c.primary
+                && (c.access_role == "owner" || c.access_role == "writer")
+        };
 
         let matched = sync_state
-            .task_list_id
+            .calendar_id
             .as_deref()
-            .and_then(|id| lists.iter().find(|l| l.id == id))
-            .or_else(|| lists.iter().find(|l| l.title == list_title));
+            .and_then(|id| calendars.iter().filter(writable_secondary).find(|c| c.id == id))
+            .or_else(|| {
+                calendars
+                    .iter()
+                    .filter(writable_secondary)
+                    .find(|c| c.summary == normalized_summary)
+            });
 
-        let target_list = match matched {
-            Some(found) => Some((found.id.clone(), found.title.clone())),
+        let target_cal = match matched {
+            Some(found) => Some((found.id.clone(), found.summary.clone())),
             None if create_if_missing => {
-                let created = self.create_task_list(list_title).await?;
-                Some((created.id, created.title))
+                let created = self
+                    .create_secondary_calendar(normalized_summary, normalized_tz)
+                    .await?;
+                let summary = if created.summary.trim().is_empty() {
+                    normalized_summary.to_string()
+                } else {
+                    created.summary
+                };
+                Some((created.id, summary))
             }
             None => None,
         };
 
-        let (task_list_id, task_list_title, tasks) = match target_list {
-            Some((id, title)) => {
-                let tasks = self.list_tasks(&id).await?;
-                (Some(id), Some(title), tasks)
+        let (calendar_id, resolved_summary, events) = match target_cal {
+            Some((id, summary)) => {
+                let events = self.list_calendar_events(&id, time_min).await?;
+                (Some(id), Some(summary), events)
             }
-            None => (None, Some(list_title.to_string()), Vec::new()),
+            None => (None, Some(normalized_summary.to_string()), Vec::new()),
         };
 
-        Ok(RemoteSnapshot {
-            task_list_id,
-            task_list_title,
-            tasks,
+        Ok(CalendarRemoteSnapshot {
+            calendar_id,
+            calendar_summary: resolved_summary,
+            events,
             sync_state,
         })
     }
 
     pub async fn apply_mutations(
         &self,
-        list_id: &str,
-        operations: Vec<TaskMutation>,
-        mut next_sync_state: SyncState,
-    ) -> Result<ApplyMutationsResult, String> {
+        calendar_id: &str,
+        operations: Vec<CalendarEventMutation>,
+        mut next_sync_state: CalendarSyncState,
+    ) -> Result<CalendarApplyMutationsResult, String> {
         let _guard = self.lock.lock().await;
         let mut created_ids = HashMap::new();
 
         for op in operations {
             match op {
-                TaskMutation::Insert {
+                CalendarEventMutation::Insert {
                     key,
-                    title,
-                    due,
-                    notes,
-                    status,
+                    summary,
+                    description,
+                    start,
+                    end,
                 } => {
                     let body = json!({
-                        "title": title,
-                        "due": due,
-                        "notes": notes,
-                        "status": status,
+                        "summary": summary,
+                        "description": description,
+                        "start": event_dt_to_json(&start, false)?,
+                        "end": event_dt_to_json(&end, false)?,
+                        "extendedProperties": {
+                            "private": {
+                                "studyplanKey": key,
+                                "studyplanVersion": "1",
+                            }
+                        }
                     });
                     let created = self
                         .api_json(
                             Method::POST,
-                            &["lists", list_id, "tasks"],
+                            &["calendars", calendar_id, "events"],
                             &[],
                             Some(body),
                             false,
@@ -522,42 +624,48 @@ impl GoogleTasksService {
                         .get("id")
                         .and_then(Value::as_str)
                         .filter(|s| !s.is_empty())
-                        .ok_or_else(|| "作成した Google タスクの ID を取得できませんでした。".to_string())?
+                        .ok_or_else(|| {
+                            "作成した Google カレンダー予定の ID を取得できませんでした。".to_string()
+                        })?
                         .to_string();
-                    if let Some(entry) = next_sync_state.tasks.get_mut(&key) {
-                        entry.task_id = id.clone();
+                    if let Some(entry) = next_sync_state.events.get_mut(&key) {
+                        entry.event_id = id.clone();
                     }
                     created_ids.insert(key, id);
                 }
-                TaskMutation::Patch {
-                    task_id,
-                    title,
-                    due,
-                    notes,
-                    status,
-                    clear_completed,
+                CalendarEventMutation::Patch {
+                    event_id,
+                    key,
+                    summary,
+                    description,
+                    start,
+                    end,
                 } => {
-                    let mut map = Map::new();
-                    map.insert("title".to_string(), Value::String(title));
-                    map.insert("due".to_string(), Value::String(due));
-                    map.insert("notes".to_string(), Value::String(notes));
-                    map.insert("status".to_string(), Value::String(status));
-                    if clear_completed {
-                        map.insert("completed".to_string(), Value::Null);
-                    }
+                    let body = json!({
+                        "summary": summary,
+                        "description": description,
+                        "start": event_dt_to_json(&start, true)?,
+                        "end": event_dt_to_json(&end, true)?,
+                        "extendedProperties": {
+                            "private": {
+                                "studyplanKey": key,
+                                "studyplanVersion": "1",
+                            }
+                        }
+                    });
                     self.api_json(
                         Method::PATCH,
-                        &["lists", list_id, "tasks", &task_id],
+                        &["calendars", calendar_id, "events", &event_id],
                         &[],
-                        Some(Value::Object(map)),
+                        Some(body),
                         false,
                     )
                     .await?;
                 }
-                TaskMutation::Delete { task_id } => {
+                CalendarEventMutation::Delete { event_id } => {
                     self.api_json(
                         Method::DELETE,
-                        &["lists", list_id, "tasks", &task_id],
+                        &["calendars", calendar_id, "events", &event_id],
                         &[],
                         None,
                         true,
@@ -571,7 +679,7 @@ impl GoogleTasksService {
         let bytes = serde_json::to_vec_pretty(&next_sync_state).map_err(|e| e.to_string())?;
         write_atomic(&dest, &bytes)?;
 
-        Ok(ApplyMutationsResult {
+        Ok(CalendarApplyMutationsResult {
             created_ids,
             status: self.build_status()?,
         })
@@ -705,19 +813,25 @@ impl GoogleTasksService {
         Ok(data)
     }
 
-    async fn list_task_lists(&self) -> Result<Vec<TaskListItem>, String> {
+    async fn list_calendars(&self) -> Result<Vec<CalendarListEntry>, String> {
         let mut items = Vec::new();
         let mut page_token: Option<String> = None;
         loop {
-            let mut query: Vec<(&str, String)> = vec![("maxResults", "100".to_string())];
+            let mut query: Vec<(&str, String)> = vec![("maxResults", "250".to_string())];
             if let Some(ref token) = page_token {
                 query.push(("pageToken", token.clone()));
             }
             let val = self
-                .api_json(Method::GET, &["users", "@me", "lists"], &query, None, false)
+                .api_json(
+                    Method::GET,
+                    &["users", "me", "calendarList"],
+                    &query,
+                    None,
+                    false,
+                )
                 .await?;
-            let parsed: TaskListsResponse = serde_json::from_value(val)
-                .map_err(|e| format!("Google タスクリスト一覧の解析に失敗しました: {e}"))?;
+            let parsed: CalendarListResponse = serde_json::from_value(val)
+                .map_err(|e| format!("Google カレンダー一覧の解析に失敗しました: {e}"))?;
             items.extend(parsed.items);
             match parsed.next_page_token {
                 Some(t) if !t.is_empty() => page_token = Some(t),
@@ -727,38 +841,70 @@ impl GoogleTasksService {
         Ok(items)
     }
 
-    async fn create_task_list(&self, title: &str) -> Result<TaskListItem, String> {
+    async fn create_secondary_calendar(
+        &self,
+        summary: &str,
+        time_zone: &str,
+    ) -> Result<CreatedCalendarResponse, String> {
         let val = self
             .api_json(
                 Method::POST,
-                &["users", "@me", "lists"],
+                &["calendars"],
                 &[],
-                Some(json!({ "title": title })),
+                Some(json!({ "summary": summary, "timeZone": time_zone })),
                 false,
             )
             .await?;
         serde_json::from_value(val)
-            .map_err(|e| format!("作成した Google タスクリストの解析に失敗しました: {e}"))
+            .map_err(|e| format!("作成した Google カレンダーの解析に失敗しました: {e}"))
     }
 
-    async fn list_tasks(&self, list_id: &str) -> Result<Vec<RemoteTask>, String> {
+    async fn list_calendar_events(
+        &self,
+        calendar_id: &str,
+        time_min: &str,
+    ) -> Result<Vec<RemoteCalendarEvent>, String> {
         let mut items = Vec::new();
         let mut page_token: Option<String> = None;
         loop {
             let mut query: Vec<(&str, String)> = vec![
-                ("showCompleted", "true".to_string()),
-                ("showHidden", "true".to_string()),
-                ("maxResults", "100".to_string()),
+                ("showDeleted", "false".to_string()),
+                ("singleEvents", "false".to_string()),
+                ("maxResults", "250".to_string()),
             ];
+            if !time_min.trim().is_empty() {
+                query.push(("timeMin", time_min.trim().to_string()));
+            }
             if let Some(ref token) = page_token {
                 query.push(("pageToken", token.clone()));
             }
             let val = self
-                .api_json(Method::GET, &["lists", list_id, "tasks"], &query, None, false)
+                .api_json(
+                    Method::GET,
+                    &["calendars", calendar_id, "events"],
+                    &query,
+                    None,
+                    false,
+                )
                 .await?;
-            let parsed: TasksListResponse = serde_json::from_value(val)
-                .map_err(|e| format!("Google タスク一覧の解析に失敗しました: {e}"))?;
-            items.extend(parsed.items);
+            let parsed: CalendarEventsListResponse = serde_json::from_value(val)
+                .map_err(|e| format!("Google カレンダー予定一覧の解析に失敗しました: {e}"))?;
+            for raw in parsed.items {
+                let studyplan_key = raw
+                    .extended_properties
+                    .and_then(|ep| ep.private.get("studyplanKey").cloned())
+                    .filter(|s| !s.is_empty());
+                items.push(RemoteCalendarEvent {
+                    id: raw.id,
+                    status: raw.status,
+                    summary: raw.summary,
+                    description: raw.description,
+                    start: raw.start,
+                    end: raw.end,
+                    studyplan_key,
+                    updated: raw.updated,
+                });
+            }
             match parsed.next_page_token {
                 Some(t) if !t.is_empty() => page_token = Some(t),
                 _ => break,
@@ -788,13 +934,15 @@ impl GoogleTasksService {
             let res = req
                 .send()
                 .await
-                .map_err(|e| format!("Google Tasks API への接続に失敗しました: {e}"))?;
+                .map_err(|e| format!("Google Calendar API への接続に失敗しました: {e}"))?;
             let status = res.status();
             if status == StatusCode::UNAUTHORIZED && !retried {
                 retried = true;
                 continue;
             }
-            if status == StatusCode::NO_CONTENT || (ignore_not_found && status == StatusCode::NOT_FOUND)
+            if status == StatusCode::NO_CONTENT
+                || (ignore_not_found
+                    && (status == StatusCode::NOT_FOUND || status == StatusCode::GONE))
             {
                 return Ok(Value::Null);
             }
@@ -810,8 +958,32 @@ impl GoogleTasksService {
                     .and_then(Value::as_str)
                     .or_else(|| parsed.get("error_description").and_then(Value::as_str))
                     .unwrap_or("API がエラーを返しました");
+                if status == StatusCode::FORBIDDEN {
+                    let reason = parsed
+                        .pointer("/error/errors/0/reason")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if reason == "accessNotConfigured"
+                        || msg.contains("has not been used")
+                        || msg.contains("is disabled")
+                    {
+                        return Err(
+                            "Google Calendar API が有効になっていません。Google Cloud Console の「API とサービス」から Google Calendar API を有効化してください。"
+                                .to_string(),
+                        );
+                    }
+                    if reason == "insufficientPermissions"
+                        || msg.to_ascii_lowercase().contains("insufficient")
+                        || msg.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT")
+                    {
+                        return Err(
+                            "Google カレンダーのアクセス権限が不足しています。「再認証」ボタンから権限を許可し直してください。"
+                                .to_string(),
+                        );
+                    }
+                }
                 return Err(format!(
-                    "Google Tasks API エラー ({method} /{} -> {}): {msg}",
+                    "Google Calendar API エラー ({method} /{} -> {}): {msg}",
                     segments.join("/"),
                     status.as_u16()
                 ));
@@ -819,6 +991,35 @@ impl GoogleTasksService {
             return Ok(parsed);
         }
     }
+}
+
+fn event_dt_to_json(dt: &CalendarEventDateTime, for_patch: bool) -> Result<Value, String> {
+    let mut map = Map::new();
+    if let Some(ref date_time) = dt.date_time {
+        if !date_time.trim().is_empty() {
+            map.insert("dateTime".to_string(), Value::String(date_time.clone()));
+            if let Some(ref tz) = dt.time_zone {
+                if !tz.trim().is_empty() {
+                    map.insert("timeZone".to_string(), Value::String(tz.clone()));
+                }
+            }
+            if for_patch {
+                map.insert("date".to_string(), Value::Null);
+            }
+            return Ok(Value::Object(map));
+        }
+    }
+    if let Some(ref date) = dt.date {
+        if !date.trim().is_empty() {
+            map.insert("date".to_string(), Value::String(date.clone()));
+            if for_patch {
+                map.insert("dateTime".to_string(), Value::Null);
+                map.insert("timeZone".to_string(), Value::Null);
+            }
+            return Ok(Value::Object(map));
+        }
+    }
+    Err("予定の開始・終了日時が不正です。".to_string())
 }
 
 struct OAuthExchangeError {
@@ -903,11 +1104,11 @@ fn parse_client_secret_json(raw: &str) -> Result<ClientConfig, String> {
 fn build_api_url(base: &str, segments: &[&str], query: &[(&str, String)]) -> Result<Url, String> {
     let trimmed = base.trim_end_matches('/');
     let mut url =
-        Url::parse(trimmed).map_err(|e| format!("Google Tasks API URL が不正です: {e}"))?;
+        Url::parse(trimmed).map_err(|e| format!("Google Calendar API URL が不正です: {e}"))?;
     {
         let mut path_segs = url
             .path_segments_mut()
-            .map_err(|_| "Google Tasks API URL のパスを構築できません。".to_string())?;
+            .map_err(|_| "Google Calendar API URL のパスを構築できません。".to_string())?;
         for seg in segments {
             path_segs.push(seg);
         }
@@ -1110,86 +1311,6 @@ mod tests {
     use hyper::body::Incoming;
     use tokio::sync::Mutex as AsyncMutex;
 
-    #[tokio::test]
-    async fn import_secret_validates_and_masks_client_id() {
-        let dir = tempfile::tempdir().unwrap();
-        let src_dir = tempfile::tempdir().unwrap();
-        let service = GoogleTasksService::new(Ok(dir.path().to_path_buf()));
-
-        let bad_path = src_dir.path().join("bad.json");
-        fs::write(&bad_path, "{ not json").unwrap();
-        assert!(service
-            .import_secret(bad_path.to_str().unwrap())
-            .await
-            .is_err());
-
-        let missing_id_path = src_dir.path().join("no_id.json");
-        fs::write(&missing_id_path, r#"{"installed":{"client_secret":"sec"}}"#).unwrap();
-        assert!(service
-            .import_secret(missing_id_path.to_str().unwrap())
-            .await
-            .is_err());
-
-        let valid_path = src_dir.path().join("client_secret.json");
-        fs::write(
-            &valid_path,
-            r#"{"installed":{"client_id":"1234567890abcdef-xyz.apps.googleusercontent.com","client_secret":"top-secret-value"}}"#,
-        )
-        .unwrap();
-        let status = service
-            .import_secret(valid_path.to_str().unwrap())
-            .await
-            .unwrap();
-        assert!(status.has_client_secret);
-        assert!(!status.has_token);
-        let hint = status.client_id_hint.unwrap();
-        assert_eq!(hint, "1234567890abcdef...");
-        assert!(!hint.contains("apps.googleusercontent.com"));
-    }
-
-    #[tokio::test]
-    async fn pkce_s256_matches_rfc_vector_and_sync_state_resets() {
-        // RFC 7636 Appendix B test vector
-        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-        let expected_challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
-        assert_eq!(pkce_challenge(verifier), expected_challenge);
-
-        let dir = tempfile::tempdir().unwrap();
-        let service = GoogleTasksService::new(Ok(dir.path().to_path_buf()));
-        let mut tasks = HashMap::new();
-        tasks.insert(
-            "2026-12-06|m1|0".to_string(),
-            SyncTaskEntry {
-                task_id: "gt-1".to_string(),
-                last_seen_task_status: "needsAction".to_string(),
-                planned_count: 5,
-                synced_record_ids: vec![],
-            },
-        );
-        let state = SyncState {
-            schema_version: None,
-            task_list_id: Some("list-1".to_string()),
-            task_list_title: Some("StudyPlan".to_string()),
-            last_synced_at: Some("2026-12-06T10:00:00Z".to_string()),
-            days: Some(14),
-            sync_on_close: false,
-            tasks,
-        };
-        write_atomic(
-            &dir.path().join(SYNC_STATE_FILE),
-            &serde_json::to_vec(&state).unwrap(),
-        )
-        .unwrap();
-
-        let status = service.status().await.unwrap();
-        assert_eq!(status.tracked_count, 1);
-        assert_eq!(status.task_list_id.as_deref(), Some("list-1"));
-
-        let reset = service.reset_state().await.unwrap();
-        assert_eq!(reset.tracked_count, 0);
-        assert!(reset.task_list_id.is_none());
-    }
-
     async fn start_mock_google_server<F, Fut>(handler: F) -> (String, oneshot::Sender<()>)
     where
         F: Fn(Request<Bytes>) -> Fut + Send + Sync + 'static,
@@ -1237,7 +1358,106 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fetch_snapshot_retries_401_and_handles_invalid_grant() {
+    async fn import_secret_validates_masks_and_falls_back_to_legacy_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let legacy_dir = tempfile::tempdir().unwrap();
+        let src_dir = tempfile::tempdir().unwrap();
+
+        fs::write(
+            legacy_dir.path().join(CLIENT_SECRET_FILE),
+            r#"{"installed":{"client_id":"legacy1234567890-xyz.apps.googleusercontent.com","client_secret":"legacy-sec"}}"#,
+        )
+        .unwrap();
+
+        let service =
+            GoogleCalendarService::new(Ok(dir.path().to_path_buf()), Some(legacy_dir.path().to_path_buf()));
+
+        // 旧 google-tasks の client_secret.json を読み取り専用で引き継げる
+        let legacy_status = service.status().await.unwrap();
+        assert!(legacy_status.has_client_secret);
+        assert!(!legacy_status.has_token);
+        assert_eq!(
+            legacy_status.client_id_hint.as_deref(),
+            Some("legacy1234567890...")
+        );
+
+        let bad_path = src_dir.path().join("bad.json");
+        fs::write(&bad_path, "{ not json").unwrap();
+        assert!(service
+            .import_secret(bad_path.to_str().unwrap())
+            .await
+            .is_err());
+
+        let missing_id_path = src_dir.path().join("no_id.json");
+        fs::write(&missing_id_path, r#"{"installed":{"client_secret":"sec"}}"#).unwrap();
+        assert!(service
+            .import_secret(missing_id_path.to_str().unwrap())
+            .await
+            .is_err());
+
+        let valid_path = src_dir.path().join("client_secret.json");
+        fs::write(
+            &valid_path,
+            r#"{"installed":{"client_id":"1234567890abcdef-xyz.apps.googleusercontent.com","client_secret":"top-secret-value"}}"#,
+        )
+        .unwrap();
+        let status = service
+            .import_secret(valid_path.to_str().unwrap())
+            .await
+            .unwrap();
+        assert!(status.has_client_secret);
+        let hint = status.client_id_hint.unwrap();
+        assert_eq!(hint, "1234567890abcdef...");
+        assert!(!hint.contains("apps.googleusercontent.com"));
+        // 旧ディレクトリのファイルは変更されない
+        assert!(fs::read_to_string(legacy_dir.path().join(CLIENT_SECRET_FILE))
+            .unwrap()
+            .contains("legacy1234567890"));
+    }
+
+    #[tokio::test]
+    async fn pkce_s256_matches_rfc_vector_and_sync_state_resets() {
+        // RFC 7636 Appendix B test vector
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        let expected_challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+        assert_eq!(pkce_challenge(verifier), expected_challenge);
+
+        let dir = tempfile::tempdir().unwrap();
+        let service = GoogleCalendarService::new(Ok(dir.path().to_path_buf()), None);
+        let mut events = HashMap::new();
+        events.insert(
+            "2026-12-06|m1|0|s1".to_string(),
+            CalendarSyncEventEntry {
+                event_id: "ev-1".to_string(),
+                date: "2026-12-06".to_string(),
+            },
+        );
+        let state = CalendarSyncState {
+            schema_version: Some(CURRENT_SCHEMA_VERSION),
+            calendar_id: Some("cal-1".to_string()),
+            calendar_summary: Some("StudyPlan".to_string()),
+            last_synced_at: Some("2026-12-06T10:00:00Z".to_string()),
+            days: Some(3),
+            sync_on_close: false,
+            events,
+        };
+        write_atomic(
+            &dir.path().join(SYNC_STATE_FILE),
+            &serde_json::to_vec(&state).unwrap(),
+        )
+        .unwrap();
+
+        let status = service.status().await.unwrap();
+        assert_eq!(status.tracked_count, 1);
+        assert_eq!(status.calendar_id.as_deref(), Some("cal-1"));
+
+        let reset = service.reset_state().await.unwrap();
+        assert_eq!(reset.tracked_count, 0);
+        assert!(reset.calendar_id.is_none());
+    }
+
+    #[tokio::test]
+    async fn fetch_snapshot_retries_401_skips_primary_creates_secondary_and_handles_invalid_grant() {
         let dir = tempfile::tempdir().unwrap();
         write_atomic(
             &dir.path().join(CLIENT_SECRET_FILE),
@@ -1258,11 +1478,12 @@ mod tests {
         )
         .unwrap();
 
-        let seen_invalid_grant = Arc::new(AsyncMutex::new(false));
-        let flag = seen_invalid_grant.clone();
+        let created_cal_body = Arc::new(AsyncMutex::new(Option::<Value>::None));
+        let created_ref = created_cal_body.clone();
         let (base, stop_tx) = start_mock_google_server(move |req| {
-            let flag = flag.clone();
+            let created_ref = created_ref.clone();
             async move {
+                let method = req.method().as_str().to_string();
                 let path = req.uri().path().to_string();
                 let auth = req
                     .headers()
@@ -1283,42 +1504,92 @@ mod tests {
                         json!({"access_token":"fresh-access","expires_in":3600,"token_type":"Bearer"}),
                     );
                 }
-                if path == "/tasks/v1/users/@me/lists" {
+                if method == "GET" && path == "/calendar/v3/users/me/calendarList" {
                     if auth != "Bearer fresh-access" {
                         return json_resp(
                             HyperStatus::UNAUTHORIZED,
                             json!({"error":{"code":401,"message":"Invalid Credentials"}}),
                         );
                     }
+                    // 同名でも primary: true なメインカレンダーは候補から除外する
                     return json_resp(
                         HyperStatus::OK,
-                        json!({"items":[{"id":"list-sp","title":"StudyPlan"}]}),
+                        json!({
+                            "items": [
+                                {
+                                    "id": "primary",
+                                    "summary": "StudyPlan",
+                                    "primary": true,
+                                    "accessRole": "owner"
+                                },
+                                {
+                                    "id": "readonly-sub",
+                                    "summary": "StudyPlan",
+                                    "primary": false,
+                                    "accessRole": "reader"
+                                }
+                            ]
+                        }),
                     );
                 }
-                if path == "/tasks/v1/lists/list-sp/tasks" {
+                if method == "POST" && path == "/calendar/v3/calendars" {
+                    let val: Value = serde_json::from_slice(req.body()).unwrap_or(Value::Null);
+                    *created_ref.lock().await = Some(val);
                     return json_resp(
                         HyperStatus::OK,
-                        json!({"items":[{"id":"t1","title":"民法","status":"needsAction"}]}),
+                        json!({"id":"secondary-sp-id","summary":"StudyPlan"}),
                     );
                 }
-                let _ = *flag.lock().await;
+                if method == "GET" && path == "/calendar/v3/calendars/secondary-sp-id/events" {
+                    return json_resp(
+                        HyperStatus::OK,
+                        json!({
+                            "items": [
+                                {
+                                    "id": "ev-1",
+                                    "status": "confirmed",
+                                    "summary": "民法問題集 10問",
+                                    "description": "[studyplan:v2 key=2026-12-09|m1|0|s1]",
+                                    "start": { "dateTime": "2026-12-09T09:00:00+09:00" },
+                                    "end": { "dateTime": "2026-12-09T09:50:00+09:00" },
+                                    "extendedProperties": {
+                                        "private": {
+                                            "studyplanKey": "2026-12-09|m1|0|s1"
+                                        }
+                                    }
+                                }
+                            ]
+                        }),
+                    );
+                }
                 json_resp(HyperStatus::NOT_FOUND, json!({}))
             }
         })
         .await;
 
-        let service = GoogleTasksService::with_endpoints(
+        let service = GoogleCalendarService::with_endpoints(
             dir.path().to_path_buf(),
-            format!("{base}/tasks/v1"),
+            format!("{base}/calendar/v3"),
             format!("{base}/token"),
         );
 
-        let snap = service.fetch_snapshot("StudyPlan", true).await.unwrap();
-        assert_eq!(snap.task_list_id.as_deref(), Some("list-sp"));
-        assert_eq!(snap.tasks.len(), 1);
-        assert_eq!(snap.tasks[0].id, "t1");
+        let snap = service
+            .fetch_snapshot("StudyPlan", "Asia/Tokyo", true, "2026-12-08T00:00:00Z")
+            .await
+            .unwrap();
+        assert_eq!(snap.calendar_id.as_deref(), Some("secondary-sp-id"));
+        assert_eq!(snap.calendar_summary.as_deref(), Some("StudyPlan"));
+        assert_eq!(snap.events.len(), 1);
+        assert_eq!(snap.events[0].id, "ev-1");
+        assert_eq!(
+            snap.events[0].studyplan_key.as_deref(),
+            Some("2026-12-09|m1|0|s1")
+        );
+        let created_payload = created_cal_body.lock().await.clone().unwrap();
+        assert_eq!(created_payload["summary"], "StudyPlan");
+        assert_eq!(created_payload["timeZone"], "Asia/Tokyo");
 
-        // Now force expired refresh_token -> invalid_grant Japanese message
+        // refresh_token 失効時の 7 日間失効案内
         let bad_token = StoredToken {
             access_token: "".to_string(),
             refresh_token: Some("rt-expired".to_string()),
@@ -1333,7 +1604,7 @@ mod tests {
         )
         .unwrap();
         let err = service
-            .fetch_snapshot("StudyPlan", true)
+            .fetch_snapshot("StudyPlan", "Asia/Tokyo", true, "2026-12-08T00:00:00Z")
             .await
             .unwrap_err();
         assert!(err.contains("7 日間"), "actual error: {err}");
@@ -1341,7 +1612,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn apply_mutations_sends_null_completed_and_updates_sync_state() {
+    async fn apply_mutations_patches_null_fields_ignores_410_and_persists_state() {
         let dir = tempfile::tempdir().unwrap();
         write_atomic(
             &dir.path().join(CLIENT_SECRET_FILE),
@@ -1371,126 +1642,219 @@ mod tests {
                 let path = req.uri().path().to_string();
                 let body_val: Value =
                     serde_json::from_slice(req.body()).unwrap_or(Value::Null);
-                captured_ref.lock().await.push((method.clone(), path.clone(), body_val));
-                if method == "POST" && path == "/tasks/v1/lists/list-1/tasks" {
+                captured_ref
+                    .lock()
+                    .await
+                    .push((method.clone(), path.clone(), body_val));
+                if method == "POST" && path == "/calendar/v3/calendars/cal-1/events" {
                     return json_resp(
                         HyperStatus::OK,
-                        json!({"id":"remote-created-1","title":"民訴","status":"needsAction"}),
+                        json!({"id":"remote-ev-created"}),
                     );
                 }
-                if method == "PATCH" && path == "/tasks/v1/lists/list-1/tasks/t-existing" {
+                if method == "PATCH" && path.starts_with("/calendar/v3/calendars/cal-1/events/") {
+                    return json_resp(HyperStatus::OK, json!({"id":"patched"}));
+                }
+                if method == "DELETE" && path == "/calendar/v3/calendars/cal-1/events/ev-gone" {
                     return json_resp(
-                        HyperStatus::OK,
-                        json!({"id":"t-existing","title":"民法","status":"needsAction"}),
+                        HyperStatus::GONE,
+                        json!({"error":{"code":410,"message":"Resource has been deleted"}}),
                     );
-                }
-                if method == "DELETE" && path == "/tasks/v1/lists/list-1/tasks/t-old" {
-                    return Response::builder()
-                        .status(HyperStatus::NO_CONTENT)
-                        .body(Full::new(Bytes::new()))
-                        .unwrap();
                 }
                 json_resp(HyperStatus::NOT_FOUND, json!({}))
             }
         })
         .await;
 
-        let service = GoogleTasksService::with_endpoints(
+        let service = GoogleCalendarService::with_endpoints(
             dir.path().to_path_buf(),
-            format!("{base}/tasks/v1"),
+            format!("{base}/calendar/v3"),
             format!("{base}/token"),
         );
 
-        let mut tasks = HashMap::new();
-        tasks.insert(
-            "2026-12-06|m2|0".to_string(),
-            SyncTaskEntry {
-                task_id: "pending".to_string(),
-                last_seen_task_status: "needsAction".to_string(),
-                planned_count: 3,
-                synced_record_ids: vec![],
+        let mut events = HashMap::new();
+        events.insert(
+            "2026-12-09|m2|0|s1".to_string(),
+            CalendarSyncEventEntry {
+                event_id: "pending".to_string(),
+                date: "2026-12-09".to_string(),
             },
         );
-        let next_state = SyncState {
+        let next_state = CalendarSyncState {
             schema_version: Some(CURRENT_SCHEMA_VERSION),
-            task_list_id: Some("list-1".to_string()),
-            task_list_title: Some("StudyPlan".to_string()),
-            last_synced_at: Some("2026-12-06T12:00:00Z".to_string()),
-            days: Some(14),
+            calendar_id: Some("cal-1".to_string()),
+            calendar_summary: Some("StudyPlan".to_string()),
+            last_synced_at: Some("2026-12-09T09:00:00Z".to_string()),
+            days: Some(3),
             sync_on_close: false,
-            tasks,
+            events,
         };
 
         let ops = vec![
-            TaskMutation::Insert {
-                key: "2026-12-06|m2|0".to_string(),
-                title: "民訴 3問".to_string(),
-                due: "2026-12-06T00:00:00.000Z".to_string(),
-                notes: "[studyplan:v1 key=2026-12-06|m2|0]".to_string(),
-                status: "needsAction".to_string(),
+            CalendarEventMutation::Insert {
+                key: "2026-12-09|m2|0|s1".to_string(),
+                summary: "民訴 3問".to_string(),
+                description: "[studyplan:v2 key=2026-12-09|m2|0|s1]".to_string(),
+                start: CalendarEventDateTime {
+                    date_time: Some("2026-12-09T09:00:00+09:00".to_string()),
+                    date: None,
+                    time_zone: Some("Asia/Tokyo".to_string()),
+                },
+                end: CalendarEventDateTime {
+                    date_time: Some("2026-12-09T09:45:00+09:00".to_string()),
+                    date: None,
+                    time_zone: Some("Asia/Tokyo".to_string()),
+                },
             },
-            TaskMutation::Patch {
-                task_id: "t-existing".to_string(),
-                title: "民法 5問".to_string(),
-                due: "2026-12-06T00:00:00.000Z".to_string(),
-                notes: "[studyplan:v1 key=2026-12-06|m1|0]".to_string(),
-                status: "needsAction".to_string(),
-                clear_completed: true,
+            CalendarEventMutation::Patch {
+                event_id: "ev-to-timed".to_string(),
+                key: "2026-12-09|m1|0|s1".to_string(),
+                summary: "民法 5問".to_string(),
+                description: "[studyplan:v2 key=2026-12-09|m1|0|s1]".to_string(),
+                start: CalendarEventDateTime {
+                    date_time: Some("2026-12-09T10:00:00+09:00".to_string()),
+                    date: None,
+                    time_zone: Some("Asia/Tokyo".to_string()),
+                },
+                end: CalendarEventDateTime {
+                    date_time: Some("2026-12-09T10:50:00+09:00".to_string()),
+                    date: None,
+                    time_zone: Some("Asia/Tokyo".to_string()),
+                },
             },
-            TaskMutation::Delete {
-                task_id: "t-old".to_string(),
+            CalendarEventMutation::Patch {
+                event_id: "ev-to-allday".to_string(),
+                key: "2026-12-09|m3|0|s1".to_string(),
+                summary: "憲法 2問".to_string(),
+                description: "[studyplan:v2 key=2026-12-09|m3|0|s1]".to_string(),
+                start: CalendarEventDateTime {
+                    date_time: None,
+                    date: Some("2026-12-09".to_string()),
+                    time_zone: None,
+                },
+                end: CalendarEventDateTime {
+                    date_time: None,
+                    date: Some("2026-12-10".to_string()),
+                    time_zone: None,
+                },
+            },
+            CalendarEventMutation::Delete {
+                event_id: "ev-gone".to_string(),
             },
         ];
 
         let res = service
-            .apply_mutations("list-1", ops, next_state)
+            .apply_mutations("cal-1", ops, next_state)
             .await
             .unwrap();
         assert_eq!(
-            res.created_ids.get("2026-12-06|m2|0").map(String::as_str),
-            Some("remote-created-1")
+            res.created_ids.get("2026-12-09|m2|0|s1").map(String::as_str),
+            Some("remote-ev-created")
         );
 
         let log = captured.lock().await;
-        assert_eq!(log.len(), 3);
-        let patch_body = &log[1].2;
-        assert!(patch_body.as_object().unwrap().contains_key("completed"));
-        assert!(patch_body["completed"].is_null());
+        assert_eq!(log.len(), 4);
+        assert_eq!(
+            log[0].2["extendedProperties"]["private"]["studyplanKey"],
+            "2026-12-09|m2|0|s1"
+        );
+        // PATCH で時刻ありへ切り替える際は date: null を明示送信
+        assert!(log[1].2["start"].as_object().unwrap().contains_key("date"));
+        assert!(log[1].2["start"]["date"].is_null());
+        assert!(log[1].2["end"]["date"].is_null());
+        // PATCH で終日へ切り替える際は dateTime: null, timeZone: null を明示送信
+        assert!(log[2].2["start"]["dateTime"].is_null());
+        assert!(log[2].2["start"]["timeZone"].is_null());
+        assert!(log[2].2["end"]["dateTime"].is_null());
+        assert!(log[2].2["end"]["timeZone"].is_null());
 
-        let saved: SyncState = serde_json::from_str(
+        let saved: CalendarSyncState = serde_json::from_str(
             &fs::read_to_string(dir.path().join(SYNC_STATE_FILE)).unwrap(),
         )
         .unwrap();
         assert_eq!(
-            saved.tasks.get("2026-12-06|m2|0").unwrap().task_id,
-            "remote-created-1"
+            saved.events.get("2026-12-09|m2|0|s1").unwrap().event_id,
+            "remote-ev-created"
         );
         let _ = stop_tx.send(());
     }
 
     #[tokio::test]
-    async fn update_settings_persists_sync_on_close_without_clobbering_tasks() {
+    async fn update_settings_and_403_errors_preserve_events_and_guide_user() {
         let dir = tempfile::tempdir().unwrap();
-        let service = GoogleTasksService::new(Ok(dir.path().to_path_buf()));
+        write_atomic(
+            &dir.path().join(CLIENT_SECRET_FILE),
+            br#"{"installed":{"client_id":"cid-1","client_secret":"csec-1"}}"#,
+        )
+        .unwrap();
+        let valid_token = StoredToken {
+            access_token: "ok-access".to_string(),
+            refresh_token: Some("rt-ok".to_string()),
+            expires_at: now_millis() + 600_000,
+            scope: DEFAULT_SCOPE.to_string(),
+            token_type: "Bearer".to_string(),
+            obtained_at_ms: now_millis(),
+        };
+        write_atomic(
+            &dir.path().join(TOKEN_FILE),
+            &serde_json::to_vec(&valid_token).unwrap(),
+        )
+        .unwrap();
 
-        let mut tasks = HashMap::new();
-        tasks.insert(
-            "2026-12-08|m1|0".to_string(),
-            SyncTaskEntry {
-                task_id: "existing-task-id".to_string(),
-                last_seen_task_status: "needsAction".to_string(),
-                planned_count: 4,
-                synced_record_ids: vec!["gtask-rec-1".to_string()],
+        let mode = Arc::new(AsyncMutex::new("disabled"));
+        let mode_ref = mode.clone();
+        let (base, stop_tx) = start_mock_google_server(move |_req| {
+            let mode_ref = mode_ref.clone();
+            async move {
+                let current = *mode_ref.lock().await;
+                if current == "disabled" {
+                    return json_resp(
+                        HyperStatus::FORBIDDEN,
+                        json!({
+                            "error": {
+                                "code": 403,
+                                "message": "Google Calendar API has not been used in project 123 before or it is disabled.",
+                                "errors": [{"reason": "accessNotConfigured"}]
+                            }
+                        }),
+                    );
+                }
+                json_resp(
+                    HyperStatus::FORBIDDEN,
+                    json!({
+                        "error": {
+                            "code": 403,
+                            "message": "Request had insufficient authentication scopes.",
+                            "errors": [{"reason": "insufficientPermissions"}]
+                        }
+                    }),
+                )
+            }
+        })
+        .await;
+
+        let service = GoogleCalendarService::with_endpoints(
+            dir.path().to_path_buf(),
+            format!("{base}/calendar/v3"),
+            format!("{base}/token"),
+        );
+
+        let mut events = HashMap::new();
+        events.insert(
+            "2026-12-09|m1|0|s1".to_string(),
+            CalendarSyncEventEntry {
+                event_id: "existing-ev-id".to_string(),
+                date: "2026-12-09".to_string(),
             },
         );
-        let initial = SyncState {
-            schema_version: None,
-            task_list_id: Some("list-existing".to_string()),
-            task_list_title: Some("StudyPlan".to_string()),
-            last_synced_at: Some("2026-12-08T10:00:00Z".to_string()),
-            days: Some(14),
+        let initial = CalendarSyncState {
+            schema_version: Some(CURRENT_SCHEMA_VERSION),
+            calendar_id: Some("cal-existing".to_string()),
+            calendar_summary: Some("StudyPlan".to_string()),
+            last_synced_at: Some("2026-12-09T09:00:00Z".to_string()),
+            days: Some(3),
             sync_on_close: false,
-            tasks,
+            events,
         };
         write_atomic(
             &dir.path().join(SYNC_STATE_FILE),
@@ -1498,27 +1862,44 @@ mod tests {
         )
         .unwrap();
 
-        let legacy_status = service.status().await.unwrap();
-        assert_eq!(legacy_status.days, None);
-
         assert!(service.update_settings(true, 0, "StudyPlan").await.is_err());
 
         let updated = service
-            .update_settings(true, 30, " StudyPlan Custom ")
+            .update_settings(true, 14, " StudyPlan Custom ")
             .await
             .unwrap();
         assert!(updated.sync_on_close);
-        assert_eq!(updated.days, Some(30));
-        assert_eq!(updated.task_list_id.as_deref(), Some("list-existing"));
-        assert_eq!(updated.task_list_title.as_deref(), Some("StudyPlan Custom"));
+        assert_eq!(updated.days, Some(14));
+        assert_eq!(updated.calendar_id.as_deref(), Some("cal-existing"));
+        assert_eq!(
+            updated.calendar_summary.as_deref(),
+            Some("StudyPlan Custom")
+        );
         assert_eq!(
             updated.last_synced_at.as_deref(),
-            Some("2026-12-08T10:00:00Z")
+            Some("2026-12-09T09:00:00Z")
         );
         assert_eq!(updated.tracked_count, 1);
 
-        let snap_status = service.status().await.unwrap();
-        assert!(snap_status.sync_on_close);
-        assert_eq!(snap_status.days, Some(30));
+        let err_disabled = service
+            .fetch_snapshot("StudyPlan", "Asia/Tokyo", true, "2026-12-08T00:00:00Z")
+            .await
+            .unwrap_err();
+        assert!(
+            err_disabled.contains("有効になっていません"),
+            "actual: {err_disabled}"
+        );
+
+        *mode.lock().await = "scope";
+        let err_scope = service
+            .fetch_snapshot("StudyPlan", "Asia/Tokyo", true, "2026-12-08T00:00:00Z")
+            .await
+            .unwrap_err();
+        assert!(
+            err_scope.contains("再認証"),
+            "actual: {err_scope}"
+        );
+
+        let _ = stop_tx.send(());
     }
 }

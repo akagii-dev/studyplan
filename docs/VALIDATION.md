@@ -16,6 +16,13 @@
 
 ## 各版の記録
 
+### v2.7.0（2026-12-09、B650M-PG-LIGHTN）
+
+- Google タスク同期を Google Calendar API v3 片方向同期へ置き換え（`src/domain/googleCalendarSync.ts`・`src/desktopGoogleCalendar.ts`・`src-tauri/src/google_calendar.rs`・`src/components/GoogleCalendarSync.tsx`・`tests/googleCalendarSync.test.ts`）。専用サブカレンダーの保護（`primary` 変更禁止）、開始〜終了時刻付きセッション登録、完了時 `✓ ` 更新、`[studyplan:v2 key=...]` 管理タグ、`syncOnClose`、旧 `google-tasks/client_secret.json` 読取フォールバックを実装。
+- Fresh-UI 全体の整頓・アクセシビリティ刷新（`--control-border` / `--busy-border` の 3:1 以上対比、`--backdrop` / `--shadow-*` トークン化、全画面角丸 2px・最小 12px 統一、700px 以下入力 `max(1rem, 16px)`、テーマ切替時トランジション抑止、`GoogleCalendarSync` のネイティブ `<dialog>`・単一スクロール・フラット階層・通信中進行バー・インライン確認）および桜井 UI 原則の応用（文字サイズ `textScale: 'standard' | 'large'` のモデル／バックアップスキーマ／Rust 境界対応、設定「表示」ライブプレビュー、集中時間プリセット、設定重みづけ、「今日」記録行最優先配置と Fresh-UI 全完了サマリー、スタイル切替待機短縮）を反映。全 7 本の Markdown 文書を同期。
+- `pnpm lan:assets` 成功（261 files）、`pnpm verify` 成功（`eslint --max-warnings 0` 0警告・`tsc --noEmit`・`vitest run` 40ファイル・481件・`vite build`）、`pnpm verify:ui` 成功（80件、`textScale=large` 永続化・設定ライブプレビュー Axe WCAG 2.2 AA 検査含む）、`pnpm demo:smoke` 成功、`cargo test` 成功（49件、新規 Google カレンダーバックエンドテスト5件含む）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）、`cargo build` 成功、`pnpm test:ui` 成功（15件・スキップ0件）。
+- 未実施：配布インストーラー（`StudyPlan-2.7.0-setup.exe`）の隔離アカウントでの起動・インストール試験、実 Google アカウント／実ブラウザーを使った本番環境での OAuth・API E2E 試験（ローカルモックサーバーおよびドメイン・Rust 単体テストで代替検証）、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.6.2（2026-12-08、ThinkPad-E14）
 
 - Google タスクのタイトルを「開始時刻＋教材名＋予定数」のみへ簡素化し、メモ欄を完全空欄に変更（`src/domain/googleTasksSync.ts`・`src/components/GoogleTasksSync.tsx`・`tests/googleTasksSync.test.ts`）。`taskId` ベースの同期追跡と旧 `[studyplan:v1/v2 ...]` マーカー読取互換を維持し、リセット確認ダイアログの案内文を更新。

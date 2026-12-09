@@ -41,9 +41,9 @@ export function LoginBonus({ state, date }: { state: AppState; date: string }) {
               key={day}
               className={`flex min-w-0 -skew-x-[8deg] flex-col items-center gap-0.5 py-2 ${got ? 'bg-band-accent text-band' : isToday ? 'border-2 border-dashed border-band-accent text-on-band' : 'bg-[color-mix(in_oklab,var(--on-band)_12%,transparent)] text-band-muted'}`}
             >
-              <span className="text-[11px]">{weekdays[weekday(day)]}</span>
+              <span className="text-[12px]">{weekdays[weekday(day)]}</span>
               <span className="font-display font-black italic text-[18px] tabular-nums">{Number(day.slice(8))}</span>
-              <span aria-hidden="true" className="font-display font-black italic text-[11px]">{got ? `+${LOGIN_POINTS}` : isToday ? 'TODAY' : '·'}</span>
+              <span aria-hidden="true" className="font-display font-black italic text-[12px]">{got ? `+${LOGIN_POINTS}` : isToday ? 'TODAY' : '·'}</span>
               {status && <span className="sr-only">{status}</span>}
             </li>
           );

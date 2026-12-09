@@ -10,10 +10,10 @@ import {
 
 /** Desktop process controls only. Credentials never enter AppState or browser storage. *//** A labelled value with its copy button. */
 const field =
-  'grid min-w-0 gap-2 [&>label]:font-[650] [&_button]:[justify-self:start]';
+  'grid min-w-0 gap-2 [&>label]:font-semibold [&_button]:[justify-self:start]';
 /** Read-only address or key, selectable for copying. */
 const valueText =
-  'w-full resize-y rounded-[8px] border border-control bg-surface px-2.5 py-2 text-ink [font:16px/1.5_Consolas,monospace] wrap-anywhere';
+  'w-full resize-y rounded-control border border-control bg-surface px-2.5 py-2 text-ink [font:16px/1.5_Consolas,monospace] wrap-anywhere';
 
 export function LanSharing() {
   const [status, setStatus] = useState<DesktopLanStatus | null>(null);
@@ -127,7 +127,7 @@ export function LanSharing() {
 
   return (
     <details className="card lan-sharing [&_button]:min-h-11 [&_select]:min-h-11">
-      <summary className="cursor-pointer text-[16px] font-[650]">LAN公開 <span className="ms-2 text-[14px] font-normal" role="status">{statusLabel}</span></summary>
+      <summary className="cursor-pointer text-[16px] font-semibold">LAN公開 <span className="ms-2 text-[14px] font-normal" role="status">{statusLabel}</span></summary>
       <div className="mt-4 grid gap-4 [&_p]:m-0 [&_p]:wrap-anywhere" aria-busy={pending !== null}>
         <p id="lan-sharing-warning" className="text-warning">
           <strong>注意：</strong>同じWi-Fiの信頼できる端末で使用してください。HTTP通信は暗号化されません。
@@ -142,7 +142,7 @@ export function LanSharing() {
             </p>
             {connectionLink && (
               <figure className="m-0 grid gap-2 [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-full">
-                <figcaption className="font-[650]">スマホで接続（APIキー付き）</figcaption>
+                <figcaption className="font-semibold">スマホで接続（APIキー付き）</figcaption>
                 <QRCodeSVG value={connectionLink} size={240} level="M" marginSize={4}
                   bgColor="#ffffff" fgColor="#000000" role="img"
                   aria-label="LAN接続用QRコード" aria-describedby="lan-sharing-key-warning" />
@@ -182,7 +182,7 @@ export function LanSharing() {
                 <option value="">選択してください</option>
                 {status.addresses.map((candidate) => <option key={candidate.address} value={candidate.address}>{lanAddressLabel(candidate)}</option>)}
               </select>
-              {selectedCandidate && <output className="lan-sharing-selection hidden wrap-anywhere @max-[700px]:block" htmlFor="lan-sharing-address" aria-label="選択中のLAN公開先">
+              {selectedCandidate && <output className="lan-sharing-selection hidden wrap-anywhere @max-[700px]:block max-[700px]:text-[max(1rem,16px)]" htmlFor="lan-sharing-address" aria-label="選択中のLAN公開先">
                 {lanAddressLabel(selectedCandidate)}
               </output>}
             </div>

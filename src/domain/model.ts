@@ -249,6 +249,8 @@ export interface AppState {
   appearance?: 'light' | 'dark' | 'system';
   /** Look of the app: the plain Fresh UI (default) or the game UI with its rewards. Display only. */
   uiStyle?: 'fresh' | 'game';
+  /** Base text size: standard (14px) or large (16px). Display only. */
+  textScale?: 'standard' | 'large';
   sidebarCollapsed?: boolean;
   windowSize?: WindowSize;
   calendarDensity?: Partial<Record<CalendarView, CalendarDensity>>;
@@ -364,6 +366,7 @@ export function resetSetup(state: AppState, all = false): AppState {
     theme: state.theme,
     appearance: state.appearance,
     uiStyle: state.uiStyle,
+    textScale: state.textScale,
     // The phone keeps its passcode across a reset, so the app must keep it too.
     screenTime: state.screenTime,
     sidebarCollapsed: state.sidebarCollapsed,

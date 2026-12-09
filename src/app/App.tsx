@@ -304,20 +304,23 @@ export default function App() {
           aria-modal="true"
           aria-label={
             closing === 'syncing'
-              ? 'Google タスクと同期して終了'
+              ? 'Google カレンダーと同期して終了'
               : closing
                 ? '保存して終了'
                 : 'データの復元'
           }
         >
-          <section className="card">
+          <section>
             <h2>
               {closing === 'syncing'
-                ? 'Google タスクと同期してから終了します…'
+                ? 'Google カレンダーへ同期してから終了します…'
                 : closing
                   ? '保存してから終了します…'
                   : 'データを復元しています…'}
             </h2>
+            <div aria-hidden="true" className="mt-3 h-0.5 w-full overflow-hidden bg-line">
+              <span className="block h-full w-1/3 animate-curtain-bar bg-accent motion-reduce:w-full motion-reduce:animate-none" />
+            </div>
           </section>
         </div>
       )}
@@ -328,9 +331,9 @@ export default function App() {
           aria-modal="true"
           aria-label="終了時の同期に失敗しました"
         >
-          <section className="card rounded-card border border-line bg-surface p-5 text-ink shadow-[0_12px_32px_#0004]">
-            <h2>終了時の Google タスク同期に失敗しました</h2>
-            <p className="m-0 mb-3 text-ink">StudyPlan 本体の学習データは保存済みです。</p>
+          <section>
+            <h2>終了時のGoogleカレンダー同期に失敗しました</h2>
+            <p className="m-0 mb-3 text-ink">StudyPlan本体の学習データは保存済みです。</p>
             <p className="error m-0 mb-3 whitespace-pre-wrap" role="alert">
               {closeSyncError}
             </p>
@@ -537,7 +540,7 @@ export default function App() {
             )}
             {page === 'replan' && <Replan {...props} onCalendar={() => setPage('calendar')} onFuture={() => setPage('future')} />}{' '}
             {['availability', 'focus'].includes(page) && (
-              <div className="mt-2.5 flex flex-wrap items-center justify-end gap-3 [&>span]:mr-auto [&>span]:text-[11px] [&>span]:text-muted">
+              <div className="mt-2.5 flex flex-wrap items-center justify-end gap-3 [&>span]:me-auto [&>span]:text-[12px] [&>span]:text-muted">
                 <span>設定の変更は保存済みの計画を自動で書き換えません。</span>
                 <button data-submit className="primary" onClick={generate}>
                   設定から計画案を作成

@@ -10,7 +10,7 @@ import { Page } from './navigation';
 import { useGameUi } from './uiStyle';
 /** Status of the adjustment after a record. */
 const adjustmentNote =
-  'daily-adjustment mb-4 rounded-[8px] bg-soft px-3.5 py-2.5';
+  'daily-adjustment mb-4 rounded-card bg-soft px-3.5 py-2.5';
 
 export function Dashboard({
   state,
@@ -54,11 +54,6 @@ export function Dashboard({
         </div>
       )}
       <section className="card dashboard-today max-w-[900px] pt-3">
-        <div className="dashboard-today-actions mb-4">
-          <button type="button" onClick={() => navigate('today')}>
-            今日のスケジュール
-          </button>
-        </div>
         <TodayRecorder state={state} update={update} target={recordTarget} />
         {reviews.length > 0 && (
           <div className="daily-reviews mt-3.5 border-t border-line">
@@ -70,6 +65,11 @@ export function Dashboard({
             ))}
           </div>
         )}
+        <div className="dashboard-today-actions mt-4 flex justify-end">
+          <button type="button" onClick={() => navigate('today')}>
+            今日のスケジュール
+          </button>
+        </div>
       </section>
       {game && <>
         <LoginBonus state={state} date={today()} />

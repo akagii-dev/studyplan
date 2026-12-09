@@ -3484,7 +3484,7 @@ dependencies = [
 
 [[package]]
 name = "studyplan"
-version = "2.6.2"
+version = "2.7.0"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",

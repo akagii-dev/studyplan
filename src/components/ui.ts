@@ -8,7 +8,7 @@ export const choices = 'choices flex flex-wrap gap-2 [&_button]:min-w-10';
 
 /** Large option buttons, such as the buffer percentages. */
 export const choicesLarge =
-  'choices large my-[22px] flex flex-wrap gap-2 [&_button]:min-h-20 [&_button]:min-w-[95px] [&_button]:flex-col [&_button]:text-[20px] [&_small]:text-[10px]';
+  'choices large my-[22px] flex flex-wrap gap-2 [&_button]:min-h-20 [&_button]:min-w-[95px] [&_button]:flex-col [&_button]:text-[20px] [&_small]:text-[12px]';
 
 /** A vertical list of answer buttons in the guided questions. */
 export const wizardOptions =
@@ -16,7 +16,7 @@ export const wizardOptions =
 
 /** The box that repeats the answers before they are saved. */
 export const answerSummary =
-  'mb-[22px] rounded-[9px] border border-line bg-soft px-6 py-[21px] [&_.row]:px-0 [&_.row]:py-[9px] [&_.row]:text-[13px] [&_h3]:text-[17px] [&_input]:max-w-[155px] [&_input]:p-[7px] [&_p]:mx-0 [&_p]:my-2 [&_p]:text-[13px]';
+  'mb-[22px] rounded-card border border-line bg-soft px-6 py-[21px] [&_.row]:px-0 [&_.row]:py-[9px] [&_.row]:text-[13px] [&_h3]:text-[17px] [&_input]:max-w-[155px] [&_input]:p-[7px] [&_p]:mx-0 [&_p]:my-2 [&_p]:text-[13px]';
 
 /** One guided question: title, answer and footer stacked to fill the card. */
 export const questionCard =
@@ -24,14 +24,14 @@ export const questionCard =
 
 /** Back and next buttons under a question; the back button is a quiet text button. */
 export const questionFooter =
-  'question-footer mt-auto flex justify-between border-t border-t-line pt-[22px] [&>button:first-child]:pl-0 [&>button:first-child:enabled]:border-transparent [&>button:first-child:enabled]:bg-transparent [&>button:first-child:enabled]:text-muted';
+  'question-footer mt-auto flex justify-between border-t border-t-line pt-[22px] [&>button:first-child]:ps-0 [&>button:first-child:enabled]:border-transparent [&>button:first-child:enabled]:bg-transparent [&>button:first-child:enabled]:text-muted';
 
 /** Two columns, the second narrower; one column in a narrow container. */
 export const split =
   'split grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-[26px] [align-items:start] max-[1150px]:gap-[18px] @max-[680px]:grid-cols-[minmax(0,1fr)]';
 
 /** A small count or kind label. */
-export const badge = 'badge rounded-[4px] bg-soft px-[7px] py-[3px] text-[10px] text-muted';
+export const badge = 'badge rounded-card bg-soft px-[7px] py-[3px] text-[12px] text-muted';
 
 /** A checkbox with its label on one line. */
 export const check = 'check flex items-center gap-2.5 text-[12px]';
@@ -51,13 +51,13 @@ export const confirmCheck = 'my-4 flex items-center gap-2.5 [&_input]:w-auto';
 
 /** Registration status text; `statusBox` adds the frame when it is not inside a card. */
 export const statusText = 'mb-[1.4rem] [&_h3]:mt-0 [&_p]:mx-0 [&_p]:mt-[0.65rem] [&_p]:mb-[1rem]';
-export const statusBox = `rounded-[16px] border border-line bg-surface p-[1.2rem] ${statusText}`;
+export const statusBox = `rounded-card border border-line bg-surface p-[1.2rem] ${statusText}`;
 
 /** The weekly class timetable: heading row, period labels and day buttons. */
 export const timetableGrid =
-  'timetable mx-0 mt-[15px] mb-[25px] grid items-center text-center @max-[680px]:overflow-x-auto [&>b]:text-[12px] [&>b]:font-normal [&>div:first-child]:text-[11px] [&>div:first-child]:text-muted';
+  'timetable mx-0 mt-[15px] mb-[25px] grid items-center text-center @max-[680px]:overflow-x-auto [&>b]:text-[12px] [&>b]:font-normal [&>div:first-child]:text-[12px] [&>div:first-child]:text-muted';
 export const timetableRow =
-  'timetable-row contents [&>button]:h-[45px] [&>button]:bg-surface [&>button]:text-muted [&>button.class-selected]:border-2 [&>button.class-selected]:border-[var(--busy-border)] [&>button.class-selected]:bg-[var(--busy-bg)] [&>button.class-selected]:text-[var(--busy-ink)] [&>button.class-selected_small]:block [&>button.class-selected_small]:text-[10px] [&>button.class-selected_small]:text-[var(--busy-muted)] [&>button:hover:enabled]:border-ink [&>button:hover:enabled]:bg-soft [&>label]:flex [&>label]:items-center [&>label]:gap-2 [&>label]:text-[11px] [&>label]:whitespace-nowrap [&>label_input]:px-1.5 [&>label_input]:py-[7px]';
+  'timetable-row contents [&>button]:h-[45px] [&>button]:bg-surface [&>button]:text-muted [&>button.class-selected]:border-2 [&>button.class-selected]:border-[var(--busy-border)] [&>button.class-selected]:bg-[var(--busy-bg)] [&>button.class-selected]:text-[var(--busy-ink)] [&>button.class-selected_small]:block [&>button.class-selected_small]:text-[12px] [&>button.class-selected_small]:text-[var(--busy-muted)] [&>button:hover:enabled]:border-ink [&>button:hover:enabled]:bg-soft [&>label]:flex [&>label]:items-center [&>label]:gap-2 [&>label]:text-[12px] [&>label]:whitespace-nowrap [&>label_input]:px-1.5 [&>label_input]:py-[7px]';
 
 /** Tinted exam background surfaces for calendar items using `--exam-color` while preserving WCAG AA contrast. */
 export const examSurface =

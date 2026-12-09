@@ -49,6 +49,14 @@ test('画面のスタイルはロード画面を挟んで切り替えて保存�
   await expect(page.locator('html')).toHaveAttribute('data-ui', 'fresh');
   await expect(curtain).toBeHidden();
   expect(await stored(page)).toBe('fresh');
+  const textScaleSelect = page.getByLabel('文字サイズ');
+  await textScaleSelect.selectOption('large');
+  await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'large');
+  expect((await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-text-scale', 'large');
+  await nav.getByRole('button', { name: '設定' }).click();
+  await expect(page.getByLabel('文字サイズ')).toHaveValue('large');
   await nav.getByRole('button', { name: '今日' }).click();
   await expect(page.getByRole('heading', { name: 'ログインボーナス' })).toHaveCount(0);
 });

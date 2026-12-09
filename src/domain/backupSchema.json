@@ -60,35 +60,38 @@
         "uiStyle": {
           "$ref": "#/$defs/__schema42"
         },
-        "screenTime": {
+        "textScale": {
           "$ref": "#/$defs/__schema43"
         },
-        "dayOffsets": {
+        "screenTime": {
           "$ref": "#/$defs/__schema44"
         },
-        "sidebarCollapsed": {
+        "dayOffsets": {
           "$ref": "#/$defs/__schema45"
         },
-        "windowSize": {
+        "sidebarCollapsed": {
           "$ref": "#/$defs/__schema46"
         },
-        "calendarDensity": {
+        "windowSize": {
           "$ref": "#/$defs/__schema47"
         },
-        "ignoredWarnings": {
+        "calendarDensity": {
           "$ref": "#/$defs/__schema48"
         },
-        "warningExpanded": {
+        "ignoredWarnings": {
           "$ref": "#/$defs/__schema49"
         },
-        "studyNote": {
+        "warningExpanded": {
           "$ref": "#/$defs/__schema50"
         },
-        "settingsUpdatedAt": {
+        "studyNote": {
           "$ref": "#/$defs/__schema51"
         },
-        "rewards": {
+        "settingsUpdatedAt": {
           "$ref": "#/$defs/__schema52"
+        },
+        "rewards": {
+          "$ref": "#/$defs/__schema53"
         },
         "resetBackup": {
           "type": "object",
@@ -132,35 +135,38 @@
             "uiStyle": {
               "$ref": "#/$defs/__schema42"
             },
-            "screenTime": {
+            "textScale": {
               "$ref": "#/$defs/__schema43"
             },
-            "dayOffsets": {
+            "screenTime": {
               "$ref": "#/$defs/__schema44"
             },
-            "sidebarCollapsed": {
+            "dayOffsets": {
               "$ref": "#/$defs/__schema45"
             },
-            "windowSize": {
+            "sidebarCollapsed": {
               "$ref": "#/$defs/__schema46"
             },
-            "calendarDensity": {
+            "windowSize": {
               "$ref": "#/$defs/__schema47"
             },
-            "ignoredWarnings": {
+            "calendarDensity": {
               "$ref": "#/$defs/__schema48"
             },
-            "warningExpanded": {
+            "ignoredWarnings": {
               "$ref": "#/$defs/__schema49"
             },
-            "studyNote": {
+            "warningExpanded": {
               "$ref": "#/$defs/__schema50"
             },
-            "settingsUpdatedAt": {
+            "studyNote": {
               "$ref": "#/$defs/__schema51"
             },
-            "rewards": {
+            "settingsUpdatedAt": {
               "$ref": "#/$defs/__schema52"
+            },
+            "rewards": {
+              "$ref": "#/$defs/__schema53"
             }
           },
           "required": [
@@ -173,7 +179,7 @@
             "proposal"
           ],
           "additionalProperties": {
-            "$ref": "#/$defs/__schema54"
+            "$ref": "#/$defs/__schema55"
           }
         }
       },
@@ -187,7 +193,7 @@
         "proposal"
       ],
       "additionalProperties": {
-        "$ref": "#/$defs/__schema54"
+        "$ref": "#/$defs/__schema55"
       }
     }
   },
@@ -2070,6 +2076,13 @@
       ]
     },
     "__schema43": {
+      "type": "string",
+      "enum": [
+        "standard",
+        "large"
+      ]
+    },
+    "__schema44": {
       "type": "object",
       "properties": {
         "enabled": {
@@ -2098,7 +2111,7 @@
       ],
       "additionalProperties": false
     },
-    "__schema44": {
+    "__schema45": {
       "type": "object",
       "propertyNames": {
         "$ref": "#/$defs/__schema2"
@@ -2124,10 +2137,10 @@
         }
       }
     },
-    "__schema45": {
+    "__schema46": {
       "type": "boolean"
     },
-    "__schema46": {
+    "__schema47": {
       "type": "object",
       "properties": {
         "width": {
@@ -2147,7 +2160,7 @@
       ],
       "additionalProperties": false
     },
-    "__schema47": {
+    "__schema48": {
       "type": "object",
       "properties": {
         "month": {
@@ -2177,7 +2190,7 @@
       },
       "additionalProperties": false
     },
-    "__schema48": {
+    "__schema49": {
       "type": "object",
       "propertyNames": {
         "$ref": "#/$defs/__schema3"
@@ -2205,7 +2218,7 @@
         "additionalProperties": false
       }
     },
-    "__schema49": {
+    "__schema50": {
       "type": "object",
       "propertyNames": {
         "$ref": "#/$defs/__schema3"
@@ -2214,7 +2227,7 @@
         "type": "boolean"
       }
     },
-    "__schema50": {
+    "__schema51": {
       "type": "object",
       "properties": {
         "nextTerm": {
@@ -2232,10 +2245,10 @@
       ],
       "additionalProperties": false
     },
-    "__schema51": {
+    "__schema52": {
       "$ref": "#/$defs/__schema0"
     },
-    "__schema52": {
+    "__schema53": {
       "type": "object",
       "properties": {
         "since": {
@@ -2245,7 +2258,7 @@
           "maxItems": 200000,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema53"
+            "$ref": "#/$defs/__schema54"
           }
         }
       },
@@ -2255,7 +2268,7 @@
       ],
       "additionalProperties": false
     },
-    "__schema53": {
+    "__schema54": {
       "type": "object",
       "properties": {
         "kind": {
@@ -2289,6 +2302,6 @@
       ],
       "additionalProperties": false
     },
-    "__schema54": {}
+    "__schema55": {}
   }
 }

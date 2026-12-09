@@ -361,6 +361,7 @@ const state = z.looseObject({
   theme: z.enum(['mint', 'sky', 'lime']).optional(),
   appearance: z.enum(['light', 'dark', 'system']).optional(),
   uiStyle: z.enum(['fresh', 'game']).optional(),
+  textScale: z.enum(['standard', 'large']).optional(),
   screenTime: z
     .object({
       enabled: z.boolean(),

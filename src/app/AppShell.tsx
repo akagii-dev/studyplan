@@ -22,8 +22,8 @@ const gameNavButton = (active: boolean, index: number) =>
       ? 'active scale-115 font-display font-black italic text-band before:bg-surface before:shadow-[4px_4px_0_var(--accent)] hover:enabled:text-band'
       : 'font-display font-black italic text-on-band hover:enabled:before:bg-accent'}`;
 const errorBanner = (game: boolean) => game
-  ? 'border-l-8 border-error-line bg-error-bg p-3 text-[13px] font-bold whitespace-pre-line text-on-error-bg'
-  : 'rounded-[7px] border border-error-line bg-error-bg p-3 text-[12px] whitespace-pre-line text-error';
+  ? 'border-s-8 border-error-line bg-error-bg p-3 text-[13px] font-bold whitespace-pre-line text-on-error-bg'
+  : 'rounded-card border border-error-line bg-error-bg p-3 text-[12px] whitespace-pre-line text-error';
 
 /** Game UI ransom-note title: each character cut out on its own plate, as in the game's menus. */
 const cutouts = [
@@ -73,16 +73,26 @@ export function AppShell({
 }) {
   const pageHeading = useRef<HTMLHeadingElement>(null);
   const keyboardInput = useRef(false);
+  const themeInitialized = useRef(false);
   const [keyboardNavigation, setKeyboardNavigation] = useState(false);
   const navigationPage = page === 'calendar' ? 'future' : page;
   const active = { name: pageNames[page] };
   const game = state?.uiStyle === 'game';
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = state?.theme ?? 'mint';
-    document.documentElement.dataset.ui = game ? 'game' : 'fresh';
+    const suppressTransitions = (applyChange: () => void) => {
+      const style = document.createElement('style');
+      style.textContent = '*, *::before, *::after { transition: none !important; }';
+      document.head.appendChild(style);
+      applyChange();
+      void document.documentElement.offsetHeight;
+      requestAnimationFrame(() => style.remove());
+    };
     const preference = state?.appearance ?? 'light';
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
+      document.documentElement.dataset.theme = state?.theme ?? 'mint';
+      document.documentElement.dataset.ui = game ? 'game' : 'fresh';
+      document.documentElement.dataset.textScale = state?.textScale ?? 'standard';
       document.documentElement.dataset.appearance =
         preference === 'system' ? (media.matches ? 'dark' : 'light') : preference;
       document
@@ -92,10 +102,16 @@ export function AppShell({
           getComputedStyle(document.documentElement).getPropertyValue('--page').trim(),
         );
     };
-    apply();
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
-  }, [state?.theme, state?.appearance, game]);
+    if (themeInitialized.current) {
+      suppressTransitions(apply);
+    } else {
+      apply();
+      themeInitialized.current = true;
+    }
+    const onSystemChange = () => suppressTransitions(apply);
+    media.addEventListener('change', onSystemChange);
+    return () => media.removeEventListener('change', onSystemChange);
+  }, [state?.theme, state?.appearance, state?.textScale, game]);
   useLayoutEffect(() => {
     // Pointer navigation keeps focus in place; keyboard navigation restores its destination.
     const focusNavigation = keyboardInput.current;

@@ -106,21 +106,29 @@ Desktopの通常保存・復元はバックアップと同じスキーマ・参�
 | ファイル                             | 責任                                                                                   |
 | ------------------------------------ | -------------------------------------------------------------------------------------- |
 | `src/app/App.tsx`                    | 画面・プロバイダーの組み立て、画面間の操作の接続                                       |
-| `src/app/AppShell.tsx`               | 上部タブ（狭幅は下部タブ）、見出し、保存状態表示、配色、入力方法に応じた画面移動時のフォーカス                         |
+| `src/app/AppShell.tsx`               | 上部タブ（狭幅は下部タブ）、見出し、保存状態表示、配色・文字サイズ反映と切替時トランジション抑止、入力方法に応じた画面移動時のフォーカス |
 | `src/app/navigation.ts`              | ページ型とナビゲーション定義                                                           |
-| `src/app/Dashboard.tsx`              | ホームの表示                                                                           |
-| `src/hooks/usePersistentAppState.ts` | SQLite読込、保存キュー、リビジョン競合、保存失敗後の再読込、復元、保存完了を待つ書出し |
+| `src/app/Dashboard.tsx`              | ホームの表示（記録行最優先配置）                                                       |
+| `src/hooks/usePersistentAppState.ts` | SQLite読込、保存キュー、リビジョン競合、保存失敗後の再読込、復元、保存完了を待つ書出し（終了時Googleカレンダー自動同期の連携を含む） |
 | `src/hooks/useCloseAfterSave.ts`     | サイズを含む未完了の保存を待ってウィンドウを閉じる処理                                 |
 | `src-tauri/src/window_state.rs`      | ネイティブのサイズ・最大化状態の監視、終了前保存、表示前の復元と作業領域への補正       |
+| `src/domain/googleCalendarSync.ts`   | Googleカレンダー片方向同期向けの予定抽出・時刻整形・管理タグ差分計算（純粋処理）       |
+| `src/desktopGoogleCalendar.ts`       | GoogleカレンダーTauriコマンド境界と直列化同期実行                                      |
+| `src/components/GoogleCalendarSync.tsx` | Googleカレンダー同期設定・プレビュー・実行モーダル（ネイティブ`<dialog>`・単一スクロール・インライン確認） |
+| `src-tauri/src/google_calendar.rs`   | Windows専用Google Calendar API v3（OAuth 2.0 + PKCE・専用サブカレンダー作成/更新・旧`google-tasks`設定引継ぎフォールバック） |
 | `src/store.ts`                       | 保存方式の境界（Tauriコマンド・LANのHTTP・公開デモのlocalStorage）。競合判定と差分コミット |
 | `src/demoStore.ts`                   | 公開デモだけで使うlocalStorageのリビジョン付き保存                                     |
-| `src/index.css`, `src/styles/*.css`, `src/components/ui.ts` | スタイルはTailwindのみ。画面ごとの見た目はJSXのユーティリティ、複数画面で繰り返す並びは`ui.ts`の定数、色の変数（tokens）と要素の初期値（base）はbase層、多数の画面で使う部品（card・primary・actions・error など）と操作状態はcomponents層。新しい画面用の指定をCSSファイルへ追加しない |
+| `src/index.css`, `src/styles/*.css`, `src/components/ui.ts` | スタイルはTailwindのみ。画面ごとの見た目はJSXのユーティリティ、複数画面で繰り返す並びは`ui.ts`の定数、色の変数・文字サイズ倍率（`--text-scale`）・暗幕/影トークン（tokens）と要素の初期値（base）はbase層、多数の画面で使う部品（card・primary・actions・error など）と操作状態はcomponents層。新しい画面用の指定をCSSファイルへ追加しない |
 
 画面は `state` と `update` を受け取る。SQLiteのリビジョンや保存キューを画面ごとに持たない。更新は直ちに画面へ反映し、保存は順序を保つ。Desktopの`store.ts`は保存済みの版を基準に、履歴は参照・他の項目は内容で比べた差分だけを`commit_state`へ送る。失敗時は以降の保存世代を無効にし、SQLiteの正本を読み直す。保存・復元・バックアップ・ウィンドウ状態のTauriコマンドはasyncで、SQLiteとファイルの処理を`spawn_blocking`の専用スレッドで実行する。復旧未確認中や復元中の編集を防ぐ。これらの処理は分割前と同じ契約を保つ。
 
 ウィンドウサイズと最大化状態はRustで監視し、通常終了要求時に最新値を同じSQLiteのdesktop_windowテーブルへ保存する。画面表示前に復元するためReactの読込・再描画には依存しない。学習データのAppState・revision・auditは更新しない。旧windowSizeは初回の引継ぎだけに使用し、新しい表示設定は教材・進捗のバックアップ復元や全初期化に影響されない。終了用フックはネイティブのサイズ保存を確認してから、従来の学習データ保存待機を続ける。追加プラグインは使用しない。
 
 SQLiteの監査履歴は完全な保存状態を残し、自動削除しない。長期運用の容量増加は未測定であり、UI簡素化のために履歴を削らない。
+
+Windowsアプリの設定から任意のGoogleカレンダー片方向同期を利用する場合も、OAuthクライアント設定・トークン・同期対象カレンダーIDおよび同期履歴はSQLite・バックアップ・`AppState`外の専用フォルダ（`{appDataDir}/google-calendar/`、初回読取時は旧 `{appDataDir}/google-tasks/client_secret.json` を読み取り専用フォールバック）に分離し、メインカレンダー（`primary`）への作成・更新・削除を禁止する。未設定・未操作時は外部通信を行わない。
+
+表示設定（`theme`・`appearance`・`uiStyle`・`textScale`）は計画条件や設定更新日時に依存しない表示専用状態として `AppState` / `backupSchema` で検証し、`backup.rs::check_commit` では旧不正データの修復中も更新を許可し、`resetSetup(..., true)` で引き継ぐ。
 
 公開デモはViteの`demo`モードのビルドだけで有効にする。`store.ts`の境界でlocalStorageへ切り替え、画面や計画計算へ保存方式の分岐を持ち込まない。GitHub Pagesの静的ファイル以外にサーバーを持たず、バックアップなどの書き出し機能はデモUIから除外する。通常ビルドとTauriビルドはこの分岐を通らない。
 

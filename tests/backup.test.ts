@@ -125,6 +125,22 @@ it('表示モードの旧設定との互換性・初期化保持・不正値の�
   ).toThrow();
 });
 
+it('文字サイズの旧設定との互換性・初期化保持・不正値の拒否', () => {
+  expect(parseBackup(JSON.stringify(packet())).data.textScale).toBeUndefined();
+  for (const textScale of ['standard', 'large'] as const) {
+    const file = packet();
+    file.data.textScale = textScale;
+    expect(parseBackup(JSON.stringify(file)).data.textScale).toBe(textScale);
+    const reset = resetSetup(file.data, true);
+    expect(reset.textScale).toBe(textScale);
+    expect(restoreReset(reset).textScale).toBe(textScale);
+  }
+  const file = packet();
+  expect(() =>
+    parseBackup(JSON.stringify({ ...file, data: { ...file.data, textScale: 'huge' } })),
+  ).toThrow();
+});
+
 it('ウィンドウサイズの旧設定との互換性と不正値の拒否', () => {
   expect(parseBackup(JSON.stringify(packet())).data.windowSize).toBeUndefined();
   const file = packet();

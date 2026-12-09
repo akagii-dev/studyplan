@@ -13,26 +13,26 @@ p {
   margin-top: 0;
 }
 h2 {
-  font-size: 20px;
+  font-size: calc(20px * var(--text-scale, 1));
   line-height: 1.6;
   font-weight: 700;
   margin-bottom: 12px;
 }
 h3 {
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale, 1));
   font-weight: 700;
   margin-bottom: 10px;
 }
 h4 {
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale, 1));
 }
 p {
   color: var(--muted);
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale, 1));
   line-height: 1.8;
 }
 small {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale, 1));
   color: var(--muted);
 }
 strong,
@@ -44,20 +44,20 @@ details {
 }
 summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale, 1));
   color: var(--muted);
   padding: 9px 0;
 }
 table {
   border-collapse: collapse;
   width: 100%;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale, 1));
   margin: 18px 0;
 }
 th {
   text-align: left;
-  font-size: 10px;
-  font-weight: 500;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 600;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
   padding: 13px 10px;
@@ -72,7 +72,7 @@ progress {
   height: 6px;
   accent-color: var(--accent);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--soft);
   margin: 12px 0 7px;
 }
@@ -96,8 +96,8 @@ button {
   font-weight: 600;
   line-height: 1.4;
   transition:
-    background 0.12s,
-    border 0.12s;
+    background-color 0.12s,
+    border-color 0.12s;
 }
 input,
 select {
@@ -132,13 +132,20 @@ textarea {
   max-width: 100%;
   min-width: 0;
 }
+@media (max-width: 700px) {
+  input,
+  select,
+  textarea {
+    font-size: max(1rem, 16px);
+  }
+}
 progress::-webkit-progress-bar {
   background: var(--soft);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 progress::-webkit-progress-value {
   background: var(--accent);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 :focus-visible {
   outline: 3px solid var(--accent);
@@ -150,7 +157,7 @@ input[type='color'] {
   padding: 3px;
 }
 h1 {
-  font-size: 28px;
+  font-size: calc(28px * var(--text-scale, 1));
   line-height: 1.5;
   letter-spacing: 0.02em;
   margin-bottom: 8px;

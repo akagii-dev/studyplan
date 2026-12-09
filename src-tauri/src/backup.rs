@@ -157,6 +157,8 @@ pub fn check_commit(previous: Option<&Value>, data: &Value) -> Result<(), String
                             "step",
                             "theme",
                             "appearance",
+                            "uiStyle",
+                            "textScale",
                             "sidebarCollapsed",
                             "calendarDensity",
                             "warningExpanded",

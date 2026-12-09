@@ -52,7 +52,7 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
           days={w.window.weekdays}
           onChange={(days) => win({ weekdays: days })}
           choice={choice}
-          className={`${choices} weekday-choices grid! grid-cols-[repeat(7,1fr)] [&_.wizard-choice]:px-0 [&_.wizard-choice]:py-[15px] [&_.wizard-choice>span]:pr-0 [&_.wizard-choice>svg]:hidden`}
+          className={`${choices} weekday-choices grid! grid-cols-[repeat(7,1fr)] [&_.wizard-choice]:px-0 [&_.wizard-choice]:py-[15px] [&_.wizard-choice>span]:pe-0 [&_.wizard-choice>svg]:hidden`}
         />
       );
       valid = w.window.weekdays.length > 0;

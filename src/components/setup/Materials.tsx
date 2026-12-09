@@ -43,7 +43,7 @@ function AnimatedProgress({
   return (
     <div
       ref={ref}
-      className="mx-0 my-3 h-2 w-full overflow-hidden rounded-[8px] bg-soft game:h-3 game:rounded-none game:[clip-path:polygon(6px_0,100%_0,calc(100%-6px)_100%,0_100%)]"
+      className="mx-0 my-3 h-2 w-full overflow-hidden rounded-card bg-soft game:h-3 game:rounded-none game:[clip-path:polygon(6px_0,100%_0,calc(100%-6px)_100%,0_100%)]"
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
@@ -167,7 +167,7 @@ export function Materials({ state, update, onAdd }: Props & { onAdd: () => void 
             />
           </Field>
           {form.rounds.map((r, i) => (
-            <div className="grid grid-cols-[45px_1fr_1fr] gap-3 border-t border-t-line pt-4 [align-items:start] [&>b]:pt-[29px] [&>b]:text-[11px]" key={i}>
+            <div className="grid grid-cols-[45px_1fr_1fr] gap-3 border-t border-t-line pt-4 [align-items:start] [&>b]:pt-[29px] [&>b]:text-[12px]" key={i}>
               <b>{i + 1}周目</b>
               <Field
                 draftKey={`completed-${form.id}-${i}`}
@@ -311,7 +311,7 @@ function BulkRounds({ state, update }: Props) {
     <div className="card compact grid gap-3">
       <h3>周回数をまとめて変更</h3>
       <fieldset className="m-0 grid min-w-0 gap-1 p-0 [border:0]">
-        <legend className="mb-1 p-0 text-[12px] font-[550] text-ink">変更する教材</legend>
+        <legend className="mb-1 p-0 text-[12px] font-semibold text-ink">変更する教材</legend>
         {materials.map((m) => (
           <label key={m.id} className={`${check} min-h-8 wrap-anywhere`}>
             <input
@@ -403,7 +403,7 @@ function ParallelMaterials({ state, update }: Props) {
       </Field>
       {limit !== undefined && s.materials.length > 0 && (
         <fieldset className="outside-terms m-0 grid min-w-0 gap-1 p-0 text-[12px] [border:0] [&_label]:flex [&_label]:min-h-8 [&_label]:items-center [&_label]:gap-2 [&_label]:wrap-anywhere">
-          <legend className="mb-1 p-0 font-[550] text-ink">タームに含めず常に並行する教材</legend>
+          <legend className="mb-1 p-0 font-semibold text-ink">タームに含めず常に並行する教材</legend>
           {s.materials.map((m) => (
             <label key={m.id}>
               <input

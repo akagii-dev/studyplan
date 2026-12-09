@@ -41,7 +41,7 @@ export function UiStyleProvider({
       const faces = to === 'game' && document.fonts
         ? Promise.all([document.fonts.load('italic 900 1em Montserrat'), document.fonts.load('900 1em "Zen Kaku Gothic New"', 'あ')])
         : Promise.resolve();
-      await Promise.all([Promise.race([faces, wait(1200)]), wait(still ? 0 : 360)]);
+      await Promise.all([Promise.race([faces, wait(1200)]), wait(still ? 0 : 200)]);
       setCurtain({ to, phase: 'out' });
       await wait(still ? 0 : 280);
     } finally {

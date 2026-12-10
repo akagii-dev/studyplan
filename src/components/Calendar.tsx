@@ -366,7 +366,7 @@ export function Calendar({
           <button aria-label="次の期間" className={`${periodButton} px-2.5 py-[7px] text-[12px]`} onClick={() => jump(1)}>
             <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
-          <div className="calendar-today-actions flex items-center gap-1.5">
+          <div className="calendar-today-actions flex flex-wrap items-center gap-1.5">
             <button className={`future-today ${game ? `${periodButton} px-3.5 py-2.5 text-[.875rem] font-display font-black italic` : 'min-h-11 rounded-control border border-control bg-surface px-3.5 py-2 text-[.875rem] font-semibold text-ink'}`}
               aria-label={game ? '今日' : undefined}
               onClick={() => { setShowDay(false); setSelected(today()); }}>
@@ -391,7 +391,11 @@ export function Calendar({
               <button
                 ref={syncButtonRef}
                 type="button"
-                className={`calendar-gcal-toggle ${periodButton} inline-flex items-center gap-1.5 px-2.5 py-[7px] text-[12px] font-medium whitespace-nowrap`}
+                className={`calendar-gcal-toggle ${
+                  game
+                    ? `${periodButton} px-2.5 py-[7px] text-[0.8125rem]`
+                    : 'min-h-11 rounded-control border border-control bg-surface px-3.5 py-2 text-[.875rem] font-semibold text-ink'
+                } inline-flex items-center gap-1.5 whitespace-nowrap`}
                 aria-haspopup="dialog"
                 aria-expanded={syncOpen}
                 onClick={() => {

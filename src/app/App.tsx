@@ -64,6 +64,70 @@ function BusyIndicator() {
   );
 }
 
+/** Native dialog shown when auto-sync fails on close so recovery choices keep focus trapped. */
+function CloseSyncErrorDialog({
+  message,
+  onCloseWithoutSync,
+  onDismiss,
+}: {
+  message: string;
+  onCloseWithoutSync: () => void;
+  onDismiss: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
+    cancelRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-label="終了時の同期に失敗しました"
+      className="fixed inset-0 m-auto w-[min(30rem,calc(100vw-32px))] rounded-card border-0 bg-surface p-0 text-ink [box-shadow:var(--shadow-dialog)] backdrop:bg-backdrop game:rounded-none game:border-2 game:border-ink game:shadow-[8px_8px_0_var(--ink)]"
+      onCancel={(event) => {
+        event.preventDefault();
+        onDismiss();
+      }}
+    >
+      <div className="grid gap-3 p-6 max-[600px]:p-4">
+        <h2 className="m-0 border-0 pb-0 text-[1.125rem] leading-[1.4]">
+          終了時のGoogleカレンダー同期に失敗しました
+        </h2>
+        <p className="m-0 text-[0.9375rem] text-ink">StudyPlan本体の学習データは保存済みです。</p>
+        <p className="error m-0 whitespace-pre-wrap" role="alert">
+          {message}
+        </p>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            ref={cancelRef}
+            type="button"
+            className="primary min-h-11 whitespace-nowrap"
+            onClick={onDismiss}
+          >
+            終了を中止して戻る
+          </button>
+          <button
+            type="button"
+            className="min-h-11 whitespace-nowrap"
+            onClick={onCloseWithoutSync}
+          >
+            同期せずに終了
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 export default function App() {
   const recordMemory = useRef(createRecordMemory());
   const [recordTarget, setRecordTarget] = useState<RecordTarget | null>(null);
@@ -325,37 +389,11 @@ export default function App() {
         </div>
       )}
       {closeSyncError && !closing && !restoring && !recovery && (
-        <div
-          className={saveOverlay}
-          role="dialog"
-          aria-modal="true"
-          aria-label="終了時の同期に失敗しました"
-        >
-          <section>
-            <h2>終了時のGoogleカレンダー同期に失敗しました</h2>
-            <p className="m-0 mb-3 text-ink">StudyPlan本体の学習データは保存済みです。</p>
-            <p className="error m-0 mb-3 whitespace-pre-wrap" role="alert">
-              {closeSyncError}
-            </p>
-            <div className="actions">
-              <button
-                type="button"
-                className="primary min-h-11"
-                onClick={() => void closeWithoutSync().catch((cause) => setError(String(cause)))}
-              >
-                同期せずに終了
-              </button>
-              <button
-                type="button"
-                className="min-h-11"
-                autoFocus
-                onClick={dismissCloseSyncError}
-              >
-                終了を中止して戻る
-              </button>
-            </div>
-          </section>
-        </div>
+        <CloseSyncErrorDialog
+          message={closeSyncError}
+          onCloseWithoutSync={() => void closeWithoutSync().catch((cause) => setError(String(cause)))}
+          onDismiss={dismissCloseSyncError}
+        />
       )}
         <AppShell
           {...props}

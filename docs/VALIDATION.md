@@ -16,6 +16,12 @@
 
 ## 各版の記録
 
+### v2.9.0（2026-12-10、ThinkPad-E14）
+
+- Hallmark 監査に基づき Google カレンダー同期 UI を再設計し、旧 Google タスク由来の 3 機能（「4日目以降の残量」「一覧をコピー」「変更内容を確認（dry-run）」）を削除（`src/components/GoogleCalendarSync.tsx`・`src/components/Calendar.tsx`・`src/app/App.tsx`・`src/styles/base.css`・`tests/web/google-calendar-sync.spec.ts`）。読み込み中スケルトン・読込失敗時再試行・初回設定・接続済みの 4 状態整理、同心円セグメント期間切替（`3日 / 7日 / 14日 / 30日`）、単一主操作「今すぐ同期」と 4 列同期結果、既定折りたたみの予定プレビュー・詳細設定・インラインリセット確認、`rem` 文字サイズ対応、Escape 閉じる時のフォーカス復帰修正、終了時同期エラーのネイティブ `<dialog>` 化およびカレンダーツールバーのボタン統一を実装。
+- `pnpm lan:assets` 成功、`pnpm verify` 成功（`eslint --max-warnings 0` 0警告・`tsc --noEmit`・`vitest run` 40ファイル・481件・`vite build`）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui` 成功（84件、新規 `tests/web/google-calendar-sync.spec.ts` を含む広幅・狭幅・Fresh／ゲームUI・ライト／ダーク・200%文字拡大・Axe WCAG 2.2 AA 検査）、`pnpm demo:smoke` 成功、`cargo test` 成功（49件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）。
+- 未実施：Rust／SQLite 保存ロジックに変更なしのため Windows/Tauri ネイティブ E2E（`pnpm test:ui`）は `v2.7.0` 時点（15件・スキップ0件）を引き継ぎ、配布インストーラー（`StudyPlan-2.9.0-setup.exe`）の隔離アカウントでの起動・インストール試験、実 Google アカウント／実ブラウザーでの OAuth・API 本番 E2E 試験（Tauri モック応答による Web 契約テストおよび既存 Rust 単体テストで代替検証）、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.8.0（2026-12-10、B650M-PG-LIGHTN）
 
 - Fresh-UI をゼロベース再設計（Quiet Editorial Workbench）し、桜井 UI 原則・Hallmark・`better-*` スキルの基準を反映（`src/styles/tokens.css`・`src/styles/base.css`・`src/styles/components.css`・`src/index.css`・`src/app/AppShell.tsx`・`src/app/Dashboard.tsx`・`src/app/Future.tsx`・`src/app/SettingsHub.tsx`・`src/components/TodayRecorder.tsx`・`src/components/Calendar.tsx`・`src/components/CalendarDaySummary.tsx`・`src/components/Progress.tsx`・`src/components/StudyNote.tsx`・`src/components/GoogleCalendarSync.tsx`・`src/components/common.tsx`）。2 層サーフェス、同心円角丸（`12px` / `8px` / `10px`+`6px`）、中央揃えコンテナ（通常 `1000px`／カレンダー `1240px`）、フラット固定ウェイトナビ、ダークモードのカード影廃止と純白・純黒排除、週間予定の今日左 `3px` アクセント線・日別合計問数・過去日トーン調整・教材名＋周回タグ＋試験カラー細バー統一・カレンダー切替時の今日初期選択を実装（ゲーム UI は維持）。

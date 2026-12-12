@@ -16,6 +16,13 @@
 
 ## 各版の記録
 
+### v2.11.0（2026-12-12）
+
+- Fresh-UI（`data-ui="fresh"`）を Hallmark `Dusk` テーマ基準で 0 ベース全面再構築（`src/fresh/` 一式・`src/styles/tokens.css`・`src/styles/base.css`・`src/styles/components.css`・`@fontsource/wix-madefor-display` / `@fontsource/wix-madefor-text` 同梱）、Google カレンダー風コンパクトタイムライン（赤丸＋赤線の現在時刻ラインのみ、短時間連続ブロックの横並び分割、`NowScheduleBanner` 削除）と Google カレンダー 24 色試験パレット＋自動高コントラスト文字色 `contrastTextOn` を実装。あわせてカラーテーマ選択の廃止（表示モードのみへ整理）、「週間予定」ビューのコメントアウト廃止と「今後の予定」のカレンダー表示一本化（`src/components/PlanRestartDisclosure.tsx` 統合）、およびゲーム UI の複数選択トグル・時間割コマ・`<select>` の高コントラスト化を反映。
+- Hallmark `sloplint.mjs`（`--scope app --genre modern-minimal`）は `src/fresh/*.tsx` および Fresh-UI CSS で 0 FAIL / 0 WARN。デスクトップ（1280×800・ダーク／ライト）・モバイル（390×844）・ゲーム UI の実画面スクリーンショットを目視検証済み。
+- `pnpm lan:assets` 成功、`pnpm verify` 成功（`eslint --max-warnings 0` 0警告・`tsc --noEmit`・`vitest run` 41ファイル・484件・`vite build`）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui` 成功（88件、広幅・狭幅・タイムライン・24色パレット・カレンダー一本化・ゲームUI複数選択・Axe WCAG 検査含む）、`pnpm demo:smoke` 成功、`cargo test` 成功（49件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）。
+- 未実施：Rust／SQLite 保存ロジックに変更なしのため Windows/Tauri ネイティブ E2E（`pnpm test:ui`）は `v2.7.0` 時点（15件・スキップ0件）を引き継ぎ、配布インストーラー（`StudyPlan-2.11.0-setup.exe`）の隔離アカウントでの起動・インストール試験、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.10.0（2026-12-12、ThinkPad-E14）
 
 - 現在時刻に連動した今日のスケジュール表示（`src/domain/nowSchedule.ts`・`src/components/NowScheduleBanner.tsx`・`src/app/AppShell.tsx`・`src/app/Dashboard.tsx`・`src/components/TodayRecorder.tsx`・`src/components/Calendar.tsx`）と、全テーマ・明暗（Fresh-UI／ゲーム UI × 朱・藍・若草）の約 20% 以上のハイコントラスト化および WCAG 重視ポリシーへの更新（`src/styles/tokens.css`・`src/components/ui.ts`・`CLAUDE.md`・`docs/SPEC.md`）、あわせて Hallmark・`better-*`・LLM UI Smells 基準に基づく装飾ピル・経過バー・カード内カード等の整理を実装。単体テスト `tests/nowSchedule.test.ts`（3件）およびブラウザ契約テスト `tests/web/now-schedule.spec.ts`（2件）を追加。

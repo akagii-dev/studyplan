@@ -1,4 +1,3 @@
-import { startOfWeek } from '../../src/domain/calendar';
 import { test, expect, Page, Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
@@ -12,20 +11,17 @@ import {
 async function navigate(page: Page, name: string) {
   await (name === '今日' ? page.locator('nav') : page).getByRole('button', { name, exact: true }).click();
 }
-async function futureWeek(page: Page) {
+async function openFutureCalendar(page: Page) {
   await navigate(page, '今後の予定');
-  await expect(page.locator('.future-week time')).toHaveAttribute('datetime', startOfWeek(contractDay));
+  await expect(page.locator('.calendar-grid')).toBeVisible();
 }
-const dayList = (page: Page, date: string) =>
-  page
-    .locator('.future-day')
-    .filter({ has: page.locator(`h2 time[datetime="${date}"]`) });
 async function progress(row: Locator, actual: number | null, deficit: number | null) {
   const value = row.locator('.progress-value');
-  const schedule = await row.evaluate(element => element.matches('.daily-record-row') ||
-    !!element.closest('.future-day')?.querySelector('h2 .future-today'));
+  const schedule = await row.evaluate((element) => element.matches('.daily-record-row'));
   if (schedule) {
-    await expect(value).toHaveText((actual ?? 0) > 10 ? `追加${(actual ?? 0)-10}問` : actual === 10 ? '完了' : `あと${10 - (actual ?? 0)}問`);
+    await expect(value).toHaveText(
+      (actual ?? 0) > 10 ? `追加${(actual ?? 0) - 10}問` : actual === 10 ? '完了' : `あと${10 - (actual ?? 0)}問`,
+    );
     await expect(value.getByRole('checkbox')).toHaveCount(0);
     return;
   }
@@ -40,22 +36,7 @@ async function inspectScreens(page: Page, actual: number | null, pastActual: num
   await progress(page.locator('.daily-record-row').filter({ hasText: '一部の教材' }), actual, null);
   for (const c of contractCases.filter((c) => c.id !== 'partial'))
     await progress(page.locator('.daily-record-row').filter({ hasText: c.name }), c.actual, null);
-  await futureWeek(page);
-  await progress(
-    dayList(page, contractDay).locator('li').filter({ hasText: '一部の教材' }),
-    actual,
-    null,
-  );
-  for (const amount of await dayList(page, contractFuture).locator('li > strong').all())
-    await expect(amount).toHaveText(/^\d+問$/);
-  await progress(
-    dayList(page, contractPast).locator('li').filter({ hasText: '一部の教材' }),
-    pastActual,
-    pastActual === null ? null : 10 - pastActual,
-  );
-  await page.getByRole('button', { name: 'カレンダー表示' }).focus();
-  const scroll = await page.evaluate(() => window.scrollY);
-  await navigate(page, 'カレンダー表示');
+  await openFutureCalendar(page);
   await expect(page.locator('.daily-record-form')).toHaveCount(0);
   await page.getByRole('button', { name: `${contractDay}を表示`, exact: true }).click();
   await progress(
@@ -74,9 +55,6 @@ async function inspectScreens(page: Page, actual: number | null, pastActual: num
       c.id === 'partial' ? (pastActual === null ? null : 10 - pastActual) : c.deficit,
     );
   await expect(page.locator('main')).not.toContainText(/基準なし|実績あり/);
-  await navigate(page, '週間予定');
-  await expect(page.locator('.future-week time')).toHaveAttribute('datetime', startOfWeek(contractDay));
-  await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - scroll)).toBeLessThan(3);
   await navigate(page, '記録履歴');
   const history = page
     .getByRole('row')
@@ -98,8 +76,7 @@ test.beforeEach(async ({ page }) => {
 test('同一fixtureを各画面で照合し、履歴の訂正・取消・再読込を反映する', async ({ page }) => {
   await expect(page.locator('.daily-record-row')).toHaveCount(6);
   await inspectScreens(page, 6);
-  await futureWeek(page);
-  await navigate(page, 'カレンダー表示');
+  await openFutureCalendar(page);
   await page.getByRole('button', { name: `${contractPast}を表示`, exact: true }).click();
   await navigate(page, '記録履歴');
   const history = page
@@ -134,8 +111,7 @@ test('同一fixtureを各画面で照合し、履歴の訂正・取消・再読�
 });
 
 test('入力の中心へ誘導し、確認前に保存せず、キーボードで安全に追加する', async ({ page }) => {
-  await futureWeek(page);
-  await navigate(page, 'カレンダー表示');
+  await openFutureCalendar(page);
   await page.getByRole('button', { name: `${contractDay}を表示`, exact: true }).click();
   const detail = page
     .locator('.session-detail')
@@ -218,16 +194,7 @@ test('再配分後も履歴の不足を残し、取得不能な旧データは�
     legacy,
   );
   await page.reload();
-  await futureWeek(page);
-  const row = dayList(page, contractPast).locator('li').filter({ hasText: '一部の教材' });
-  await expect(row.locator('.progress-value')).toHaveText('6問');
-  await expect(
-    dayList(page, contractPast)
-      .locator('li')
-      .filter({ hasText: '未報告の教材' })
-      .locator('.progress-value'),
-  ).toHaveText('未報告');
-  await navigate(page, 'カレンダー表示');
+  await openFutureCalendar(page);
   await page.getByRole('button', { name: `${contractPast}を表示`, exact: true }).click();
   await expect(
     page
@@ -235,6 +202,12 @@ test('再配分後も履歴の不足を残し、取得不能な旧データは�
       .filter({ hasText: '一部の教材' })
       .locator('.progress-value'),
   ).toHaveText('6問');
+  await expect(
+    page
+      .locator('.session-detail, .quantity-breakdown section')
+      .filter({ hasText: '未報告の教材' })
+      .locator('.progress-value'),
+  ).toHaveText('未報告');
   await expect(
     page.locator('.day-panel .progress-value').filter({ hasText: '不足' }),
   ).toHaveCount(0);

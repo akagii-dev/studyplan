@@ -10,13 +10,15 @@
 /* Only the app's own components: test and document strings must not create utilities. */
 @source './';
 
-/* Fresh UI: warm grays with one theme accent. Game UI: paper, ink and one signal color.
- * Light/dark and the UI style stay in the CSS variables (tokens.css). */
-/* Spacing in px: the base font size is 14px, so rem-based steps would shrink. */
+/* Fresh UI: Hallmark Dusk (deep twilight slate / bone wells, periwinkle + apricot signals).
+ * Game UI: paper, ink and one signal color. Both share CSS custom properties in tokens.css. */
 @theme {
   --spacing: 4px;
-  /* Game UI display face for titles, tabs, plates and stamps; body text keeps the OS fonts. */
+  /* Game UI display face for titles, tabs, plates and stamps. */
   --font-display: 'Montserrat', 'Zen Kaku Gothic New', system-ui, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
+  /* Dusk Fresh UI display & body faces (Wix Madefor paired with native Japanese sans). */
+  --font-dusk-display: 'Wix Madefor Display', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', sans-serif;
+  --font-dusk-body: 'Wix Madefor Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', sans-serif;
   /* Page change: a short fade that reuses the details fade timing. */
   --animate-page-fade: schedule-appear var(--page-fade-duration) var(--page-fade-easing);
   @keyframes schedule-appear {
@@ -58,6 +60,7 @@
   --color-page: var(--page);
   --color-surface: var(--surface);
   --color-soft: var(--soft);
+  --color-glass: var(--glass);
   --color-line: var(--border);
   --color-control: var(--control-border);
   --color-backdrop: var(--backdrop);
@@ -79,8 +82,10 @@
   --color-error-bg: var(--error-bg);
   --color-on-error-bg: var(--error-on-bg);
   --color-error-line: var(--error-border);
+  --color-now-line: var(--now-line);
   --radius-control: var(--radius-control);
   --radius-card: var(--radius);
+  --radius-pill: var(--radius-pill);
 }
 @custom-variant dark (&:where([data-appearance='dark'], [data-appearance='dark'] *));
 /* Classes that apply only while the game UI is chosen (<html data-ui="game">). */

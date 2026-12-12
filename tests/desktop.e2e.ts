@@ -237,11 +237,10 @@ async function nav(name: string) {
   await page.locator('.page-transition').evaluateAll(elements =>
     Promise.allSettled(elements.flatMap(element => element.getAnimations().map(animation => animation.finished))));
 }
-async function displaySettings(appearance?: string, theme?: string) {
+async function displaySettings(appearance?: string) {
   const previous = await page.locator('h1').innerText();
   await nav('設定');
   if (appearance) await page.getByLabel('表示モード').selectOption(appearance);
-  if (theme) await page.getByLabel('カラーテーマ').selectOption(theme);
   await saved();
   if (previous !== '設定') await nav(previous);
 }
@@ -724,55 +723,22 @@ test('実機：初期設定 → SQLite保存 → 計画 → 進捗 → 再計画
   await nav('ホーム');
   await expect(page.getByText('保存済みの計画と現在の設定が一致していません。')).toBeVisible();
   const beforeTheme = await storedState();
-  const accents = new Set<string>();
-  const actionColors = new Set<string>();
-  for (const theme of ['mint', 'sky', 'lime']) {
-    await nav('設定');
-    await displaySettings(undefined, theme);
+  await nav('設定');
+  await expect(page.getByLabel('カラーテーマ')).toHaveCount(0);
+  for (const appearance of ['dark', 'light']) {
+    await displaySettings(appearance);
     await saved();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const palette = await page.evaluate(() => {
-      const root = getComputedStyle(document.documentElement);
-      return {
-        accent: root.getPropertyValue('--accent').trim(),
-        muted: root.getPropertyValue('--muted').trim(),
-      };
-    });
-    expect(palette.accent).toMatch(/^#[0-9a-f]{6}$/i);
-    accents.add(palette.accent);
-    await nav('ホーム');
-    // Weekend-only study windows have no planned row on weekdays. The records still remain.
-    const dailyRow = page.locator('.daily-record-row').filter({ hasText: '基本情報 午後問題集' });
-    let recordButton;
-    if (todayPlanned > 0) {
-      await expect(dailyRow.locator('.progress-value')).toHaveText(37 > todayPlanned ? `追加${37-todayPlanned}問` : 37 === todayPlanned ? '完了' : `あと${todayPlanned-37}問`);
-      if (await dailyRow.locator('.daily-record-input').getAttribute('open') === null)
-        await dailyRow.locator('.daily-record-input summary').press('Enter');
-      recordButton = dailyRow.getByRole('button', { name: '記録', exact: true });
-    } else {
-      await expect(dailyRow).toHaveCount(0);
-      await nav('進捗を記録');
-      await expect(page.locator('.progress-summary')).toContainText('完了 37問');
-      recordButton = page.getByRole('button', { name: '記録する', exact: true });
-      // An empty form keeps the button disabled, which looks the same in every theme.
-      await page.getByLabel('今回解いた問題数', { exact: true }).fill('0');
-      await expect(recordButton).toBeEnabled();
-    }
-    // Wait for the enabled background transition to settle before reading the color.
-    const background = () => recordButton.evaluate(button => getComputedStyle(button).backgroundColor);
-    await expect.poll(async () => { const before = await background(); await page.waitForTimeout(100); return before === await background(); }).toBe(true);
-    actionColors.add(await background());
+    await expect(page.locator('html')).toHaveAttribute('data-appearance', appearance);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'mint');
   }
-  expect(accents.size).toBe(3);
-  // The main action is the same gray in every theme; only the accent changes.
-  expect(actionColors.size).toBe(1);
   expect((await storedState()).settingsUpdatedAt).toBe(beforeTheme.settingsUpdatedAt);
   await close();
   browser = undefined!;
   await launch();
   await nav('設定');
-  await expect(page.getByLabel('カラーテーマ')).toHaveValue('lime');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'lime');
+  await expect(page.getByLabel('表示モード')).toHaveValue('light');
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'mint');
 });
 
 // Maximize takes the same close path as normal (useCloseAfterSave has no window-state branch);
@@ -1046,7 +1012,6 @@ test('実機：バックアップ保存・破損拒否・内容確認・復元�
   const packet = JSON.parse(readFileSync(path, 'utf8'));
   expect(packet.data).toEqual(seeded);
   await nav('設定');
-  await displaySettings(undefined, 'lime');
   await displaySettings('light');
   await saved();
   const beforeRestore = await storedState();

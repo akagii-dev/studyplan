@@ -196,8 +196,7 @@ test('実績なしの読込と開き続けた翌日の調整を分けて表示�
   const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('studyplan-demo-state-v1')!).data as AppState);
   expect((await read()).records).toEqual([]);
   await page.getByRole('button', { name: '今後の予定', exact: true }).click();
-  await expect(page.locator('.future-week time')).toHaveAttribute('datetime', '2030-10-07');
-  await expect(page.locator('.future-day').filter({ hasText: '対象問題集' }).first()).toContainText('あと6問');
+  await expect(page.locator('.calendar-grid')).toBeVisible();
   await page.clock.setFixedTime(new Date('2030-10-08T03:00:00.000Z'));
   await page.clock.runFor(60_001);
   await expect.poll(async () => (await read()).plan?.adjustmentBasis?.date).toBe('2030-10-08');
@@ -211,8 +210,8 @@ test('実績なしの読込と開き続けた翌日の調整を分けて表示�
   expect(remainingWork(adjusted, '2030-10-08').find((row) => row.materialId === 'book' && row.round === 0)).toMatchObject({ remaining: 30, allocated: 30, pending: 0, balanced: true });
   await expect(page.getByText('残量の内訳', { exact: true })).toHaveCount(0);
   await expect(page.getByText('配置先を確認', { exact: true })).toHaveCount(0);
-  await expect(page.locator('.future-week time')).toHaveAttribute('datetime', '2030-10-07');
-  await expect(page.locator('.future-day').filter({ has: page.locator('h2 time[datetime="2030-10-07"]') })).toContainText('調整済み');
+  await page.getByRole('button', { name: '2030-10-07を表示', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: '選択した日の学習詳細' })).toContainText('調整済み');
   await page.clock.runFor(60_001);
   const repeated = await read();
   expect(repeated.records).toEqual([]);
@@ -273,7 +272,6 @@ for (const { offset, expected } of [{ offset: 0, expected: 6 }, { offset: 1, exp
     await expect(row).toContainText(expected > 0 ? `あと${expected}問` : '記録済み 4問');
     await expect(row.locator('.daily-progress-ring')).toHaveCount(0);
     await page.getByRole('button', { name: '今後の予定', exact: true }).click();
-    await page.getByRole('button', { name: 'カレンダー表示', exact: true }).click();
     await page.locator('.calendar-toolbar').getByRole('button', { name: '今日', exact: true }).click();
   await page.locator('.day.today .date-number').click();
     const detail = page.locator('.session-detail, .quantity-breakdown section').filter({ hasText: '対象問題集' });
@@ -314,15 +312,11 @@ test('仕切り直し後の旧未報告教材が今後の予定とカレンダ�
   expect(approved.studyDayBaselines?.[date].rows.map((r) => r.count)).toEqual([6, 9]);
   expect(approved.records).toEqual([]);
   await page.getByRole('button', { name: '今後の予定', exact: true }).click();
-  const oldFutureRows = await page.locator('.future-day').filter({ hasText: '今日' }).locator('li').count();
-  await page.getByRole('button', { name: 'カレンダー表示', exact: true }).focus();
-  await page.keyboard.press('Enter');
   await page.locator('.calendar-toolbar').getByRole('button', { name: '今日', exact: true }).click();
   await page.locator('.day.today .date-number').click();
   const panel = page.getByRole('complementary', { name: '選択した日の学習詳細' });
   const oldContentRows = await panel.locator('.quantity-breakdown section').count();
   const oldSummary = await page.locator('.day.today .calendar-event').count();
-  expect.soft(oldFutureRows).toBe(0);
   expect.soft(oldContentRows).toBe(0);
   expect.soft(oldSummary).toBe(0);
   await expect.soft(panel.locator('.quantity-breakdown section')).toHaveCount(0);
@@ -340,7 +334,6 @@ test('仕切り直し後の旧未報告教材が今後の予定とカレンダ�
   await page.reload();
   await expect(page.locator('.daily-record-row')).toHaveCount(0);
   await page.getByRole('button', { name: '今後の予定', exact: true }).click();
-  await page.getByRole('button', { name: 'カレンダー表示', exact: true }).click();
   await page.locator('.calendar-toolbar').getByRole('button', { name: '今日', exact: true }).click();
   await page.locator('.day.today .date-number').click();
   await expect(page.locator('.day.today .calendar-event')).toHaveCount(0);
@@ -372,10 +365,6 @@ test('旧形式の過去予定は仕切り直し後に非表示となり、4問�
     {total:45,completed:0,allocated:45,unplaced:0,balanced:true},
   ]);
   await page.getByRole('button',{name:'今後の予定',exact:true}).click();
-  for(let i=0;i<3 && (await page.locator('.future-week time').getAttribute('datetime'))! > past;i++)
-    await page.getByRole('button',{name:'前の週',exact:true}).click();
-  await expect(page.locator('.future-day').filter({has:page.locator(`h2 time[datetime="${past}"]`)})).toHaveCount(0);
-  await page.getByRole('button',{name:'カレンダー表示',exact:true}).click();
   await page.getByRole('button',{name:`${past}を表示`,exact:true}).click();
   const panel=page.getByRole('complementary',{name:'選択した日の学習詳細'});
   await expect(panel.locator('.session-detail')).toHaveCount(0);
@@ -398,7 +387,6 @@ test('旧形式の過去予定は仕切り直し後に非表示となり、4問�
   expect(reloaded.history).toEqual(approved.history);
   expect(reloaded.studyDayBaselines).toEqual(approved.studyDayBaselines);
   await page.getByRole('button',{name:'今後の予定',exact:true}).click();
-  await page.getByRole('button',{name:'カレンダー表示',exact:true}).click();
   await page.locator('.calendar-toolbar').getByRole('button',{name:'今日',exact:true}).click();
   await page.locator('.day.today .date-number').click();
   await page.getByRole('button',{name:new RegExp(`^${past}を表示`)}).click();
@@ -407,7 +395,6 @@ test('旧形式の過去予定は仕切り直し後に非表示となり、4問�
   await page.clock.setSystemTime(new Date(`${addDays(date,1)}T03:00:00.000Z`));
   await page.reload();
   await page.getByRole('button',{name:'今後の予定',exact:true}).click();
-  await page.getByRole('button',{name:'カレンダー表示',exact:true}).click();
   await page.locator('.calendar-toolbar').getByRole('button',{name:'今日',exact:true}).click();
   await page.locator('.day.today .date-number').click();
   await page.getByRole('button',{name:new RegExp(`^${date}を表示`)}).click();

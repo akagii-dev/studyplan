@@ -22,7 +22,7 @@ it('初期状態は必須3項目を先頭に示し、未設定の通常状態を
   const html = view();
   expect(html.indexOf('基本設定')).toBeLessThan(html.indexOf('追加の条件'));
   expect(html).toContain('0/3');
-  expect(html).toContain('追加の条件 · 要確認 4件');
+  expect(html).toContain('追加の条件（要確認 4件）');
   expect(html.indexOf('試験・目標')).toBeLessThan(html.indexOf('その他の設定'));
   expect(html).not.toContain('試験・目標の一覧');
   expect(html).toContain('先に試験を追加');

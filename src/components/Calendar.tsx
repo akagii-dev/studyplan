@@ -1,6 +1,6 @@
 import { useGameUi } from '../app/uiStyle';
 import { progressView } from '../domain/progressView';
-import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, useId, type CSSProperties, type Ref } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useId, type CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight, CalendarDays, RefreshCw, Settings } from 'lucide-react';
 import {
   CalendarDensity,
@@ -14,13 +14,14 @@ import {
 import { datesBetween } from '../domain/planner/intervals';
 import { blockingEvents, overlapsBusy } from '../domain/planAudit';
 import { moveCalendarDate, startOfWeek, shortDayLabel } from '../domain/calendar';
-import { ScheduleItemTiming, nowScheduleSnapshot, scheduleItemTiming } from '../domain/nowSchedule';
+import { todayScheduleItems } from '../domain/nowSchedule';
 import { usePlanningClock } from '../hooks/usePlanningClock';
 import { CalendarQuantityDetails } from './CalendarQuantity';
 import { calendarDisplayQuantity, materialUnit } from '../domain/calendarQuantity';
 import { CalendarDaySummary } from './CalendarDaySummary';
-import { NowScheduleBanner } from './NowScheduleBanner';
-import { Empty, Field, Props, duration, weekdays, ScheduleViewSwitch, ProgressValue, Warning } from './common';
+import { TodayTimeline } from './TodayTimeline';
+import { Empty, Field, Props, duration, weekdays, /* ScheduleViewSwitch, */ ProgressValue, Warning } from './common';
+import { PlanRestartDisclosure, PlanStatusStrip } from './PlanRestartDisclosure';
 import { StudyCoverageNotice } from './SetupImpact';
 import { displayPlanSessions } from '../domain/planDisplay';
 import { desktopGoogleCalendarAvailable } from '../desktopGoogleCalendar';
@@ -35,63 +36,14 @@ const panelClose =
 const detailRow =
   'row flex-wrap items-start gap-[5px] text-[12px]';
 
-function NowTimeMarker({ markerRef, clockText, game }: { markerRef: Ref<HTMLDivElement>; clockText: string; game: boolean }) {
-  return (
-    <div
-      ref={markerRef}
-      className={`now-time-marker my-3 flex items-center gap-2.5 text-[calc(12px*var(--text-scale,1))] font-semibold text-accent tabular-nums ${game ? 'font-display font-black italic' : ''}`}
-      role="status"
-    >
-      <span>現在 {clockText}</span>
-      <span className="h-px flex-1 bg-accent/60" aria-hidden="true" />
-    </div>
-  );
-}
-
-function ScheduleTimingBadge({
-  timing,
-  start,
-  end,
-  minute,
-  game,
-}: {
-  timing: ScheduleItemTiming;
-  start: number;
-  end: number;
-  minute: number;
-  game: boolean;
-}) {
-  if (timing === 'now') {
-    return (
-      <span
-        className={
-          game
-            ? 'font-display text-[12px] font-black italic text-accent tabular-nums'
-            : 'text-[12px] font-semibold text-accent tabular-nums'
-        }
-      >
-        いま · 残り {duration(Math.max(0, end - minute))}
-      </span>
-    );
-  }
-  if (timing === 'next') {
-    return (
-      <span className="text-[12px] font-semibold text-ink tabular-nums">
-        次 · あと {duration(Math.max(0, start - minute))}
-      </span>
-    );
-  }
-  if (timing === 'past') {
-    return <span className="text-[12px] font-medium text-muted">終了</span>;
-  }
-  return null;
-}
-
 export function Calendar({
   state,
   onRecord,
   onReplan,
-  onFuture,
+  // 週間予定（復活時はコメント解除）: onFuture,
+  onRestart,
+  adjustmentNotice = false,
+  onProposal,
   todayOnly = false,
   initialDate = today(),
   onDateChange,
@@ -105,6 +57,9 @@ export function Calendar({
   onRecord: (session: Session) => void;
   onReplan: () => void;
   onFuture?: () => void;
+  onRestart?: (from: string) => Promise<void>;
+  adjustmentNotice?: boolean;
+  onProposal?: () => void;
   todayOnly?: boolean;
   initialDate?: string;
   onDateChange?: (date: string) => void;
@@ -117,8 +72,6 @@ export function Calendar({
 }) {
   const game = useGameUi();
   const { date: clockDate, minute } = usePlanningClock();
-  const nowSnapshot = useMemo(() => nowScheduleSnapshot(state, clockDate, minute), [state, clockDate, minute]);
-  const nowMarkerRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<'month' | 'week'>(initialView === 'week' ? 'week' : 'month');
   useEffect(() => {
     onViewChange?.(view);
@@ -234,12 +187,7 @@ export function Calendar({
         </p>
       );
     });
-  const detail = (
-    s: Session,
-    level: CalendarDensity = 'detailed',
-    timing?: ScheduleItemTiming,
-    containerRef?: Ref<HTMLDivElement>,
-  ) => {
+  const detail = (s: Session, level: CalendarDensity = 'detailed') => {
     const e = state.settings.exams.find((e) => e.id === s.examId);
     const m = state.settings.materials.find((m) => m.id === s.materialId);
     const progress = calendarDisplayQuantity(state, s.date).rows.find(r => r.materialId === s.materialId && r.round === s.round);
@@ -247,34 +195,17 @@ export function Calendar({
     // With the planned time shown, the quantity ("未報告 · 6問" etc.) sits right under it.
     const quantityUnderTime = level === 'detailed' && s.kind === 'study' && !!progress;
     const frameClass = game
-      ? timing === 'now'
-        ? 'border-2 border-accent shadow-[4px_4px_0_var(--accent)]'
-        : 'border-2 border-ink shadow-[4px_4px_0_var(--ink)]'
-      : `rounded-card border border-[color-mix(in_srgb,var(--exam-color,var(--accent))_28%,var(--border))]${
-          timing === 'now' ? ' shadow-[inset_0_0_0_2px_var(--accent)]' : ''
-        }`;
+      ? 'border-2 border-ink shadow-[4px_4px_0_var(--ink)]'
+      : 'rounded-card border border-[color-mix(in_srgb,var(--exam-color,var(--accent))_28%,var(--border))]';
     return (
       <div
         key={s.id}
-        ref={containerRef}
-        data-schedule-status={timing}
-        className={`session-detail density-${level}${timing === 'now' ? ' is-now' : ''} ${todayOnly ? 'my-[18px]' : 'my-[15px]'} ${examSurface} ${frameClass} px-[11px] py-2.5`}
+        className={`session-detail density-${level} ${todayOnly ? 'my-[18px]' : 'my-[15px]'} ${examSurface} ${frameClass} px-[11px] py-2.5`}
         style={{ '--exam-color': e?.color } as CSSProperties}
       >
         {level !== 'compact' && (
           <div className={detailRow}>
-            <span className="flex flex-wrap items-center gap-1.5">
-              <span className="eyebrow mb-0 text-[12px]">{e?.name}</span>
-              {timing && (
-                <ScheduleTimingBadge
-                  timing={timing}
-                  start={s.start}
-                  end={s.end}
-                  minute={minute}
-                  game={game}
-                />
-              )}
-            </span>
+            <span className="eyebrow mb-0 text-[12px]">{e?.name}</span>
             {level === 'detailed' && (
               <div className="grid justify-items-end gap-0.5 text-right">
                 <span className="planned-time block text-[12px] tabular-nums">
@@ -345,11 +276,7 @@ export function Calendar({
   const daySchedule = (date: string, level: CalendarDensity = 'detailed') =>
     timeline(date).map((x) =>
       x.session ? (
-        detail(
-          x.session,
-          level,
-          date === clockDate ? scheduleItemTiming(x.session, minute, nowSnapshot.next?.id ?? null) : undefined,
-        )
+        detail(x.session, level)
       ) : (
         <div className={`busy-event rounded-card bg-[var(--busy-bg)] text-[12px] text-[var(--busy-ink)] ${todayOnly ? 'my-[18px] p-2' : 'mb-4 p-3'}`} key={x.id}>
           <b>
@@ -369,14 +296,7 @@ export function Calendar({
   if (todayOnly) {
     const date = clockDate;
     const study = all.filter((x) => x.date === date);
-    const markerIndex =
-      nowSnapshot.status === 'active'
-        ? -1
-        : nowSnapshot.items.findIndex((item) => item.start > minute);
-    const nowTargetId = nowSnapshot.active[0]?.id ?? null;
-    const jumpToNow = () => nowMarkerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    const nonStudySubtitle = (kind: string) =>
-      kind === 'class' ? '学習不可' : kind === 'busy' ? '定期予定' : kind === 'exception' ? '単発予定' : kind === 'meal' ? '食事' : '通学';
+    const todayItems = todayScheduleItems(state, date);
 
     return (
       <>
@@ -384,80 +304,19 @@ export function Calendar({
           <h2>
             {date}（{weekdays[weekday(date)]}）
           </h2>
-          <p>
-            勉強 {study.reduce((n, x) => n + x.count, 0)}問 ·{' '}
-            {duration(study.reduce((n, x) => n + x.end - x.start, 0))} ／ 大学の授業{' '}
-            {blockingEvents(state.settings, date).filter((x) => x.kind === 'class').length}件
+          <p className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+            <span>勉強 {study.reduce((n, x) => n + x.count, 0)}問</span>
+            <span>{duration(study.reduce((n, x) => n + x.end - x.start, 0))}</span>
+            <span>大学の授業 {blockingEvents(state.settings, date).filter((x) => x.kind === 'class').length}件</span>
           </p>
-          <NowScheduleBanner
-            snapshot={nowSnapshot}
-            placement="inline"
-            onJumpToNow={nowSnapshot.items.length >= 4 ? jumpToNow : undefined}
-          />
-          {nowSnapshot.items.length ? (
-            <>
-              {nowSnapshot.items.map((item, index) => {
-                const timing = scheduleItemTiming(item, minute, nowSnapshot.next?.id ?? null);
-                const markerBefore = markerIndex === index && (
-                  <NowTimeMarker
-                    key={`now-marker-${item.id}`}
-                    markerRef={nowMarkerRef}
-                    clockText={nowSnapshot.clockText}
-                    game={game}
-                  />
-                );
-                if (item.session) {
-                  return (
-                    <Fragment key={item.id}>
-                      {markerBefore}
-                      {detail(
-                        item.session,
-                        'detailed',
-                        timing,
-                        item.id === nowTargetId ? nowMarkerRef : undefined,
-                      )}
-                    </Fragment>
-                  );
-                }
-                return (
-                  <Fragment key={item.id}>
-                    {markerBefore}
-                    <div
-                      ref={item.id === nowTargetId ? nowMarkerRef : undefined}
-                      data-schedule-status={timing}
-                      className={`busy-event ${timing === 'now' ? 'is-now ' : ''}${
-                        game
-                          ? `my-[18px] border-2 bg-[var(--busy-bg)] p-3 text-[12px] text-[var(--busy-ink)] ${timing === 'now' ? 'border-accent shadow-[4px_4px_0_var(--accent)]' : 'border-ink'}`
-                          : `my-[18px] rounded-card border bg-[var(--busy-bg)] p-3 text-[12px] text-[var(--busy-ink)] ${timing === 'now' ? 'border-accent shadow-[inset_0_0_0_2px_var(--accent)]' : 'border-line'}`
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <b>
-                          {item.kind === 'class' ? `授業：${item.title}` : item.title} · {nonStudySubtitle(item.kind)}
-                        </b>
-                        <ScheduleTimingBadge
-                          timing={timing}
-                          start={item.start}
-                          end={item.end}
-                          minute={minute}
-                          game={game}
-                        />
-                      </div>
-                      <div className="mt-1 tabular-nums">
-                        開始 {clock(item.start)} ／ 終了 {clock(item.end)}
-                      </div>
-                    </div>
-                  </Fragment>
-                );
-              })}
-              {nowSnapshot.status === 'finished' && (
-                <NowTimeMarker markerRef={nowMarkerRef} clockText={nowSnapshot.clockText} game={game} />
-              )}
-            </>
+          {todayItems.length ? (
+            <div className="mt-4">
+              <TodayTimeline state={state} date={date} minute={minute} onRecord={onRecord} />
+            </div>
           ) : (
             <Empty>今日の勉強・大学の予定はありません。</Empty>
           )}
-          <h3>今日の学習実績</h3>
+          <h3 className="mt-6">今日の学習実績</h3>
           {state.records
             .filter((r) => !r.cancelled && r.date === date)
             .map((r) => (
@@ -478,7 +337,7 @@ export function Calendar({
     calendarRef.current?.querySelector<HTMLButtonElement>('.date-number[aria-pressed="true"]')?.focus({ preventScroll: true });
   };
   const selectedDayPanel = showDay && (
-    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-surface p-4 [box-shadow:var(--shadow-dialog)] bottom-20 right-4 z-12 h-max max-h-[min(45dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))]" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
+    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-glass p-4 backdrop-blur-md [box-shadow:var(--shadow-dialog)] bottom-20 right-4 z-30 h-max max-h-[min(48dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))] game:rounded-none game:border-2 game:border-ink game:bg-surface game:backdrop-blur-none" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
       <div className={panelHeading}>
       <button
         className={panelClose}
@@ -508,24 +367,24 @@ export function Calendar({
   );
   return (
     <>
-      <div className={`calendar-toolbar schedule-toolbar m-0 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 [&>*]:min-w-0 ${game ? 'mb-1 max-w-[900px]' : 'mb-4 rounded-card border border-line bg-surface px-3.5 py-2.5 [box-shadow:var(--shadow-card)]'}`}>
+      <div className={`calendar-toolbar schedule-toolbar m-0 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 [&>*]:min-w-0 ${game ? 'mb-1 max-w-[900px]' : 'mb-5 border-b border-line pb-3.5'}`}>
         <div className="calendar-period flex flex-wrap items-center gap-1">
-          <button aria-label="前の期間" className={`${periodButton} px-2.5 py-[7px] text-[12px]`} onClick={() => jump(-1)}>
+          <button type="button" aria-label="前の期間" className={`${periodButton} px-2.5 py-[7px] text-[12px]`} onClick={() => jump(-1)}>
             <ChevronLeft size={20} strokeWidth={1.75} aria-hidden />
           </button>
-          <h2 className="m-0 whitespace-nowrap text-[1.125rem]">
+          <h2 className="m-0 whitespace-nowrap text-[1.125rem] tabular-nums">
             {Number(selected.slice(0, 4))}年 {Number(selected.slice(5, 7))}月
           </h2>
-          <button aria-label="次の期間" className={`${periodButton} px-2.5 py-[7px] text-[12px]`} onClick={() => jump(1)}>
+          <button type="button" aria-label="次の期間" className={`${periodButton} px-2.5 py-[7px] text-[12px]`} onClick={() => jump(1)}>
             <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
           <div className="calendar-today-actions flex flex-wrap items-center gap-1.5">
-            <button className={`future-today ${game ? `${periodButton} px-3.5 py-2.5 text-[.875rem] font-display font-black italic` : 'min-h-11 rounded-control border border-control bg-surface px-3.5 py-2 text-[.875rem] font-semibold text-ink'}`}
+            <button type="button" className={`future-today ${game ? `${periodButton} px-3.5 py-2.5 text-[.875rem] font-display font-black italic` : 'min-h-11 rounded-pill border border-control bg-transparent px-4 py-2 text-[14px] font-medium text-ink'}`}
               aria-label={game ? '今日' : undefined}
               onClick={() => { setShowDay(false); setSelected(today()); }}>
               {game ? <span lang="en">TODAY</span> : '今日'}
             </button>
-            <button ref={settingsButtonRef} className={`calendar-settings-toggle ${periodButton} px-2.5 py-[7px] text-[12px]`}
+            <button type="button" ref={settingsButtonRef} className={`calendar-settings-toggle ${periodButton} px-2.5 py-[7px] text-[12px]`}
               aria-label="カレンダーの表示設定" aria-haspopup="dialog"
               aria-expanded={settingsOpen} aria-controls={settingsId}
               onClick={() => {
@@ -547,7 +406,7 @@ export function Calendar({
                 className={`calendar-gcal-toggle ${
                   game
                     ? `${periodButton} px-2.5 py-[7px] text-[0.8125rem]`
-                    : 'min-h-11 rounded-control border border-control bg-surface px-3.5 py-2 text-[.875rem] font-semibold text-ink'
+                    : 'min-h-11 rounded-pill border border-control bg-transparent px-4 py-2 text-[14px] font-medium text-ink'
                 } inline-flex items-center gap-1.5 whitespace-nowrap`}
                 aria-haspopup="dialog"
                 aria-expanded={syncOpen}
@@ -556,14 +415,22 @@ export function Calendar({
                   setSyncOpen(true);
                 }}
               >
-                <RefreshCw size={16} strokeWidth={1.75} aria-hidden />
+                <RefreshCw size={15} strokeWidth={1.75} aria-hidden />
                 <span>Googleカレンダー</span>
               </button>
             )}
           </div>
         </div>
+        {/* 週間予定切替（復活時はコメント解除）:
         {onFuture && <ScheduleViewSwitch calendar onSwitch={onFuture} />}
+        */}
+        {state.proposal && onProposal && (
+          <button type="button" className="primary ms-auto max-[600px]:ms-0" onClick={onProposal}>
+            計画案を確認
+          </button>
+        )}
       </div>
+      {!todayOnly && <PlanStatusStrip state={state} adjustmentNotice={adjustmentNotice} />}
       {syncOpen && desktopGoogleCalendarAvailable() && !todayOnly && (
         <GoogleCalendarSync
           state={state}
@@ -575,7 +442,7 @@ export function Calendar({
       )}
       {settingsOpen && (
         <div ref={settingsPanelRef} id={settingsId} role="dialog" aria-labelledby={settingsId + '-title'}
-          className="card compact calendar-display-settings fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-surface p-4 [box-shadow:var(--shadow-popover)] z-13 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))]" style={settingsPosition}
+          className="card compact calendar-display-settings fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-glass p-4 backdrop-blur-md [box-shadow:var(--shadow-popover)] z-30 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))] game:rounded-none game:border-2 game:border-ink game:bg-surface game:backdrop-blur-none" style={settingsPosition}
           onKeyDown={event => {
             if (event.key === 'Tab') {
               const controls = settingsPanelRef.current?.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button, select');
@@ -616,8 +483,8 @@ export function Calendar({
       )}
       <div className="legend mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5">
         {state.settings.exams.map((e) => (
-          <span key={e.id} className={game ? 'flex items-center gap-1.5 text-[12px] text-muted' : 'inline-flex items-center gap-1.5 text-[12px] font-medium text-muted'}>
-            <i aria-hidden="true" className={game ? 'block size-2 rounded-full' : 'block h-3 w-[3px] rounded-full'} style={{ background: e.color }} />
+          <span key={e.id} className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted">
+            <i aria-hidden="true" className="block size-2.5 rounded-full" style={{ background: e.color }} />
             {e.name}
           </span>
         ))}
@@ -646,9 +513,9 @@ export function Calendar({
         <div
           className={`calendar-grid ${view} density-${density} mb-[23px] overflow-hidden bg-surface ${game ? 'border-2 border-ink shadow-[8px_8px_0_var(--ink)]' : 'rounded-card border border-line [box-shadow:var(--shadow-card)]'}`}
         >
-          <div className={`calendar-head grid grid-cols-[repeat(7,minmax(0,1fr))] @max-[680px]:hidden ${game ? 'bg-band text-on-band' : 'border-b border-line bg-soft'}`}>
+          <div className={`calendar-head grid grid-cols-[repeat(7,minmax(0,1fr))] @max-[680px]:hidden ${game ? 'bg-band text-on-band' : 'border-b border-line bg-transparent'}`}>
             {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-              <span key={d} className={`text-center @max-[430px]:py-2 ${game ? 'py-2.5 font-display text-[13px] font-black italic text-on-band' : 'py-3 text-[12px] font-semibold text-muted'}`}>{weekdays[d]}</span>
+              <span key={d} className={`text-center @max-[430px]:py-2 ${game ? 'py-2.5 font-display text-[13px] font-black italic text-on-band' : 'py-2.5 text-[12px] font-medium text-muted'}`}>{weekdays[d]}</span>
             ))}
           </div>
           <div className="calendar-body grid gap-px @max-[680px]:gap-3">
@@ -685,6 +552,7 @@ export function Calendar({
           </div>
         </div>
       </div>
+      {!todayOnly && onRestart && !state.proposal && <PlanRestartDisclosure onRestart={onRestart} />}
     </>
   );
 }

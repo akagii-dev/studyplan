@@ -176,7 +176,6 @@ async function seedDesktopCalendarMock(
   );
   await page.goto('./');
   await page.getByRole('button', { name: '今後の予定', exact: true }).click();
-  await page.getByRole('button', { name: 'カレンダー表示', exact: true }).click();
 }
 
 test('Googleカレンダー同期ダイアログは設定→同期→確認を迷わず完了でき、不要な情報・中黒・二重プライマリを持たない', async ({

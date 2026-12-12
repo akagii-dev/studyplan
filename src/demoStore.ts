@@ -8,7 +8,7 @@ export function demoInitialState(date = today()): AppState {
   const state = initialState();
   const target = addDays(date, 21);
   state.settings.exams = [
-    { id: 'demo-exam', name: '民法（サンプル）', start: date, target, priority: 2, color: '#287569', reviewDays: 1 },
+    { id: 'demo-exam', name: '民法（サンプル）', start: date, target, priority: 2, color: '#0b8043', reviewDays: 1 },
     { id: 'demo-administrative-exam', name: '行政法（サンプル）', start: date, target, priority: 2, color: '#356ca1', reviewDays: 1 },
     { id: 'demo-constitution-exam', name: '憲法（サンプル）', start: date, target, priority: 2, color: '#8562a0', reviewDays: 1 },
   ];

@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync } from 'node:fs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:4173/studyplan/';
 async function checkRecording(page) {
-  await expect(page.getByText('デモ・このブラウザーに保存')).toContainText(`StudyPlan v${version}`);
+  await expect(page.locator('footer')).toContainText('公開デモ');
+  await expect(page.locator('footer')).toContainText(`StudyPlan v${version}`);
   const row = page.locator('.daily-record-row').filter({ hasText: '民法・問題集' });
   const amount = Number((await row.locator('.progress-value').innerText()).match(/あと(\d+)問/)[1]);
   const input = row.getByRole('textbox', { includeHidden: true });
@@ -41,7 +42,7 @@ try {
   if (!(await page.getByRole('heading', { name: '今日', level: 1 }).count()))
     throw new Error(`Demo did not initialize: ${await page.locator('body').innerText()}`);
   await expect(page.getByRole('heading', { name: '今日', level: 1 })).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: '公開デモです。' })).toBeVisible();
+  await expect(page.locator('footer')).toContainText('公開デモ');
   const example = page.locator('.daily-record-row').filter({ hasText: '民法・問題集' });
   await expect(example).toBeVisible();
   await expect(example.locator('.progress-value')).toHaveText(/^あと[1-9]\d*問$/);
@@ -58,11 +59,12 @@ try {
   await nav.getByRole('button', { name: '設定', exact: true }).click();
   await expect(page.getByRole('heading', { name: '設定', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'バックアップ', exact: true })).toHaveCount(0);
-  await page.getByLabel('カラーテーマ').selectOption('sky');
+  await page.getByLabel('表示モード').selectOption('light');
   await expect(page.getByRole('status').filter({ hasText: '保存済み' })).toContainText('保存済み');
   await page.reload();
   await nav.getByRole('button', { name: '設定', exact: true }).click();
-  await expect(page.getByLabel('カラーテーマ')).toHaveValue('sky');
+  await expect(page.getByLabel('表示モード')).toHaveValue('light');
+  await expect(page.getByLabel('カラーテーマ')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'バックアップ', exact: true })).toHaveCount(0);
   await page.screenshot({ path: 'test-results/public-demo.png', fullPage: true });
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });

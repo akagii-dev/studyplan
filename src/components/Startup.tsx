@@ -1,5 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core';
-import { Leaf, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { demoMode, lanMode } from '../runtime';
 import { getLanKey, setLanKey } from '../lanStore';
@@ -15,7 +15,7 @@ export function Startup({
 }) {
   const desktop = isTauri();
   const canRetry = desktop || demoMode || lanMode;
-  const [key, setKey] = useState(() => lanMode ? getLanKey() : '');
+  const [key, setKey] = useState(() => (lanMode ? getLanKey() : ''));
   const [keyError, setKeyError] = useState('');
   const keyRequired = !key || /接続キー|認証|401/.test(error);
   const connect = () => {
@@ -28,15 +28,16 @@ export function Startup({
     }
   };
   return (
-    <main className="m-0 grid min-h-[100vh] w-full place-items-center p-8">
-      <section className="card w-[min(100%,560px)] text-center [&_button]:mt-4" aria-busy={loading}>
-        <Leaf className="text-accent" size={36} aria-hidden="true" />
-        <h1 className="mx-0 mt-2 mb-7">StudyPlan</h1>
+    <main className="m-0 grid min-h-[100dvh] w-full place-items-center p-8">
+      <section className="card w-[min(100%,520px)] text-left [&_button]:mt-4" aria-busy={loading}>
+        <h1 className="mx-0 mt-0 mb-5 font-dusk-display text-[28px] font-semibold tracking-[-0.022em]">
+          StudyPlan
+        </h1>
         {!error ? (
-          <p role="status">学習データを読み込んでいます…</p>
+          <p role="status" className="mb-0">学習データを読み込んでいます…</p>
         ) : (
           <>
-            <h2 className="text-[20px]">{canRetry ? '学習データを開けませんでした' : 'デスクトップ版で開いてください'}</h2>
+            <h2 className="text-[19px]">{canRetry ? '学習データを開けませんでした' : 'デスクトップ版で開いてください'}</h2>
             <p>
               {desktop
                 ? '保存済みのデータはそのままです。'
@@ -47,28 +48,43 @@ export function Startup({
                     : 'StudyPlan.exeを起動すると、設定と記録を保存できます。'}
             </p>
             {lanMode && (
-              <details className="startup-details mt-7 text-left" open={keyRequired}>
+              <details className="startup-details mt-6 text-left" open={keyRequired}>
                 <summary>接続キーを入力・変更</summary>
-                <form onSubmit={(event) => { event.preventDefault(); connect(); }}>
-                  <label htmlFor="lan-access-key">接続キー</label>
-                  <input id="lan-access-key" type="password" autoComplete="off" spellCheck={false}
-                    value={key} onChange={(event) => setKey(event.target.value)} maxLength={64} />
-                  <button type="submit" disabled={loading}>接続する</button>
+                <form
+                  className="mt-2 grid gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    connect();
+                  }}
+                >
+                  <label htmlFor="lan-access-key" className="text-[13px] font-medium text-muted">接続キー</label>
+                  <input
+                    id="lan-access-key"
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={key}
+                    onChange={(event) => setKey(event.target.value)}
+                    maxLength={64}
+                  />
+                  <div>
+                    <button type="submit" disabled={loading}>接続する</button>
+                  </div>
                 </form>
-                {keyError && <p className="error" role="alert">{keyError}</p>}
+                {keyError && <p className="error mt-2" role="alert">{keyError}</p>}
               </details>
             )}
             {demoMode && <p className="error" role="alert">{error}</p>}
             {canRetry && (
-              <button className="primary" onClick={retry} disabled={loading}>
-                <RefreshCw size={16} />
+              <button type="button" className="primary" onClick={retry} disabled={loading}>
+                <RefreshCw size={15} aria-hidden="true" />
                 {loading ? '読み込み中…' : 'もう一度読み込む'}
               </button>
             )}
             {!demoMode && (
-              <details className="startup-details mt-7 text-left">
+              <details className="startup-details mt-6 text-left">
                 <summary>エラーの詳細</summary>
-                <pre className="rounded-card bg-soft p-3 text-[12px] whitespace-pre-wrap wrap-anywhere">{error}</pre>
+                <pre className="rounded-control bg-soft p-3 text-[12px] whitespace-pre-wrap wrap-anywhere">{error}</pre>
               </details>
             )}
           </>

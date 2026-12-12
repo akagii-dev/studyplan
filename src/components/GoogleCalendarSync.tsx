@@ -53,10 +53,10 @@ function groupEventsByDate(events: DesiredCalendarEvent[]) {
 }
 
 const segmentFresh = (active: boolean) =>
-  `min-h-11 min-w-11 max-w-full rounded-[6px] [border:0] px-3.5 py-2 text-[0.875rem] font-semibold whitespace-nowrap ${
+  `min-h-11 min-w-11 max-w-full rounded-pill [border:0] px-4 py-2 text-[0.875rem] font-medium whitespace-nowrap ${
     active
-      ? 'bg-surface text-ink [box-shadow:var(--shadow-card)] hover:enabled:bg-surface'
-      : 'bg-transparent text-muted hover:enabled:bg-surface/65 hover:enabled:text-ink'
+      ? 'bg-surface font-semibold text-ink [box-shadow:var(--shadow-card)] hover:enabled:bg-surface'
+      : 'bg-transparent text-muted hover:enabled:bg-surface/60 hover:enabled:text-ink'
   }`;
 
 const segmentGame = (active: boolean) =>
@@ -507,7 +507,7 @@ export function GoogleCalendarSync({
                   className={`flex max-w-full flex-wrap ${
                     game
                       ? 'gap-1 p-1'
-                      : 'w-fit gap-1 rounded-[10px] border border-line bg-page p-1'
+                      : 'w-fit gap-1 rounded-pill border border-line bg-page p-1'
                   }`}
                 >
                   {ALLOWED_SYNC_DAYS.map((option) => (

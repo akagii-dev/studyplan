@@ -30,7 +30,7 @@ export function CalendarDaySummary({
         <button className="calendar-busy my-1 block w-full min-w-0 whitespace-normal rounded-[6px] game:rounded-none border-s-[3px] border-s-[var(--busy-border)] bg-[var(--busy-bg)] px-[7px] py-[5px] text-left text-[12px] text-[var(--busy-ink)] wrap-anywhere hover:enabled:border-ink hover:enabled:bg-soft [&_small]:text-[12px] [&_small]:text-[var(--busy-muted)]" onClick={onSelect}>
           <strong>授業</strong>
           <small>
-            {duration(day.classMinutes)} · {day.classes.length}件
+            {duration(day.classMinutes)} {day.classes.length}件
           </small>
           {density !== 'compact' && (
             <small>{day.classes.map((x) => x.name.trim() || '大学の授業').join('・')}</small>

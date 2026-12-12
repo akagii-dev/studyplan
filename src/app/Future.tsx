@@ -34,12 +34,12 @@ function FutureRestart({ onRestart }: {
   useLayoutEffect(() => {
     if (open) input.current?.focus({ preventScroll: true });
   }, [open]);
-  return <details className={`future-disclosure future-restart-panel my-4 [&>summary]:min-h-11 [&>summary]:cursor-pointer [&>summary]:content-center ${game ? '' : 'rounded-card border border-line bg-surface px-5 py-1.5 [box-shadow:var(--shadow-card)] [&>summary]:text-[13px] [&>summary]:font-semibold [&>summary]:text-ink'}`} open={open} onKeyDown={(event) => {
+  return <details className={`future-disclosure future-restart-panel my-5 [&>summary]:min-h-11 [&>summary]:cursor-pointer [&>summary]:content-center ${game ? '' : 'border-t border-line pt-2 [&>summary]:text-[13px] [&>summary]:font-medium [&>summary]:text-muted hover:[&>summary]:text-ink'}`} open={open} onKeyDown={(event) => {
     if (event.key === 'Escape' && !event.defaultPrevented && open) { event.preventDefault(); close(); }
   }}>
     <summary ref={trigger} aria-disabled={sending || undefined}
       onClick={(event) => { event.preventDefault(); if (!sending) { if (open) close(); else { setDate(reference); setOpen(true); } } }}>計画を仕切り直す</summary>
-    {open && <section className={game ? undefined : 'mt-1 border-t border-line pt-3 pb-3'} aria-label="計画の仕切り直し">
+    {open && <section className={game ? undefined : 'mt-2 rounded-control bg-soft p-4'} aria-label="計画の仕切り直し">
       <form className="future-restart grid w-[20rem] max-w-full gap-2 p-1 [&_p]:m-0 [&_p]:text-[1rem]" onSubmit={(event) => {
         event.preventDefault();
         if (sending) return;
@@ -131,19 +131,19 @@ export function Future({
     examColor(state.settings.materials.find((material) => material.id === materialId)?.examId);
   return (
     <div className="future-page game:max-w-[960px] [:where(&)_button]:min-h-11 [:where(&)_button]:max-w-full [:where(&)_button]:whitespace-normal [:where(&)_button]:wrap-anywhere [:where(&)_summary]:min-h-11 [:where(&)_summary]:cursor-pointer [:where(&)_summary]:py-2 [:where(&)_form]:scroll-my-3">
-      <div className={`future-week mb-4 flex flex-wrap items-center gap-x-2 gap-y-2 ${game ? 'mb-1' : 'rounded-card border border-line bg-surface px-3.5 py-2.5 [box-shadow:var(--shadow-card)]'}`} role="group" aria-label="週間予定の表示範囲">
+      <div className={`future-week mb-5 flex flex-wrap items-center gap-x-2 gap-y-2 ${game ? 'mb-1' : 'border-b border-line pb-3.5'}`} role="group" aria-label="週間予定の表示範囲">
         <div className="future-week-navigation flex min-w-0 flex-wrap items-center gap-2">
         <div className="future-week-range flex min-w-0 items-center gap-1">
-          <button className={`shrink-0 p-3 ${periodButton}`} aria-label="前の週" onClick={() => moveWeek(addDays(week, -7))}><ChevronLeft className="shrink-0" size={20} strokeWidth={1.75} aria-hidden="true" /></button>
+          <button type="button" className={`shrink-0 p-3 ${periodButton}`} aria-label="前の週" onClick={() => moveWeek(addDays(week, -7))}><ChevronLeft className="shrink-0" size={20} strokeWidth={1.75} aria-hidden="true" /></button>
           <time className="flex min-w-0 flex-wrap items-baseline justify-center gap-x-1.5 text-center wrap-anywhere" dateTime={week} aria-live="polite" aria-label={weekRangeLabel(week)}>
             <span className={weekYear}>{week.slice(0, 4)}</span>{' '}
-            <strong className="text-[1.125rem] tabular-nums">{shortDate(week)}–{week.slice(0, 4) !== weekEnd.slice(0, 4) && <><span className={weekYear}>{weekEnd.slice(0, 4)}</span>{' '}</>}{shortDate(weekEnd)}</strong>
+            <strong className="font-dusk-display text-[1.125rem] font-medium tabular-nums">{shortDate(week)}〜{week.slice(0, 4) !== weekEnd.slice(0, 4) && <><span className={weekYear}>{weekEnd.slice(0, 4)}</span>{' '}</>}{shortDate(weekEnd)}</strong>
           </time>
-          <button className={`shrink-0 p-3 ${periodButton}`} aria-label="次の週" onClick={() => moveWeek(addDays(week, 7))}><ChevronRight className="shrink-0" size={20} strokeWidth={1.75} aria-hidden="true" /></button>
+          <button type="button" className={`shrink-0 p-3 ${periodButton}`} aria-label="次の週" onClick={() => moveWeek(addDays(week, 7))}><ChevronRight className="shrink-0" size={20} strokeWidth={1.75} aria-hidden="true" /></button>
         </div>
         {game
-          ? <button className={`${periodButton} font-display font-black italic`} aria-label="今日" onClick={() => moveWeek(currentWeek)}><span lang="en">TODAY</span></button>
-          : <button className="min-h-11 rounded-control border border-control bg-surface px-3.5 py-2 text-[.875rem] font-semibold text-ink" onClick={() => moveWeek(currentWeek)}>今日</button>}
+          ? <button type="button" className={`${periodButton} font-display font-black italic`} aria-label="今日" onClick={() => moveWeek(currentWeek)}><span lang="en">TODAY</span></button>
+          : <button type="button" className="min-h-11 rounded-pill border border-control bg-transparent px-4 py-2 text-[14px] font-medium text-ink" onClick={() => moveWeek(currentWeek)}>今日</button>}
         </div>
         <ScheduleViewSwitch calendar={false} onSwitch={() => onCalendar(week === currentWeek ? reference : week, false)} />
       </div>
@@ -205,7 +205,7 @@ export function Future({
                     <time dateTime={date}>{shortDayLabel(date)}</time>
                     {isToday && (game
                       ? <span className="future-today ms-0 -skew-x-[12deg] bg-accent px-2 text-[.8125rem] font-display font-black italic text-on-accent"><span aria-hidden="true" lang="en">TODAY</span><span className="sr-only">今日</span></span>
-                      : <span className="future-today ms-0 inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 text-[12px] font-semibold text-accent">今日</span>)}
+                      : <span className="future-today ms-0 text-[12px] font-semibold text-accent">今日</span>)}
                   </span>
                   {!game && totalCount > 0 && (
                     <span className="text-[12px] font-medium text-muted tabular-nums">
@@ -229,10 +229,10 @@ export function Future({
                               {row.name} · {row.round + 1}周目
                             </span>
                           ) : (
-                            <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere">
+                            <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 wrap-anywhere">
                               <span aria-hidden="true" className="inline-block h-3.5 w-[3px] shrink-0 rounded-full" style={{ background: materialExamColor(row.materialId) }} />
-                              <span className={isPast ? 'font-medium text-muted' : 'font-semibold text-ink'}>{row.name}</span>
-                              <span className="inline-flex items-center rounded-control bg-soft px-2 py-0.5 text-[12px] font-medium text-muted">{row.round + 1}周目</span>
+                              <span className={isPast ? 'font-medium text-muted' : 'font-medium text-ink'}>{row.name}</span>
+                              <span className="text-[12px] font-medium text-muted">{row.round + 1}周目</span>
                             </span>
                           )}
                           <span className={quantityText}>
@@ -264,10 +264,10 @@ export function Future({
                             {badge ? `${title} · ${badge}` : title}
                           </span>
                         ) : (
-                          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere">
+                          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 wrap-anywhere">
                             <span aria-hidden="true" className="inline-block h-3.5 w-[3px] shrink-0 rounded-full" style={{ background: barColor }} />
-                            <span className={isPast ? 'font-medium text-muted' : 'font-semibold text-ink'}>{title}</span>
-                            {badge && <span className="inline-flex items-center rounded-control bg-soft px-2 py-0.5 text-[12px] font-medium text-muted">{badge}</span>}
+                            <span className={isPast ? 'font-medium text-muted' : 'font-medium text-ink'}>{title}</span>
+                            {badge && <span className="text-[12px] font-medium text-muted">{badge}</span>}
                           </span>
                         )}
                         <span className={quantityText}><strong className={`text-[1.125rem] tabular-nums game:font-display game:font-black game:italic ${!game && isPast ? 'text-muted' : ''}`}>

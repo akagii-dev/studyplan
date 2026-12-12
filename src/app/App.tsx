@@ -1,6 +1,6 @@
 import { clearRecordMemory, createRecordMemory, deleteRecordInput, StudyRecordMemory } from '../hooks/useStudyRecord';
 import { RecordTarget } from '../components/TodayRecorder';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Calendar } from '../components/Calendar';
 import { CommuteSettings } from '../components/CommuteSettings';
 import { GuidedSetup } from '../components/guided-setup/GuidedSetup';
@@ -26,10 +26,20 @@ import { usePersistentAppState } from '../hooks/usePersistentAppState';
 import { runBusyTask, useBusyTask } from '../hooks/busyTask';
 import { AppShell } from './AppShell';
 import { Dashboard } from './Dashboard';
-import { Future, type FutureSelection } from './Future';
+// 週間予定（復活時はコメント解除）:
+// import { Future, type FutureSelection } from './Future';
 import { AvailabilityTarget, SettingsHub } from './SettingsHub';
 import { Page, pageNames } from './navigation';
+import { UiStyleProvider } from './uiStyle';
 import { Warning } from '../components/common';
+import { DuskShell } from '../fresh/DuskShell';
+import { TodayWorkspace } from '../fresh/TodayWorkspace';
+import { TodaySchedulePage } from '../fresh/TodaySchedulePage';
+// 週間予定（復活時はコメント解除）:
+// import { FutureWorkspace } from '../fresh/FutureWorkspace';
+import { CalendarWorkspace } from '../fresh/CalendarWorkspace';
+import { HistoryWorkspace } from '../fresh/HistoryWorkspace';
+import { SettingsWorkspace } from '../fresh/SettingsWorkspace';
 const Backup = lazy(() =>
   import('../components/Backup').then((module) => ({ default: module.Backup })),
 );
@@ -135,18 +145,19 @@ export default function App() {
   const [restorePosition, setRestorePosition] = useState<(ReturnPoint & { key: number }) | null>(null);
   const [origin, setOrigin] = useState<ReturnPoint | null>(null);
   const originStack = useRef<ReturnPoint[]>([]);
-  const [futureSelection, setFutureSelection] = useState<FutureSelection | null>(null);
-  const calendarVisited = useRef(page === 'calendar');
+  // 週間予定（復活時はコメント解除）:
+  // const [futureSelection, setFutureSelection] = useState<FutureSelection | null>(null);
+  // const calendarVisited = useRef(page === 'calendar');
   const [calendarDate, setCalendarDate] = useState(today());
   const [calendarRevealDay, setCalendarRevealDay] = useState(false);
   const [calendarView, setCalendarView] = useState<CalendarView>('month');
   const [calendarFilter, setCalendarFilter] = useState('all');
   const [availabilityTarget, setAvailabilityTarget] = useState<AvailabilityTarget | null>(null);
   const setPage = (destination: Page, keepAvailability = false) => {
-    if (destination === 'future') setFutureSelection(null);
+    // 週間予定（復活時はコメント解除）: if (destination === 'future') setFutureSelection(null);
     if (destination === page) return;
     if (destination !== 'dashboard') setRecordTarget(null);
-    if (destination === 'calendar' && page !== 'future') setCalendarRevealDay(false);
+    if (destination === 'calendar' || destination === 'future') setCalendarRevealDay(false);
     if (mainPages.has(destination)) originStack.current = [];
     else {
       const focus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -352,6 +363,19 @@ export default function App() {
   const numericScope = ['setup', 'addExam', 'addMaterial'].includes(page)
     ? `${page}/${guided?.step ?? 'exam.name'}/${guided?.roundIndex ?? 0}/${guided?.material?.id ?? ''}/${guided?.exam?.id ?? ''}`
     : `${page}/${(state.draft.material as { id?: string })?.id ?? ''}/${(state.draft.exam as { id?: string })?.id ?? ''}`;
+  const isGame = state.uiStyle === 'game';
+  const Shell = isGame ? AppShell : DuskShell;
+  const subpageHeading = !isGame && !['dashboard', 'today', 'future', 'calendar', 'history', 'settings'].includes(page) && (
+    <h1 tabIndex={-1} className="mb-6">
+      {pageNames[page]}
+    </h1>
+  );
+  const wrapSubpage = (content: ReactNode) =>
+    isGame ? content : (
+      <div className="dusk-pane rounded-[18px] bg-surface p-7 [box-shadow:var(--dusk-pane-shadow)] max-[520px]:p-5">
+        {content}
+      </div>
+    );
   return (
     <>
       {recovery && !closing && !restoring && (
@@ -395,7 +419,8 @@ export default function App() {
           onDismiss={dismissCloseSyncError}
         />
       )}
-        <AppShell
+        <UiStyleProvider style={isGame ? 'game' : 'fresh'} update={update}>
+        <Shell
           {...props}
           page={page}
           setPage={setPage}
@@ -416,6 +441,7 @@ export default function App() {
           connectionError={connectionError}
           checkConnection={checkConnection}
         >
+          {subpageHeading}
           {typeof state.draft.replanError === 'string' && state.draft.replanError && (
             <Warning
               id="replan-error"
@@ -425,7 +451,7 @@ export default function App() {
               {state.draft.replanError}
             </Warning>
           )}
-          {['dashboard', 'today', 'calendar', 'replan'].includes(page) &&
+          {['dashboard', 'today', 'future', 'calendar', 'replan'].includes(page) &&
             stalePlan(state.plan, state.settings) && (
               <Warning
                 id="stale-plan"
@@ -436,43 +462,74 @@ export default function App() {
                   設定や計算方式の変更は、新しい案を承認すると反映されます。現在の設定の最終更新：
                   {dateTime(state.settingsUpdatedAt)}
                 </p>
-                {page !== 'replan' && <button onClick={generate}>現在の設定で計画案を作成</button>}
+                {page !== 'replan' && <button type="button" onClick={generate}>現在の設定で計画案を作成</button>}
               </Warning>
             )}
           <StudyRecordMemory.Provider value={recordMemory.current}>
           <NumericDraftProvider key={reloadEpoch} state={state} update={update} scope={numericScope}>
             {page === 'dashboard' && (
-              <div className={pageFade}><Dashboard {...props} navigate={setPage} onReview={reviewAdjustment} recordTarget={recordTarget} /></div>
+              <div className={pageFade}>
+                {isGame ? (
+                  <Dashboard {...props} navigate={setPage} onReview={reviewAdjustment} recordTarget={recordTarget} onRecord={onRecord} />
+                ) : (
+                  <TodayWorkspace {...props} navigate={setPage} onReview={reviewAdjustment} recordTarget={recordTarget} onRecord={onRecord} />
+                )}
+              </div>
             )}{' '}
+            {/* 週間予定（復活時はコメント解除）:
             {page === 'future' && (
               <div className={pageFade}>
-              <Future {...props} onRestart={restartPlan} adjustmentNotice={!!reconciliationNotice && reconciliation?.status === 'applied' && !saving && !error && !recovery} selection={futureSelection} onWeekChange={(from) => setFutureSelection({ from, selectedOn: today() })} onCalendar={(date, revealDay = !!date) => { if (revealDay || !calendarVisited.current) setCalendarDate(date ?? today()); calendarVisited.current = true; if (revealDay) { setCalendarView('month'); setCalendarFilter('all'); } setCalendarRevealDay(revealDay); setPage('calendar'); }} onProposal={() => setPage('replan')} />
+                {isGame ? (
+                  <Future {...props} onRestart={restartPlan} adjustmentNotice={!!reconciliationNotice && reconciliation?.status === 'applied' && !saving && !error && !recovery} selection={futureSelection} onWeekChange={(from) => setFutureSelection({ from, selectedOn: today() })} onCalendar={(date, revealDay = !!date) => { if (revealDay || !calendarVisited.current) setCalendarDate(date ?? today()); calendarVisited.current = true; if (revealDay) { setCalendarView('month'); setCalendarFilter('all'); } setCalendarRevealDay(revealDay); setPage('calendar'); }} onProposal={() => setPage('replan')} />
+                ) : (
+                  <FutureWorkspace {...props} onRestart={restartPlan} adjustmentNotice={!!reconciliationNotice && reconciliation?.status === 'applied' && !saving && !error && !recovery} selection={futureSelection} onWeekChange={(from) => setFutureSelection({ from, selectedOn: today() })} onCalendar={(date, revealDay = !!date) => { if (revealDay || !calendarVisited.current) setCalendarDate(date ?? today()); calendarVisited.current = true; if (revealDay) { setCalendarView('month'); setCalendarFilter('all'); } setCalendarRevealDay(revealDay); setPage('calendar'); }} onProposal={() => setPage('replan')} />
+                )}
               </div>
             )}
+            */}
             {(page === 'settings' || originStack.current.some((entry) => entry.page === 'settings')) && (
               <div hidden={page !== 'settings'} className={page === 'settings' ? pageFade : undefined}>
-                <SettingsHub
-                {...props}
-                navigate={(destination) =>
-                  destination === 'availability' ? openAvailability('study') : setPage(destination)
-                }
-                addExam={() => {
-                  setSettingsInputTarget('addExam');
-                  addItem('addExam');
-                }}
-                addMaterial={() => {
-                  setSettingsInputTarget('addMaterial');
-                  addItem('addMaterial');
-                }}
-                editItem={editSettingItem}
-                openAvailability={openAvailability}
-                generate={generate}
-                />
+                {isGame ? (
+                  <SettingsHub
+                    {...props}
+                    navigate={(destination) =>
+                      destination === 'availability' ? openAvailability('study') : setPage(destination)
+                    }
+                    addExam={() => {
+                      setSettingsInputTarget('addExam');
+                      addItem('addExam');
+                    }}
+                    addMaterial={() => {
+                      setSettingsInputTarget('addMaterial');
+                      addItem('addMaterial');
+                    }}
+                    editItem={editSettingItem}
+                    openAvailability={openAvailability}
+                    generate={generate}
+                  />
+                ) : (
+                  <SettingsWorkspace
+                    {...props}
+                    navigate={(destination) =>
+                      destination === 'availability' ? openAvailability('study') : setPage(destination)
+                    }
+                    addExam={() => {
+                      setSettingsInputTarget('addExam');
+                      addItem('addExam');
+                    }}
+                    addMaterial={() => {
+                      setSettingsInputTarget('addMaterial');
+                      addItem('addMaterial');
+                    }}
+                    editItem={editSettingItem}
+                    openAvailability={openAvailability}
+                    generate={generate}
+                  />
+                )}
               </div>
             )}
-            {page === 'setup' && (
-              <GuidedSetup {...props} onGenerate={generate} onConfigure={configureRegistration} />
-            )}{' '}
+            {page === 'setup' &&
+              wrapSubpage(<GuidedSetup {...props} onGenerate={generate} onConfigure={configureRegistration} />)}{' '}
             {(page === 'exams' || page === 'materials') && (
               <RegistrationStatus
                 state={state}
@@ -481,14 +538,15 @@ export default function App() {
                 onConfigure={configureRegistration}
               />
             )}
-            {page === 'exams' && (
-              <Exams
-                {...props}
-                onAdd={() => addItem('addExam')}
-                onAddMaterial={(id) => addItem('addMaterial', id)}
-              />
-            )}{' '}
-            {page === 'materials' && <Materials {...props} onAdd={() => addItem('addMaterial')} />}{' '}
+            {page === 'exams' &&
+              wrapSubpage(
+                <Exams
+                  {...props}
+                  onAdd={() => addItem('addExam')}
+                  onAddMaterial={(id) => addItem('addMaterial', id)}
+                />,
+              )}{' '}
+            {page === 'materials' && wrapSubpage(<Materials {...props} onAdd={() => addItem('addMaterial')} />)}{' '}
             {page === 'organize' && (
               <div className={pageFade}>
                 <ScheduleOrganizer
@@ -500,94 +558,163 @@ export default function App() {
               </div>
             )}{' '}
             {(page === 'addExam' || page === 'addMaterial') &&
-              (page === 'addMaterial' && !state.settings.exams.length ? (
-                <section className="card">
-                  <h2>先に試験を追加しましょう</h2>
-                  <button className="primary" onClick={() => addItem('addExam')}>
-                    試験を追加
-                  </button>
-                </section>
-              ) : (
-                <GuidedSetup
-                  key={page}
-                  {...props}
-                  mode={page}
-                  onGenerate={generate}
-                  onClose={() => setPage(page === 'addExam' ? 'exams' : 'materials')}
-                  onAddMaterial={(id) => addItem('addMaterial', id)}
-                  onReview={() => setPage('replan')}
-                  onConfigure={configureRegistration}
-                />
-              ))}
-            {page === 'availability' && (
-              <>
-                <Availability {...props} focusTarget={availabilityTarget} />
-                <Meals {...props} />
-              </>
-            )}{' '}
-            {page === 'focus' && (
-              <>
-                <Focus {...props} />
-                <Buffer {...props} />
-              </>
-            )}{' '}
+              wrapSubpage(
+                page === 'addMaterial' && !state.settings.exams.length ? (
+                  <section className="card">
+                    <h2>先に試験を追加しましょう</h2>
+                    <button type="button" className="primary" onClick={() => addItem('addExam')}>
+                      試験を追加
+                    </button>
+                  </section>
+                ) : (
+                  <GuidedSetup
+                    key={page}
+                    {...props}
+                    mode={page}
+                    onGenerate={generate}
+                    onClose={() => setPage(page === 'addExam' ? 'exams' : 'materials')}
+                    onAddMaterial={(id) => addItem('addMaterial', id)}
+                    onReview={() => setPage('replan')}
+                    onConfigure={configureRegistration}
+                  />
+                ),
+              )}
+            {page === 'availability' &&
+              wrapSubpage(
+                <>
+                  <Availability {...props} focusTarget={availabilityTarget} />
+                  <Meals {...props} />
+                </>,
+              )}{' '}
+            {page === 'focus' &&
+              wrapSubpage(
+                <>
+                  <Focus {...props} />
+                  <Buffer {...props} />
+                </>,
+              )}{' '}
             {page === 'today' && (
-              <div className={pageFade}><Calendar
-                {...props}
-                todayOnly
-                initialDate={today()}
-                onRecord={onRecord}
-                onReplan={() => setPage('replan')}
-              /></div>
-            )}
-            {page === 'calendar' && (
               <div className={pageFade}>
-              <Calendar {...props} onFuture={() => originStack.current.at(-1)?.page === 'future' ? goBack() : setPage('future')} initialDate={calendarDate} initialView={calendarView} onViewChange={setCalendarView} initialFilter={calendarFilter} onFilterChange={setCalendarFilter} revealDay={calendarRevealDay} onDetailChange={setCalendarRevealDay} onDateChange={setCalendarDate} onRecord={onRecord} onReplan={() => setPage('replan')} />
+                {isGame ? (
+                  <Calendar
+                    {...props}
+                    todayOnly
+                    initialDate={today()}
+                    onRecord={onRecord}
+                    onReplan={() => setPage('replan')}
+                  />
+                ) : (
+                  <TodaySchedulePage state={state} onRecord={onRecord} />
+                )}
+              </div>
+            )}
+            {(page === 'future' || page === 'calendar') && (
+              <div className={pageFade}>
+                {isGame ? (
+                  <Calendar
+                    {...props}
+                    onRestart={restartPlan}
+                    adjustmentNotice={
+                      !!reconciliationNotice &&
+                      reconciliation?.status === 'applied' &&
+                      !saving &&
+                      !error &&
+                      !recovery
+                    }
+                    onProposal={() => setPage('replan')}
+                    initialDate={calendarDate}
+                    initialView={calendarView}
+                    onViewChange={setCalendarView}
+                    initialFilter={calendarFilter}
+                    onFilterChange={setCalendarFilter}
+                    revealDay={calendarRevealDay}
+                    onDetailChange={setCalendarRevealDay}
+                    onDateChange={setCalendarDate}
+                    onRecord={onRecord}
+                    onReplan={() => setPage('replan')}
+                  />
+                ) : (
+                  <CalendarWorkspace
+                    {...props}
+                    onRestart={restartPlan}
+                    adjustmentNotice={
+                      !!reconciliationNotice &&
+                      reconciliation?.status === 'applied' &&
+                      !saving &&
+                      !error &&
+                      !recovery
+                    }
+                    onProposal={() => setPage('replan')}
+                    initialDate={calendarDate}
+                    initialView={calendarView}
+                    onViewChange={setCalendarView}
+                    initialFilter={calendarFilter}
+                    onFilterChange={setCalendarFilter}
+                    revealDay={calendarRevealDay}
+                    onDetailChange={setCalendarRevealDay}
+                    onDateChange={setCalendarDate}
+                    onRecord={onRecord}
+                    onReplan={() => setPage('replan')}
+                  />
+                )}
               </div>
             )}{' '}
-            {page === 'commute' && (
-              <CommuteSettings {...props} onReview={() => setPage('replan')} />
-            )}
-            {page === 'progress' && (
-              <Progress
-                {...props}
-                onHistory={() => setPage('history')}
-                onReplan={replanOrFuture}
-              />
-            )}{' '}
+            {page === 'commute' &&
+              wrapSubpage(<CommuteSettings {...props} onReview={() => setPage('replan')} />)}
+            {page === 'progress' &&
+              wrapSubpage(
+                <Progress
+                  {...props}
+                  onHistory={() => setPage('history')}
+                  onReplan={replanOrFuture}
+                />,
+              )}{' '}
             {page === 'history' && (
-              <div className={pageFade}><History
-                {...props}
-                onReplan={replanOrFuture}
-                onRecordPast={() => setPage('progress')}
-              /></div>
+              <div className={pageFade}>
+                {isGame ? (
+                  <History
+                    {...props}
+                    onReplan={replanOrFuture}
+                    onRecordPast={() => setPage('progress')}
+                  />
+                ) : (
+                  <HistoryWorkspace
+                    {...props}
+                    onReplan={replanOrFuture}
+                    onRecordPast={() => setPage('progress')}
+                  />
+                )}
+              </div>
             )}{' '}
-            {page === 'backup' && (
-              <Suspense fallback={<p>読み込んでいます…</p>}>
-                <Backup
-                  state={state}
-                  saving={saving > 0}
-                  saved={saved}
-                  onRestore={async (text) => {
-                    await restore(text);
-                    clearRecordMemory(recordMemory.current);
-                  }}
-                  onExport={exportSaved}
-                />
-              </Suspense>
-            )}
-            {page === 'replan' && <Replan {...props} onCalendar={() => setPage('calendar')} onFuture={() => setPage('future')} />}{' '}
+            {page === 'backup' &&
+              wrapSubpage(
+                <Suspense fallback={<p>読み込んでいます…</p>}>
+                  <Backup
+                    state={state}
+                    saving={saving > 0}
+                    saved={saved}
+                    onRestore={async (text) => {
+                      await restore(text);
+                      clearRecordMemory(recordMemory.current);
+                    }}
+                    onExport={exportSaved}
+                  />
+                </Suspense>,
+              )}
+            {page === 'replan' &&
+              wrapSubpage(<Replan {...props} onCalendar={() => setPage('calendar')} onFuture={() => setPage('future')} />)}{' '}
             {['availability', 'focus'].includes(page) && (
-              <div className="mt-2.5 flex flex-wrap items-center justify-end gap-3 [&>span]:me-auto [&>span]:text-[12px] [&>span]:text-muted">
+              <div className="mt-4 flex flex-wrap items-center justify-end gap-3 [&>span]:me-auto [&>span]:text-[12px] [&>span]:text-muted">
                 <span>設定の変更は保存済みの計画を自動で書き換えません。</span>
-                <button data-submit className="primary" onClick={generate}>
+                <button type="button" data-submit className="primary" onClick={generate}>
                   設定から計画案を作成
                 </button>
               </div>
             )}
           </NumericDraftProvider>
           </StudyRecordMemory.Provider>
-        </AppShell>
+        </Shell>
+        </UiStyleProvider>
         <BusyIndicator />
     </>
   );

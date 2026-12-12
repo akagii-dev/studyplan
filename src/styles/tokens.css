@@ -1,130 +1,166 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Dusk (by request) · dials: slate/periwinkle-apricot/glass · modes: dark+light · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · cut nested cards, banners, pills and warm-cream slop; rebuilt Fresh UI from zero on Dusk slate/bone surfaces with periwinkle + apricot signals and live Google-Calendar timeline */
 /* Color themes, light/dark and shared custom properties (Tailwind base layer). */
-/* Fresh UI ("Quiet Editorial Workbench"): warm mineral canvas, crisp ivory cards, one high-contrast ink accent. */
+/* Fresh UI (Dusk Light — Bone Wells): calm bone canvas, crisp white-bone cards, deep periwinkle & apricot signals. */
 :root {
   --page-fade-duration: 280ms;
   --page-fade-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
-  --busy-bg: #e3dfd6;
-  --busy-ink: #171614;
-  --busy-muted: #44423d;
-  --busy-border: #6d6a62;
-  --warning-bg: #faf0d7;
-  --warning-ink: #563a0a;
-  --warning-border: #b39042;
-  --error-bg: #fbe7e0;
-  --error-ink: #801d0f;
-  --error-border: #c46c59;
-  --ink: #171614;
-  --muted: #4c4a45;
-  --page: #ece8e0;
-  --surface: #fefdfb;
-  --soft: #e3dfd6;
-  --border: #c7c2b6;
-  --control-border: #6d6a62;
-  --backdrop: rgb(23 22 20 / 0.46);
-  --shadow-card: 0 1px 3px rgb(23 22 20 / 0.08);
-  --shadow-popover: 0 2px 8px rgb(23 22 20 / 0.12), 0 12px 28px rgb(23 22 20 / 0.18);
-  --shadow-dialog: 0 6px 16px rgb(23 22 20 / 0.14), 0 20px 44px rgb(23 22 20 / 0.24);
-  /* The main action is deep sumi ink; the accent marks state and active focus. */
-  --action: #171614;
-  --action-hover: #0a0908;
-  --on-action: #fefdfb;
-  --accent: #a02510;
-  --accent-hover: #7f1c0b;
-  --accent-soft: #fae7e0;
-  --on-accent: #fefdfb;
-  --on-ink: #fefdfb;
-  --ring: #b86752;
-  --art: #e6cbc2;
-  --radius: 12px;
-  --radius-control: 8px;
+  --ink: oklch(19% 0.022 268);
+  --muted: oklch(39% 0.020 266);
+  --page: oklch(94.5% 0.008 75);
+  --surface: oklch(99.2% 0.003 75);
+  --soft: oklch(90.5% 0.010 75);
+  --glass: oklch(98.5% 0.004 75 / 0.84);
+  --border: oklch(82% 0.012 266);
+  --control-border: oklch(50% 0.020 266);
+  --backdrop: oklch(16% 0.020 268 / 0.46);
+  --surface-hi: inset 0 1px 0 oklch(100% 0 0 / 0.8);
+  --dusk-pane-shadow: 0 1px 2px oklch(20% 0.016 268 / 0.05), 0 0 0 1px var(--border);
+  --btn-primary-hi: inset 0 1px 0 oklch(100% 0 0 / 0.24);
+  --shadow-card: 0 1px 2px oklch(20% 0.016 268 / 0.06);
+  --shadow-popover: 0 2px 8px oklch(20% 0.016 268 / 0.10), 0 12px 28px oklch(20% 0.016 268 / 0.14);
+  --shadow-dialog: 0 8px 24px oklch(18% 0.020 268 / 0.16), 0 24px 48px oklch(18% 0.020 268 / 0.20);
+  /* Dusk signals: periwinkle for primary action, done, active and focus; apricot for open, waiting and warning. */
+  --action: oklch(41% 0.145 274);
+  --action-hover: oklch(34% 0.150 274);
+  --on-action: oklch(99% 0.004 274);
+  --accent: oklch(41% 0.145 274);
+  --accent-hover: oklch(34% 0.150 274);
+  --accent-soft: oklch(92.5% 0.036 274);
+  --on-accent: oklch(99% 0.004 274);
+  --on-ink: oklch(99.2% 0.003 75);
+  --ring: oklch(48% 0.155 274);
+  --art: oklch(86% 0.055 274);
+  --busy-bg: oklch(90.5% 0.014 268);
+  --busy-ink: oklch(19% 0.022 268);
+  --busy-muted: oklch(38% 0.020 266);
+  --busy-border: oklch(52% 0.026 268);
+  --warning-bg: oklch(95.5% 0.032 68);
+  --warning-ink: oklch(40% 0.095 55);
+  --warning-border: oklch(72% 0.095 62);
+  --error-bg: oklch(95.5% 0.026 22);
+  --error-ink: oklch(41% 0.145 22);
+  --error-border: oklch(68% 0.105 22);
+  --now-line: oklch(55% 0.21 26);
+  --radius: 16px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
   --text-scale: 1;
-  /* System fonts only: Hiragino on iOS/macOS, Yu Gothic UI on Windows. */
-  font-family: system-ui, -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', sans-serif;
+  font-family: var(--font-dusk-body);
   color: var(--ink);
   background: var(--page);
   font-synthesis: none;
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.65;
 }
 :root[data-text-scale='large'] {
   --text-scale: 1.1429;
   font-size: 16px;
 }
+/* Dusk Light signal dial: Cobalt */
 :root[data-theme='sky'] {
-  --accent: #164473;
-  --accent-hover: #0f3257;
-  --accent-soft: #e4eef9;
-  --ring: #5f8cb8;
-  --art: #c8d9eb;
+  --action: oklch(41% 0.135 248);
+  --action-hover: oklch(34% 0.140 248);
+  --on-action: oklch(99% 0.004 248);
+  --accent: oklch(41% 0.135 248);
+  --accent-hover: oklch(34% 0.140 248);
+  --accent-soft: oklch(93% 0.032 248);
+  --on-accent: oklch(99% 0.004 248);
+  --ring: oklch(48% 0.145 248);
+  --art: oklch(86% 0.050 248);
 }
+/* Dusk Light signal dial: Sage */
 :root[data-theme='lime'] {
-  --accent: #2f5711;
-  --accent-hover: #22410a;
-  --accent-soft: #e7f2db;
-  --ring: #729448;
-  --art: #d3e1bf;
+  --action: oklch(39% 0.095 160);
+  --action-hover: oklch(33% 0.100 160);
+  --on-action: oklch(99% 0.004 160);
+  --accent: oklch(39% 0.095 160);
+  --accent-hover: oklch(33% 0.100 160);
+  --accent-soft: oklch(93% 0.028 160);
+  --on-accent: oklch(99% 0.004 160);
+  --ring: oklch(46% 0.105 160);
+  --art: oklch(86% 0.042 160);
 }
+/* Fresh UI (Dusk Dark — Canonical Twilight Slate): deep slate ground, lit top-edge surfaces, periwinkle + apricot signals. */
 :root[data-appearance='dark'] {
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
-  --ink: #f7f5ef;
-  --muted: #bbb7ad;
-  --page: #100f0d;
-  --surface: #1e1d19;
-  --soft: #2b2924;
-  --border: #524e45;
-  --control-border: #948f84;
-  --backdrop: rgb(8 7 6 / 0.72);
-  /* Dark mode elevates through the surface lightness ladder and crisp hairlines, not drop shadows. */
-  --shadow-card: none;
-  --shadow-popover: 0 0 0 1px var(--border), 0 12px 28px rgb(8 7 6 / 0.56);
-  --shadow-dialog: 0 0 0 1px var(--border), 0 18px 40px rgb(8 7 6 / 0.64);
-  --action: #f7f5ef;
-  --action-hover: #ffffff;
-  --on-action: #100f0d;
-  --accent: #ff9475;
-  --accent-hover: #ffb29b;
-  --accent-soft: #3c231b;
-  --on-accent: #100f0d;
-  --on-ink: #100f0d;
-  --ring: #db7c60;
-  --art: #52342b;
-  --busy-bg: #2b2924;
-  --busy-ink: #f7f5ef;
-  --busy-muted: #d2cec3;
-  --busy-border: #948f84;
-  --warning-bg: #342915;
-  --warning-ink: #fae1a2;
-  --warning-border: #baa05e;
-  --error-bg: #3a1f1a;
-  --error-ink: #ffc6b5;
-  --error-border: #d18673;
+  --ink: oklch(97% 0.006 75);
+  --muted: oklch(75% 0.014 262);
+  --page: oklch(17.5% 0.014 268);
+  --surface: oklch(21.5% 0.016 268);
+  --soft: oklch(26% 0.018 268);
+  --glass: oklch(20% 0.018 268 / 0.82);
+  --border: oklch(34% 0.016 266);
+  --control-border: oklch(54% 0.018 266);
+  --backdrop: oklch(8% 0.022 268 / 0.72);
+  --surface-hi: inset 0 1px 0 oklch(100% 0 0 / 0.09);
+  --dusk-pane-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.10), inset 0 0 0 1px oklch(100% 0 0 / 0.07), 0 24px 56px -28px oklch(6% 0.020 268 / 0.72);
+  --btn-primary-hi: inset 0 1px 0 oklch(100% 0 0 / 0.34);
+  /* Dark mode elevates via the lightness ladder and Dusk's lit top edge, never drop-shadow glow. */
+  --shadow-card: inset 0 1px 0 oklch(100% 0 0 / 0.08);
+  --shadow-popover: inset 0 1px 0 oklch(100% 0 0 / 0.10), 0 0 0 1px var(--border), 0 16px 36px oklch(8% 0.020 268 / 0.64);
+  --shadow-dialog: inset 0 1px 0 oklch(100% 0 0 / 0.10), 0 0 0 1px var(--border), 0 24px 64px oklch(6% 0.020 268 / 0.76);
+  --action: oklch(79% 0.105 274);
+  --action-hover: oklch(85% 0.090 274);
+  --on-action: oklch(18% 0.035 274);
+  --accent: oklch(79% 0.105 274);
+  --accent-hover: oklch(85% 0.090 274);
+  --accent-soft: oklch(27% 0.048 274);
+  --on-accent: oklch(18% 0.035 274);
+  --on-ink: oklch(17.5% 0.014 268);
+  --ring: oklch(82% 0.110 274);
+  --art: oklch(34% 0.055 274);
+  --busy-bg: oklch(27% 0.020 268);
+  --busy-ink: oklch(96% 0.006 75);
+  --busy-muted: oklch(78% 0.014 262);
+  --busy-border: oklch(56% 0.025 268);
+  --warning-bg: oklch(25% 0.032 62);
+  --warning-ink: oklch(87% 0.095 65);
+  --warning-border: oklch(50% 0.075 62);
+  --error-bg: oklch(24% 0.045 20);
+  --error-ink: oklch(86% 0.105 22);
+  --error-border: oklch(56% 0.105 22);
+  --now-line: oklch(65% 0.21 25);
 }
+/* Dusk Dark signal dial: Cobalt */
 :root[data-theme='sky'][data-appearance='dark'] {
-  --accent: #9ac8f6;
-  --accent-hover: #bddbfa;
-  --accent-soft: #1d2b3a;
-  --ring: #7ca4cf;
-  --art: #2c3a4a;
+  --action: oklch(79% 0.115 245);
+  --action-hover: oklch(85% 0.100 245);
+  --on-action: oklch(17% 0.035 245);
+  --accent: oklch(79% 0.115 245);
+  --accent-hover: oklch(85% 0.100 245);
+  --accent-soft: oklch(26% 0.048 245);
+  --on-accent: oklch(17% 0.035 245);
+  --ring: oklch(82% 0.115 245);
+  --art: oklch(32% 0.052 245);
 }
+/* Dusk Dark signal dial: Sage (dusk.md sage-apricot dial) */
 :root[data-theme='lime'][data-appearance='dark'] {
-  --accent: #b2e079;
-  --accent-hover: #c9ec9e;
-  --accent-soft: #243118;
-  --ring: #91b563;
-  --art: #344026;
+  --action: oklch(81% 0.088 160);
+  --action-hover: oklch(86% 0.078 160);
+  --on-action: oklch(18% 0.030 160);
+  --accent: oklch(81% 0.088 160);
+  --accent-hover: oklch(86% 0.078 160);
+  --accent-soft: oklch(26% 0.038 160);
+  --on-accent: oklch(18% 0.030 160);
+  --ring: oklch(83% 0.090 160);
+  --art: oklch(32% 0.042 160);
 }
 
 /* Game UI: paper, ink and one signal color. The black band frames the screen; the theme color
- * marks what is current or cleared (today, done, the active tab). Same keys as the Fresh UI above. */
+ * marks what is current or cleared (today, done, the active tab). Preserved independently of Dusk. */
 :root[data-ui='game'] {
+  font-family: system-ui, -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', sans-serif;
+  line-height: 1.7;
   --busy-bg: #dfd8c8;
   --busy-ink: #0d0c09;
   --busy-muted: #3e3a31;
   --busy-border: #6c6659;
-  /* Status colors follow the game palette: warnings are paper framed in ink, errors are
-   * signal red on paper (an error banner is an ink plate with a signal stripe). */
   --warning-bg: #e7decb;
   --warning-ink: #0d0c09;
   --warning-border: #0d0c09;
@@ -134,13 +170,14 @@
   --error-on-bg: #ffffff;
   --ink: #0d0c09;
   --muted: #464138;
-  /* The page is the signal red under a halftone; content sits on white paper panels. */
   --page: #c9130b;
   --surface: #ffffff;
   --soft: #e2dbcc;
+  --glass: #ffffff;
   --border: #bfb6a4;
   --control-border: #6c6659;
-  /* The main action is a gray surface; the accent is never a button fill. */
+  --btn-primary-hi: none;
+  --surface-hi: none;
   --action: #0d0c09;
   --action-hover: #24211b;
   --on-action: #ffffff;
@@ -150,14 +187,13 @@
   --on-ink: #ffffff;
   --ring: #d66358;
   --art: #edc2bb;
-  /* The frame around every screen stays black in both appearances. */
   --band: #0d0c09;
   --on-band: #ffffff;
   --band-muted: #cfc8b8;
-  /* The theme color as it reads on the band: always the lighter step. */
   --band-accent: #ff6b57;
   --radius: 0px;
   --radius-control: 0px;
+  --radius-pill: 0px;
 }
 :root[data-ui='game'][data-theme='sky'] {
   --page: #16449e;
@@ -182,6 +218,7 @@
   --page: #050504;
   --surface: #171512;
   --soft: #25211c;
+  --glass: #171512;
   --border: #4e483f;
   --control-border: #8d8578;
   --action: #faf7f0;

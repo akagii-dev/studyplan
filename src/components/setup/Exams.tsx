@@ -1,6 +1,6 @@
 import { Check, GraduationCap, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Exam, addDays, today, uid, examColors } from '../../domain/model';
+import { Exam, addDays, today, uid, examColors, contrastTextOn } from '../../domain/model';
 import { validateSettings } from '../../domain/planning';
 import { Empty, Field, Props, useDraft } from '../common';
 import { badge, choices, iconButton } from '../ui';
@@ -83,15 +83,15 @@ export function Exams({
             />
           </Field>
           <Field label="カレンダーの表示色">
-            <div className={choices}>
+            <div className={`${choices} max-w-[288px]`}>
               {colors.map((c) => (
                 <button
                   key={c}
                   aria-label={`表示色 ${c}`}
                   title={examColors.find((color) => color.value === c)?.name}
                   aria-pressed={form.color === c}
-                  className={`swatch size-10 shrink-0 rounded-[50%] border-[3px] border-white p-0 text-white! hover:enabled:border-ink ${form.color === c ? 'selected outline-2 outline-accent' : ''}`}
-                  style={{ background: c }}
+                  className={`swatch size-10 shrink-0 rounded-[50%] border-[3px] border-surface p-0 hover:enabled:border-ink ${form.color === c ? 'selected outline-2 outline-accent' : ''}`}
+                  style={{ background: c, color: contrastTextOn(c) }}
                   onClick={() => set({ ...form, color: c })}
                 >
                   {form.color === c && <Check size={16} />}

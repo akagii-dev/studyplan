@@ -203,8 +203,8 @@ test('配分・組み替えで同時並行数・ドラッグ並び替え・常�
   await page.getByRole('button', { name: 'この内容で更新', exact: true }).click();
   await expect(page.getByText('計画を更新し、カレンダーに反映しました', { exact: true })).toBeVisible();
 
-  // Future screen retains its simplified structure without organizer entry button
+  // Future screen (calendar) retains its simplified structure without organizer entry button
   await nav(page, '今後の予定');
-  await expect(page.locator('.future-page')).toBeVisible();
+  await expect(page.locator('.calendar-grid')).toBeVisible();
   await expect(page.getByRole('button', { name: '配分・組み替え', exact: true })).toHaveCount(0);
 });

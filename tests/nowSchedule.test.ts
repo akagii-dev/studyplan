@@ -1,198 +1,114 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, initialState } from '../src/domain/model';
-import { nowScheduleSnapshot, scheduleItemTiming, todayScheduleItems } from '../src/domain/nowSchedule';
-import { PLAN_CALCULATION_VERSION } from '../src/domain/sessionPolicy';
+import { contrastTextOn, examColors, hexLuminance } from '../src/domain/model';
+import {
+  TodayScheduleItem,
+  layoutTimelineItems,
+  timelineHourRange,
+  todayScheduleItems,
+} from '../src/domain/nowSchedule';
+import { contractDay, progressContractFixture } from './fixtures/progressContract';
 
-function sampleScheduleState() {
-  const date = '2026-12-12';
-  const state = initialState();
-  state.settings.exams = [
-    {
-      id: 'exam-1',
-      name: '司法試験',
-      start: date,
-      target: addDays(date, 30),
-      priority: 2,
-      color: '#287569',
-      reviewDays: 0,
-    },
-  ];
-  state.settings.materials = [
-    {
-      id: 'mat-1',
-      examId: 'exam-1',
-      name: '民法短答',
-      total: 100,
-      order: 1,
-      rounds: [{ completed: 0, minutes: 3 }],
-    },
-  ];
-  state.settings.windows = [
-    {
-      id: 'cls-1',
-      name: '憲法講義',
-      kind: 'class',
-      from: date,
-      to: addDays(date, 30),
-      weekdays: [0, 1, 2, 3, 4, 5, 6],
-      start: 630, // 10:30
-      end: 720,   // 12:00
-    },
-    {
-      id: 'busy-1',
-      name: 'ゼミ',
-      kind: 'busy',
-      from: date,
-      to: addDays(date, 30),
-      weekdays: [0, 1, 2, 3, 4, 5, 6],
-      start: 840, // 14:00
-      end: 900,   // 15:00
-    },
-  ];
-  state.settings.exceptions = [
-    {
-      id: 'exc-1',
-      name: '面談',
-      date,
-      start: 960, // 16:00
-      end: 990,   // 16:30
-    },
-  ];
-  state.settings.meals = {
-    breakfast: { start: 450, duration: 30 }, // 07:30-08:00
-    lunch: { start: 720, duration: 45 },     // 12:00-12:45
-  };
-  state.settings.commute = {
-    enabled: true,
-    from: date,
-    to: addDays(date, 30),
-    mode: 'weekdays',
-    weekdays: [0, 1, 2, 3, 4, 5, 6],
-    outboundMinutes: 30,
-    returnMinutes: 30,
-    outboundStart: 510, // 08:30-09:00
-    returnStart: 1020,  // 17:00-17:30
-  };
-  state.plan = {
-    id: 'plan-1',
-    from: date,
-    createdAt: `${date}T00:00:00+09:00`,
-    calculationVersion: PLAN_CALCULATION_VERSION,
-    settingsSnapshot: structuredClone(state.settings),
-    capacities: [],
-    conflicts: [],
-    shortfalls: [],
-    sessions: [
-      {
-        id: 'study-1',
-        date,
-        start: 540, // 09:00
-        end: 600,   // 10:00
-        examId: 'exam-1',
-        materialId: 'mat-1',
-        round: 0,
-        count: 15,
-        fixed: false,
-        kind: 'study',
-      },
-      {
-        id: 'review-1',
-        date,
-        start: 780, // 13:00
-        end: 825,   // 13:45
-        examId: 'exam-1',
-        materialId: '',
-        round: 0,
-        count: 0,
-        fixed: false,
-        kind: 'review',
-      },
-      {
-        id: 'zero-1',
-        date,
-        start: 600,
-        end: 600,
-        examId: 'exam-1',
-        materialId: 'mat-1',
-        round: 0,
-        count: 0,
-        fixed: false,
-        kind: 'study',
-      },
-    ],
-  };
-  return { date, state };
+function contrastRatio(hexA: string, hexB: string): number {
+  const a = hexLuminance(hexA);
+  const b = hexLuminance(hexB);
+  const hi = Math.max(a, b);
+  const lo = Math.min(a, b);
+  return (hi + 0.05) / (lo + 0.05);
 }
 
-describe('nowSchedule', () => {
-  it('進行中の学習予定・残り時間・経過率・次の予定と当日全項目の時系列を算出する', () => {
-    const { date, state } = sampleScheduleState();
-    const items = todayScheduleItems(state, date);
-    expect(items.map((item) => [item.kind, item.start, item.end])).toEqual([
-      ['meal', 450, 480],
-      ['commute', 510, 540],
-      ['study', 540, 600],
-      ['class', 630, 720],
-      ['meal', 720, 765],
-      ['review', 780, 825],
-      ['busy', 840, 900],
-      ['exception', 960, 990],
-      ['commute', 1020, 1050],
-    ]);
+describe('当日のタイムライン集計・レイアウト・試験カラーパレット', () => {
+  it('学習・復習・授業・予定・食事・通学を時系列で集約し、不正な通学設定でも落ちない', () => {
+    const state = progressContractFixture();
+    state.settings.windows.push({
+      id: 'class-1',
+      kind: 'class',
+      name: '刑法特講II',
+      from: contractDay,
+      to: contractDay,
+      weekdays: [4],
+      start: 650,
+      end: 750,
+    });
+    state.settings.meals = {
+      lunch: { start: 750, duration: 40 },
+    };
+    state.settings.commute = {
+      enabled: true,
+      mode: 'classDays',
+      weekdays: [],
+      from: contractDay,
+      to: '2026-09-01', // invalid date range must be ignored safely
+      outboundMinutes: 30,
+      returnMinutes: 30,
+      outboundStart: 480,
+      returnStart: 1080,
+    };
+    state.plan!.sessions.push({
+      id: 'review-1',
+      date: contractDay,
+      examId: 'exam',
+      materialId: '',
+      round: 0,
+      kind: 'review',
+      count: 0,
+      fixed: false,
+      start: 900,
+      end: 945,
+    });
 
-    const snapshot = nowScheduleSnapshot(state, date, 555); // 09:15
-    expect(snapshot.clockText).toBe('09:15');
-    expect(snapshot.status).toBe('active');
-    expect(snapshot.active.map((item) => item.id)).toEqual(['study-1']);
-    expect(snapshot.remainingMinutes).toBe(45);
-    expect(snapshot.next?.id).toBe('cls-1');
-    expect(snapshot.untilNextMinutes).toBe(75);
-    expect(snapshot.lastEndMinute).toBe(1050);
+    const items = todayScheduleItems(state, contractDay);
+    expect(items.some((item) => item.kind === 'study')).toBe(true);
+    expect(
+      items.some(
+        (item) => item.kind === 'review' && item.title === `${state.settings.exams[0].name} 復習`,
+      ),
+    ).toBe(true);
+    expect(items.some((item) => item.kind === 'class' && item.title === '刑法特講II')).toBe(true);
+    expect(items.some((item) => item.kind === 'meal')).toBe(true);
+    expect(items.some((item) => item.kind === 'commute')).toBe(false);
+    for (let i = 1; i < items.length; i++) {
+      expect(items[i].start).toBeGreaterThanOrEqual(items[i - 1].start);
+    }
   });
 
-  it('合間・開始前・終了後・予定なしの各状態とタイムライン項目の進行判定を区別する', () => {
-    const { date, state } = sampleScheduleState();
+  it('重なりクラスタごとに横並び列を割り当て、分離した予定は全幅に戻し、表示時間軸を現在時刻と予定から算出する', () => {
+    const sample: TodayScheduleItem[] = [
+      { id: 'a', kind: 'study', start: 600, end: 660, title: 'A' },
+      { id: 'b', kind: 'class', start: 630, end: 690, title: 'B' },
+      { id: 'c', kind: 'study', start: 660, end: 720, title: 'C' },
+      { id: 'd', kind: 'meal', start: 780, end: 810, title: 'D' },
+    ];
+    const laidOut = layoutTimelineItems(sample);
+    const byId = new Map(laidOut.map((entry) => [entry.item.id, entry]));
+    expect(byId.get('a')).toMatchObject({ column: 0, columns: 2 });
+    expect(byId.get('b')).toMatchObject({ column: 1, columns: 2 });
+    expect(byId.get('c')).toMatchObject({ column: 0, columns: 2 });
+    expect(byId.get('d')).toMatchObject({ column: 0, columns: 1 });
 
-    const gap = nowScheduleSnapshot(state, date, 610); // 10:10 (study 終了〜授業開始の間)
-    expect(gap.status).toBe('upcoming');
-    expect(gap.active).toEqual([]);
-    expect(gap.next?.id).toBe('cls-1');
-    expect(gap.untilNextMinutes).toBe(20);
-    expect(gap.items.map((item) => scheduleItemTiming(item, 610, gap.next?.id ?? null))).toEqual([
-      'past',
-      'past',
-      'past',
-      'next',
-      'later',
-      'later',
-      'later',
-      'later',
-      'later',
+    expect(timelineHourRange(sample, 570)).toEqual({ startHour: 9, endHour: 14 });
+    expect(timelineHourRange(sample, 1020)).toEqual({ startHour: 10, endHour: 17 });
+    expect(timelineHourRange([], 750)).toEqual({ startHour: 10, endHour: 15 });
+
+    // Short consecutive 15-min blocks split into columns when minVisualMinutes prevents vertical clipping
+    const shortBlocks: TodayScheduleItem[] = [
+      { id: 's1', kind: 'study', start: 420, end: 435, title: 'S1' },
+      { id: 's2', kind: 'study', start: 435, end: 450, title: 'S2' },
+      { id: 's3', kind: 'study', start: 450, end: 465, title: 'S3' },
+    ];
+    const visual = layoutTimelineItems(shortBlocks, 35);
+    expect(visual.map((entry) => [entry.item.id, entry.column, entry.columns])).toEqual([
+      ['s1', 0, 3],
+      ['s2', 1, 3],
+      ['s3', 2, 3],
     ]);
-
-    const finished = nowScheduleSnapshot(state, date, 1080); // 18:00
-    expect(finished.status).toBe('finished');
-    expect(finished.next).toBeNull();
-    expect(finished.untilNextMinutes).toBeNull();
-    expect(finished.lastEndMinute).toBe(1050);
-
-    const empty = nowScheduleSnapshot(initialState(), date, 540);
-    expect(empty.status).toBe('empty');
-    expect(empty.items).toEqual([]);
-    expect(empty.lastEndMinute).toBeNull();
   });
 
-  it('同時刻に学習予定と授業が重複した際は学習予定を先頭にし、不正な通学設定でも例外を出さない', () => {
-    const { date, state } = sampleScheduleState();
-    // Make class overlap study-1 (09:00-10:00) and give invalid commute dates.
-    state.settings.windows[0].start = 540;
-    state.settings.windows[0].end = 600;
-    state.settings.commute!.from = '2026-12-20';
-    state.settings.commute!.to = '2026-12-10';
-
-    const snapshot = nowScheduleSnapshot(state, date, 570); // 09:30
-    expect(snapshot.status).toBe('active');
-    expect(snapshot.active.map((item) => item.id)).toEqual(['study-1', 'cls-1']);
-    expect(snapshot.items.some((item) => item.kind === 'commute')).toBe(false);
+  it('Googleカレンダー24色パレットのすべてでcontrastTextOnが4.5:1以上のコントラストを保つ', () => {
+    expect(examColors).toHaveLength(24);
+    expect(new Set(examColors.map((c) => c.value)).size).toBe(24);
+    for (const color of examColors) {
+      const text = contrastTextOn(color.value);
+      expect(contrastRatio(color.value, text)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

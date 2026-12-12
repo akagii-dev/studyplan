@@ -111,12 +111,12 @@ export function SettingsHub({
   return (
     <div className="game:max-w-[960px]">
       <section className="card" aria-label="基本設定">
-        <h2 className="mb-2 flex flex-wrap items-center gap-2">
-          基本設定
-          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-semibold tabular-nums game:rounded-none game:bg-transparent game:px-0 ${readyCount === 3 ? 'bg-accent-soft text-accent' : 'bg-soft text-muted'}`}>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="mb-0 pb-0">基本設定</h2>
+          <span className={`text-[13px] font-semibold tabular-nums ${readyCount === 3 ? 'text-accent' : 'text-warning'}`}>
             {readyCount}/3
           </span>
-        </h2>
+        </div>
         <div>
           <div className={settingsRow(!!invalidExam || (attempted && missing.some((issue) => issue.id === 'exams')))}>
             <div className={rowLabel}>
@@ -181,8 +181,8 @@ export function SettingsHub({
         </div>
       </section>
 
-      <details className="card settings-extra [&_summary]:cursor-pointer [&_summary]:text-[16px] [&_summary]:font-semibold open:[&_summary]:mb-3">
-        <summary>追加の条件{attentionCount ? ` · 要確認 ${attentionCount}件` : ''}</summary>
+      <details className="card settings-extra [&_summary]:cursor-pointer [&_summary]:text-[15px] [&_summary]:font-medium [&_summary]:text-ink open:[&_summary]:mb-3">
+        <summary>追加の条件{attentionCount ? `（要確認 ${attentionCount}件）` : ''}</summary>
         <div className="border-t border-t-line">
           <div className={settingsRow()}>
             <div className={rowLabel}>
@@ -228,7 +228,7 @@ export function SettingsHub({
         <section className="card" key={section.title}>
           <h2>{section.title}</h2>
           {section.title === '確認・管理' && state.proposal && (
-            <p className="mt-0 mb-3 text-[13px] font-semibold text-accent">
+            <p className="mt-0 mb-3 text-[13px] font-medium text-warning">
               確認待ちの計画案があります
             </p>
           )}
@@ -261,6 +261,7 @@ export function SettingsHub({
           <label>
             画面のスタイル
             <select
+              data-ui-style-select="true"
               value={ui.game ? 'game' : 'fresh'}
               onChange={(event) => void ui.switchUi(event.target.value as 'fresh' | 'game').catch(() => {})}
             >
@@ -271,7 +272,7 @@ export function SettingsHub({
           <label>
             表示モード
             <select
-              value={state.appearance ?? 'light'}
+              value={state.appearance ?? (ui.game ? 'light' : 'dark')}
               onChange={(event) =>
                 void update((current) => ({
                   ...current,
@@ -279,25 +280,19 @@ export function SettingsHub({
                 }))
               }
             >
-              <option value="light">ライト</option>
-              <option value="dark">ダーク</option>
-              <option value="system">システム</option>
-            </select>
-          </label>
-          <label>
-            カラーテーマ
-            <select
-              value={state.theme ?? 'mint'}
-              onChange={(event) =>
-                void update((current) => ({
-                  ...current,
-                  theme: event.target.value as AppState['theme'],
-                }))
-              }
-            >
-              <option value="mint">朱</option>
-              <option value="sky">藍</option>
-              <option value="lime">若草</option>
+              {ui.game ? (
+                <>
+                  <option value="light">ライト</option>
+                  <option value="dark">ダーク</option>
+                  <option value="system">システム</option>
+                </>
+              ) : (
+                <>
+                  <option value="dark">ダーク（Dusk 標準）</option>
+                  <option value="light">ライト（Bone）</option>
+                  <option value="system">システム</option>
+                </>
+              )}
             </select>
           </label>
           <label>
@@ -318,20 +313,20 @@ export function SettingsHub({
         </div>
         <div
           aria-hidden="true"
-          className="mt-4 grid gap-3 rounded-control border border-line bg-page p-4 game:border-2 game:border-ink game:bg-surface game:shadow-[4px_4px_0_var(--ink)]"
+          className="mt-5 grid gap-3 rounded-control bg-soft p-4 game:rounded-none game:border-2 game:border-ink game:bg-surface game:shadow-[4px_4px_0_var(--ink)]"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-2 font-semibold text-ink game:font-display game:font-black game:italic">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+            <span className="flex items-center gap-2 font-medium text-ink game:font-display game:font-black game:italic">
               民法短答
-              <span className="rounded-control bg-soft px-2 py-0.5 text-[12px] font-medium text-muted game:bg-transparent game:px-0">1周目</span>
+              <span className="text-[12px] font-medium text-muted">1周目</span>
             </span>
-            <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[13px] font-semibold text-accent tabular-nums game:rounded-none game:bg-transparent game:px-0">完了 / あと6問</span>
+            <span className="text-[13px] font-semibold text-accent tabular-nums">完了 / あと6問</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[calc(12px*var(--text-scale,1))]">
-            <span className="inline-flex min-h-9 items-center rounded-control bg-action px-3.5 py-1 font-semibold text-on-action game:-skew-x-[10deg] game:font-display game:font-black game:italic game:shadow-[3px_3px_0_var(--accent)]">
+            <span className="inline-flex min-h-9 items-center rounded-pill bg-action px-4 py-1 font-semibold text-on-action [box-shadow:var(--btn-primary-hi)] game:-skew-x-[10deg] game:rounded-none game:font-display game:font-black game:italic game:shadow-[3px_3px_0_var(--accent)]">
               主操作
             </span>
-            <span className="inline-flex min-h-9 items-center rounded-control border border-control bg-surface px-3.5 py-1 font-semibold text-ink game:border-2 game:border-ink">
+            <span className="inline-flex min-h-9 items-center rounded-pill border border-control bg-transparent px-4 py-1 font-medium text-ink game:rounded-none game:border-2 game:border-ink game:bg-surface">
               補助操作
             </span>
           </div>

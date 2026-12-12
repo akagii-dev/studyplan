@@ -1,13 +1,11 @@
 import { materialUnit } from './calendarQuantity';
 import { commuteErrors, commuteEvents } from './commute';
 import { mealEvents } from './mealEvents';
-import { AppState, DateKey, Session, clock } from './model';
+import { AppState, DateKey, Session } from './model';
 import { blockingEvents } from './planAudit';
 import { displayPlanSessions } from './planDisplay';
 
 export type ScheduleItemKind = 'study' | 'review' | 'class' | 'busy' | 'exception' | 'meal' | 'commute';
-export type NowScheduleStatus = 'active' | 'upcoming' | 'finished' | 'empty';
-export type ScheduleItemTiming = 'past' | 'now' | 'next' | 'later';
 
 export interface TodayScheduleItem {
   id: string;
@@ -21,17 +19,10 @@ export interface TodayScheduleItem {
   session?: Session;
 }
 
-export interface NowScheduleSnapshot {
-  date: DateKey;
-  minute: number;
-  clockText: string;
-  status: NowScheduleStatus;
-  items: TodayScheduleItem[];
-  active: TodayScheduleItem[];
-  next: TodayScheduleItem | null;
-  remainingMinutes: number;
-  untilNextMinutes: number | null;
-  lastEndMinute: number | null;
+export interface LaidOutScheduleItem {
+  item: TodayScheduleItem;
+  column: number;
+  columns: number;
 }
 
 const kindOrder: Record<ScheduleItemKind, number> = {
@@ -61,7 +52,7 @@ export function todayScheduleItems(state: AppState, date: DateKey): TodaySchedul
         start: session.start,
         end: session.end,
         title: material?.name ?? session.materialId,
-        subtitle: `${session.round + 1}周目 · ${session.count}${materialUnit(material?.unit)}`,
+        subtitle: `${session.round + 1}周目 ${session.count}${materialUnit(material?.unit)}`,
         examName: exam?.name,
         examColor: exam?.color,
         session,
@@ -72,7 +63,7 @@ export function todayScheduleItems(state: AppState, date: DateKey): TodaySchedul
         kind: 'review',
         start: session.start,
         end: session.end,
-        title: `${exam?.name ?? '試験'} · 復習`,
+        title: `${exam?.name ?? '試験'} 復習`,
         subtitle: '復習',
         examName: exam?.name,
         examColor: exam?.color,
@@ -130,42 +121,69 @@ export function todayScheduleItems(state: AppState, date: DateKey): TodaySchedul
     .sort((a, b) => a.start - b.start || a.end - b.end || kindOrder[a.kind] - kindOrder[b.kind]);
 }
 
-/** Build a presentation snapshot of the schedule for `date` at `minute` (minutes since midnight). */
-export function nowScheduleSnapshot(state: AppState, date: DateKey, minute: number): NowScheduleSnapshot {
-  const items = todayScheduleItems(state, date);
-  const active = items.filter((item) => item.start <= minute && minute < item.end);
-  const activeIds = new Set(active.map((item) => item.id));
-  const next = items.find((item) => item.start > minute && !activeIds.has(item.id)) ?? null;
-  const status: NowScheduleStatus =
-    active.length > 0 ? 'active' : next ? 'upcoming' : items.length > 0 ? 'finished' : 'empty';
-  const primary = active[0] ?? null;
-  const remainingMinutes = primary ? Math.max(0, primary.end - minute) : 0;
-  const untilNextMinutes = next ? Math.max(0, next.start - minute) : null;
-  const lastEndMinute = items.length ? Math.max(...items.map((item) => item.end)) : null;
-  const clockText = clock(Math.min(1439, Math.max(0, Math.floor(minute))));
-
-  return {
-    date,
-    minute,
-    clockText,
-    status,
-    items,
-    active,
-    next,
-    remainingMinutes,
-    untilNextMinutes,
-    lastEndMinute,
-  };
+/** Compute the integer hour range [startHour, endHour] covering all items and the current minute. */
+export function timelineHourRange(
+  items: readonly Pick<TodayScheduleItem, 'start' | 'end'>[],
+  minute: number,
+): { startHour: number; endHour: number } {
+  const clampedMinute = Math.min(1440, Math.max(0, Math.floor(minute)));
+  if (items.length === 0) {
+    const baseHour = Math.min(23, Math.floor(clampedMinute / 60));
+    const startHour = Math.max(0, baseHour - 2);
+    const endHour = Math.min(24, Math.max(startHour + 4, baseHour + 3));
+    return { startHour, endHour };
+  }
+  const minStart = Math.min(...items.map((item) => item.start), clampedMinute);
+  const maxEnd = Math.max(...items.map((item) => item.end), clampedMinute);
+  const startHour = Math.max(0, Math.floor(minStart / 60));
+  const endHour = Math.min(24, Math.max(startHour + 1, Math.ceil(maxEnd / 60)));
+  return { startHour, endHour };
 }
 
-/** Determine whether a timeline item is past, currently active, immediately next, or later today. */
-export function scheduleItemTiming(
-  item: { id: string; start: number; end: number },
-  minute: number,
-  nextId: string | null,
-): ScheduleItemTiming {
-  if (item.start <= minute && minute < item.end) return 'now';
-  if (item.end <= minute) return 'past';
-  if (nextId !== null && item.id === nextId) return 'next';
-  return 'later';
+/**
+ * Assign side-by-side columns to overlapping timeline items within connected clusters.
+ * When `minVisualMinutes > 0`, short consecutive blocks that would overlap visually at their
+ * minimum rendered pixel height are also split into side-by-side columns so labels never clip.
+ */
+export function layoutTimelineItems(
+  items: readonly TodayScheduleItem[],
+  minVisualMinutes = 0,
+): LaidOutScheduleItem[] {
+  const sorted = [...items]
+    .filter((item) => item.start < item.end)
+    .sort((a, b) => a.start - b.start || a.end - b.end || kindOrder[a.kind] - kindOrder[b.kind]);
+  const result: LaidOutScheduleItem[] = [];
+
+  let cluster: { item: TodayScheduleItem; column: number }[] = [];
+  let columnEnds: number[] = [];
+  let clusterMaxEnd = -1;
+
+  const flush = () => {
+    if (!cluster.length) return;
+    const columns = Math.max(1, columnEnds.length);
+    for (const entry of cluster) {
+      result.push({ item: entry.item, column: entry.column, columns });
+    }
+    cluster = [];
+    columnEnds = [];
+    clusterMaxEnd = -1;
+  };
+
+  for (const item of sorted) {
+    const visualEnd = Math.max(item.end, item.start + minVisualMinutes);
+    if (cluster.length > 0 && item.start >= clusterMaxEnd) {
+      flush();
+    }
+    let column = columnEnds.findIndex((end) => end <= item.start);
+    if (column === -1) {
+      column = columnEnds.length;
+      columnEnds.push(visualEnd);
+    } else {
+      columnEnds[column] = visualEnd;
+    }
+    cluster.push({ item, column });
+    clusterMaxEnd = Math.max(clusterMaxEnd, visualEnd);
+  }
+  flush();
+  return result;
 }

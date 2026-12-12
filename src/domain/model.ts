@@ -382,23 +382,54 @@ export function restoreReset(state: AppState): AppState {
 }
 
 export const examColors = [
-  { value: '#287569', name: 'グリーン' },
-  { value: '#6870b5', name: 'パープル' },
-  { value: '#c78341', name: 'オレンジ' },
-  { value: '#b66b7f', name: 'ピンク' },
-  { value: '#4c89ac', name: 'ブルー' },
-  { value: '#bb5555', name: 'レッド' },
-  { value: '#cf765f', name: 'コーラル' },
-  { value: '#ad8a32', name: 'ゴールド' },
-  { value: '#7b963f', name: 'オリーブ' },
-  { value: '#499a78', name: 'ミント' },
-  { value: '#329ca2', name: 'ターコイズ' },
-  { value: '#4375c3', name: 'ロイヤルブルー' },
-  { value: '#8f6ab9', name: 'ラベンダー' },
-  { value: '#b060a0', name: 'モーブ' },
-  { value: '#967359', name: 'ブラウン' },
-  { value: '#748598', name: 'スレート' },
+  { value: '#ad1457', name: 'ラディッキオ' },
+  { value: '#f4511e', name: 'ミカン' },
+  { value: '#e4c441', name: 'シトロン' },
+  { value: '#0b8043', name: 'バジル' },
+  { value: '#3f51b5', name: 'ブルーベリー' },
+  { value: '#8e24aa', name: 'ブドウ' },
+  { value: '#d81b60', name: 'サクラ' },
+  { value: '#ef6c00', name: 'カボチャ' },
+  { value: '#c0ca33', name: 'アボカド' },
+  { value: '#009688', name: 'ユーカリ' },
+  { value: '#7986cb', name: 'ラベンダー' },
+  { value: '#795548', name: 'ココア' },
+  { value: '#d50000', name: 'トマト' },
+  { value: '#f09300', name: 'マンゴー' },
+  { value: '#7cb342', name: 'ピスタチオ' },
+  { value: '#039be5', name: 'ピーコック' },
+  { value: '#b39ddb', name: 'フジ' },
+  { value: '#616161', name: 'グラファイト' },
+  { value: '#e67c73', name: 'フラミンゴ' },
+  { value: '#f6bf26', name: 'バナナ' },
+  { value: '#33b679', name: 'セージ' },
+  { value: '#4285f4', name: 'コバルト' },
+  { value: '#9e69af', name: 'アメジスト' },
+  { value: '#a79b8e', name: 'バーチ' },
 ] as const;
+
+function hexChannelLuminance(byte: number): number {
+  const srgb = byte / 255;
+  return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+}
+
+export function hexLuminance(hex: string): number {
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return 0;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return 0.2126 * hexChannelLuminance(r) + 0.7152 * hexChannelLuminance(g) + 0.0722 * hexChannelLuminance(b);
+}
+
+const DARK_INK_LUMINANCE = hexLuminance('#141311');
+
+export function contrastTextOn(hex: string): '#ffffff' | '#141311' {
+  const bg = hexLuminance(hex);
+  const onWhite = 1.05 / (bg + 0.05);
+  const onDark = (bg + 0.05) / (DARK_INK_LUMINANCE + 0.05);
+  return onWhite >= onDark ? '#ffffff' : '#141311';
+}
 
 export function parseNumberInput(
   text: string,

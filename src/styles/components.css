@@ -1,27 +1,29 @@
 /*
- * Shared parts used across many screens (Tailwind components layer), with the control
- * states that must outrank them. Screen-specific styling lives in the markup as utilities.
- * Sections are separated by a heading with a theme-color rule and hairlines (Digital Agency base).
+ * Shared parts used across screens (Tailwind components layer), with control states
+ * that outrank utility defaults. Fresh UI follows Hallmark Dusk (elevated slate/bone surfaces,
+ * lit top edges, borderless recessed wells, periwinkle pill primary, apricot open/warning strips).
  */
 :root button:disabled,
 :root[data-theme] button:disabled {
   cursor: not-allowed;
-  background: var(--page);
+  background: var(--soft);
   color: var(--muted);
   border-color: var(--border);
-  opacity: 1;
+  opacity: 0.55;
+  box-shadow: none;
 }
 .eyebrow {
   font-family: inherit;
   font-size: calc(12px * var(--text-scale, 1));
   letter-spacing: 0;
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 500;
   margin-bottom: 8px;
 }
-/* Atelier card: crisp elevated ivory sheet on the mineral paper canvas; nested cards recede quietly. */
+/* Dusk surface panel: elevated slate with lit top edge in dark; crisp card on bone in light. */
 .card {
   background: var(--surface);
+  color: var(--ink);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
@@ -31,22 +33,44 @@
 }
 @container (max-width: 520px) {
   .card {
-    padding: 18px 16px;
+    padding: 16px;
   }
 }
 .card.compact {
-  padding: 18px 20px;
+  padding: 16px 20px;
   margin-bottom: 16px;
 }
+/* Never card-in-a-card: nested .card collapses to a borderless recessed well. */
 .card .card {
   background: var(--soft);
-  border: 1px solid var(--border);
+  color: var(--ink);
+  border: 0;
   border-radius: var(--radius-control);
   box-shadow: none;
   padding: 16px;
 }
+/* Inside a Dusk workspace pane, legacy sub-editor .card wrappers flatten seamlessly to ruled flow. */
+.dusk-pane .card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  margin-bottom: 24px;
+}
+.dusk-pane .card + .card {
+  border-top: 1px solid var(--border);
+  padding-top: 24px;
+}
+.dusk-pane .card .card {
+  background: var(--soft);
+  color: var(--ink);
+  border-radius: var(--radius-control);
+  padding: 16px;
+  margin-bottom: 12px;
+}
 .card h2 {
-  padding-bottom: 4px;
+  padding-bottom: 2px;
 }
 .card .card h2 {
   border-bottom: 0;
@@ -54,7 +78,7 @@
 }
 .card h2,
 .card h3 {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .card table {
   display: block;
@@ -81,14 +105,14 @@
 .note {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 15px;
+  gap: 12px;
+  padding: 16px;
   background: var(--soft);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 0;
+  border-radius: var(--radius-control);
   color: var(--muted);
-  font-size: calc(12px * var(--text-scale, 1));
-  margin: 20px 0 0;
+  font-size: calc(13px * var(--text-scale, 1));
+  margin: 16px 0 0;
 }
 .note:has(p),
 .note:has(.actions) {
@@ -96,7 +120,7 @@
 }
 .two {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
 }
 .two > * {
@@ -131,15 +155,15 @@ td .actions {
   font-size: calc(12px * var(--text-scale, 1));
   color: var(--muted);
   margin-top: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 .error {
   color: var(--error-ink);
   background: var(--error-bg);
   border: 1px solid var(--error-border);
-  border-radius: var(--radius);
-  padding: 12px;
-  font-size: calc(12px * var(--text-scale, 1));
+  border-radius: var(--radius-control);
+  padding: 12px 16px;
+  font-size: calc(13px * var(--text-scale, 1));
   white-space: pre-line;
 }
 .study-note textarea {
@@ -151,7 +175,7 @@ td .actions {
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 12px;
 }
 @media (hover: hover) {
   button:hover:not(:disabled) {
@@ -161,47 +185,50 @@ td .actions {
   input:hover:not(:disabled),
   select:hover:not(:disabled),
   .study-note textarea:hover:not(:disabled) {
-    border-color: var(--ink);
+    background: var(--soft);
   }
 }
+/* Dusk primary control: periwinkle pill with lit top edge, zero gradient. */
 .primary {
   color: var(--on-action);
   background: var(--action);
-  border-color: var(--action);
-  padding: 11px 19px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--btn-primary-hi);
+  padding: 8px 20px;
+  font-weight: 600;
 }
 @media (hover: hover) {
   .primary:hover:not(:disabled) {
     background: var(--action-hover);
-    border-color: var(--action-hover);
+    border-color: transparent;
   }
 }
 .primary.small {
-  padding: 7px 12px;
+  padding: 8px 16px;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin-bottom: 19px;
-  font-size: calc(12px * var(--text-scale, 1));
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: calc(13px * var(--text-scale, 1));
 }
 .field > span {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 500;
 }
 .field > label {
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 500;
 }
 .field small {
   font-weight: 400;
-  line-height: 1.6;
+  line-height: 1.55;
 }
-/* Secondary actions stay neutral; the theme color marks state, not actions. */
 .actions button {
-  font-size: calc(12px * var(--text-scale, 1));
-  padding: 7px 11px;
+  font-size: calc(13px * var(--text-scale, 1));
+  padding: 8px 16px;
 }
 .actions button:not(.primary) {
   border-color: var(--control-border);
@@ -216,13 +243,13 @@ td .actions {
 .app-shell[data-input-mode='pointer'] .calendar-display-settings :focus-visible {
   outline: none;
 }
-/* Confirmation before a change that replaces data (backup, reset, replan, revision). */
+/* Dusk apricot signal strip for confirmations before destructive or replacing actions. */
 .confirmation-panel {
-  padding: 20px 24px;
+  padding: 16px 20px;
   background: var(--warning-bg);
   border: 1px solid var(--warning-border);
-  border-radius: var(--radius);
-  margin: 20px 0;
+  border-radius: var(--radius-control);
+  margin: 16px 0;
   color: var(--warning-ink);
 }
 .confirmation-panel p,
@@ -231,12 +258,17 @@ td .actions {
 }
 @container (max-width: 430px) {
   .confirmation-panel {
-    padding: 14px;
+    padding: 16px;
   }
 }
+
 /* Game UI parts, layered over the Fresh UI parts above. */
 :root[data-ui='game'] button:disabled {
+  cursor: not-allowed;
   background: var(--soft);
+  color: var(--muted);
+  border-color: var(--border);
+  opacity: 1;
 }
 :where([data-ui='game']) .card {
   background: transparent;
@@ -257,9 +289,21 @@ td .actions {
   border-radius: 0;
   padding: 16px;
 }
+:where([data-ui='game']) .note {
+  border: 1px solid var(--border);
+  border-radius: 0;
+}
 :where([data-ui='game']) .choices button.selected:not(.swatch),
 :where([data-ui='game']) .selected:not(.swatch) {
-  background: var(--soft) !important;
+  background: var(--accent) !important;
+  color: var(--on-accent) !important;
+  border-color: var(--ink) !important;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+:where([data-ui='game']) .choices button.selected:not(.swatch) small,
+:where([data-ui='game']) .selected:not(.swatch) small {
+  color: var(--on-accent) !important;
+  opacity: 0.9;
 }
 /* A section title is a tilted ink plate with a signal-color shadow. */
 :where([data-ui='game']) .card h2 {
@@ -273,12 +317,10 @@ td .actions {
   color: var(--surface);
   background: var(--ink);
   box-shadow: 4px 4px 0 var(--accent);
-  /* Shifted inward so the slant stays inside its card even where a utility clears the margin. */
   transform: translateX(8px) rotate(-1.5deg) skewX(-10deg);
   transform-origin: left center;
 }
 :where([data-ui='game']) .card h2 :is(small, span) {
-  /* Outranks the muted utility on counts such as 3/3, which would vanish on the ink plate. */
   color: inherit !important;
 }
 :where([data-ui='game']) .card .card h2 {
@@ -300,19 +342,25 @@ td .actions {
   border-radius: 0;
   font-weight: 700;
 }
-/* A secondary button highlights its outline on hover; the fill and label keep their colors,
- * so a label colored by a utility never ends up on a same-colored fill (issue #13). */
-:where([data-ui='game']) button:not(.primary, #app-sidebar button):hover:not(:disabled) {
+:where([data-ui='game']) button:not(.primary, #app-sidebar button, .selected, .class-selected):hover:not(:disabled) {
   background: var(--surface);
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent);
 }
-/* The main action is an ink block with a hard signal-color shadow; pressing sinks it into the shadow. */
+:where([data-ui='game']) .choices button.selected:not(.swatch):hover:not(:disabled),
+:where([data-ui='game']) .selected:not(.swatch):hover:not(:disabled) {
+  background: var(--accent-hover) !important;
+  color: var(--on-accent) !important;
+  border-color: var(--ink) !important;
+  box-shadow: 2px 2px 0 var(--ink);
+}
 :where([data-ui='game']) .primary {
   font-family: var(--font-display);
   font-weight: 900;
   font-style: italic;
   letter-spacing: 0.04em;
+  border: 2px solid var(--ink);
+  border-radius: 0;
   box-shadow: 4px 4px 0 var(--accent);
   transform: skewX(-10deg);
   transition-property: background-color, border-color, box-shadow, translate;

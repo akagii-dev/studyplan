@@ -33,6 +33,9 @@ export function UiStyleProvider({
     if (to === style || running.current) return;
     running.current = true;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const keepFocusOnStyleSelect =
+      document.activeElement instanceof HTMLSelectElement &&
+      document.activeElement.dataset.uiStyleSelect === 'true';
     try {
       setCurtain({ to, phase: 'in' });
       await wait(still ? 0 : 240);
@@ -47,6 +50,13 @@ export function UiStyleProvider({
     } finally {
       setCurtain(null);
       running.current = false;
+      if (keepFocusOnStyleSelect) {
+        requestAnimationFrame(() => {
+          document.querySelector<HTMLSelectElement>('select[data-ui-style-select="true"]')?.focus({
+            preventScroll: true,
+          });
+        });
+      }
     }
   }
   return (

@@ -5,9 +5,18 @@
 html,
 body {
   overflow-x: clip;
+  scrollbar-color: var(--control-border) transparent;
+}
+html {
+  scroll-padding-top: 84px;
 }
 body {
   margin: 0;
+  caret-color: var(--accent);
+}
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 h1,
 h2,
@@ -19,29 +28,39 @@ p {
 h1,
 h2,
 h3 {
+  font-family: var(--font-dusk-display);
+  font-weight: 500;
+  letter-spacing: -0.022em;
   overflow-wrap: break-word;
+  text-wrap: balance;
   min-width: 0;
+  color: var(--ink);
+}
+h1 {
+  font-size: calc(26px * var(--text-scale, 1));
+  line-height: 1.25;
+  margin-bottom: 8px;
 }
 h2 {
   font-size: calc(18px * var(--text-scale, 1));
-  line-height: 1.5;
-  letter-spacing: -0.01em;
-  font-weight: 700;
-  margin-bottom: 14px;
+  line-height: 1.35;
+  margin-bottom: 16px;
 }
 h3 {
   font-size: calc(15px * var(--text-scale, 1));
-  line-height: 1.5;
-  font-weight: 700;
-  margin-bottom: 10px;
+  line-height: 1.4;
+  font-weight: 600;
+  margin-bottom: 12px;
 }
 h4 {
   font-size: calc(14px * var(--text-scale, 1));
+  font-weight: 600;
 }
 p {
   color: var(--muted);
   font-size: calc(14px * var(--text-scale, 1));
-  line-height: 1.8;
+  line-height: 1.65;
+  text-wrap: pretty;
 }
 small {
   font-size: calc(12px * var(--text-scale, 1));
@@ -49,44 +68,47 @@ small {
 }
 strong,
 b {
-  font-weight: 700;
+  font-weight: 600;
 }
 details {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 summary {
   cursor: pointer;
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 500;
   color: var(--muted);
-  padding: 9px 0;
+  padding: 8px 0;
 }
 table {
   border-collapse: collapse;
   width: 100%;
-  font-size: calc(12px * var(--text-scale, 1));
-  margin: 18px 0;
+  font-size: calc(13px * var(--text-scale, 1));
+  margin: 16px 0;
 }
 th {
   text-align: left;
   font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 600;
+  font-weight: 500;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
-  padding: 11px 12px;
-  background: var(--soft);
+  padding: 12px 12px;
+  background: transparent;
+  white-space: nowrap;
 }
 td {
-  padding: 14px 12px;
+  padding: 12px 12px;
   border-bottom: 1px solid var(--border);
+  vertical-align: middle;
 }
 progress {
   width: 100%;
   height: 6px;
   accent-color: var(--accent);
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
   background: var(--soft);
-  margin: 12px 0 7px;
+  margin: 12px 0 8px;
 }
 button,
 input,
@@ -97,26 +119,31 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   cursor: pointer;
   color: var(--ink);
-  background: var(--surface);
+  background: transparent;
   border: 1px solid var(--control-border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   min-height: 40px;
   padding: 8px 16px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: 500;
+  line-height: 1.35;
+  -webkit-tap-highlight-color: transparent;
   transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    color 0.14s ease,
-    box-shadow 0.14s ease,
-    transform 0.08s ease;
+    background-color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out),
+    transform 80ms var(--ease-out);
 }
 @media (prefers-reduced-motion: no-preference) {
   button:active:not(:disabled) {
-    transform: translateY(0.5px);
+    transform: translateY(1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
   }
 }
 input,
@@ -128,7 +155,15 @@ select {
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 8px 12px;
+  outline: 2px solid transparent;
+  outline-offset: -3px;
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 input::placeholder {
   color: var(--muted);
@@ -165,30 +200,29 @@ textarea {
 }
 progress::-webkit-progress-bar {
   background: var(--soft);
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
 }
 progress::-webkit-progress-value {
   background: var(--accent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
 }
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
 input[type='color'] {
-  height: 38px;
-  width: 46px;
-  padding: 3px;
+  height: 40px;
+  width: 48px;
+  padding: 4px;
 }
-h1 {
-  font-size: calc(26px * var(--text-scale, 1));
-  line-height: 1.35;
-  letter-spacing: -0.015em;
-  margin-bottom: 6px;
-  font-weight: 700;
-}
+
 /* Game UI element defaults, layered over the Fresh UI defaults above. */
-/* Backdrop: halftone dots and one black slash across the signal-color page. */
 :where([data-ui='game']) body {
   background-color: var(--page);
   background-image:
@@ -202,6 +236,12 @@ h1 {
     radial-gradient(color-mix(in oklab, var(--accent) 30%, transparent) 1.6px, transparent 2px),
     linear-gradient(112deg, transparent 0 64%, var(--accent) 64% 71%, transparent 71% 74%, var(--accent) 74% 75%, transparent 75%);
 }
+:where([data-ui='game']) h1,
+:where([data-ui='game']) h2,
+:where([data-ui='game']) h3 {
+  font-family: inherit;
+  text-wrap: initial;
+}
 :where([data-ui='game']) h2 {
   font-size: calc(20px * var(--text-scale, 1));
   line-height: 1.6;
@@ -210,10 +250,18 @@ h1 {
 }
 :where([data-ui='game']) th {
   background: var(--surface);
+  font-weight: 600;
 }
 :where([data-ui='game']) button {
+  background: var(--surface);
   border: 2px solid var(--ink);
+  border-radius: 0;
   font-weight: 800;
+}
+:where([data-ui='game']) select {
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  font-weight: 700;
 }
 :where([data-ui='game']) button:active:not(:disabled) {
   transform: none;
@@ -225,11 +273,14 @@ h1 {
   font-family: var(--font-display);
   font-weight: 900;
 }
-/* A disclosure title reads like a menu item, with a signal-color marker. */
 :where([data-ui='game']) summary {
   cursor: pointer;
   font-weight: 800;
 }
 :where([data-ui='game']) summary::marker {
   color: var(--accent);
+}
+:where([data-ui='game']) :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }

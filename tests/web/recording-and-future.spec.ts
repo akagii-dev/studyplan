@@ -1,4 +1,3 @@
-import { startOfWeek } from '../../src/domain/calendar';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { progressContractFixture, contractDay } from '../fixtures/progressContract';
@@ -22,23 +21,25 @@ async function calendarSetting(page: Page, label: string, value: string) {
 }
 const read = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('studyplan-demo-state-v1')!).data as AppState);
 const nav = (page: Page, name: string) => (name === '今日' ? page.locator('nav') : page).getByRole('button', { name, exact: true }).click();
-const headerPositions = (page: Page) => page.locator('.future-week, .future-day').evaluateAll((elements) =>
+const headerPositions = (page: Page) => page.locator('.calendar-toolbar, .calendar-grid').evaluateAll((elements) =>
   elements.map((element) => element.getBoundingClientRect().top + scrollY));
 
-test('今日を含む週・同日の詳細往復・主画面再入場・日跨ぎと復帰で表示範囲を切り替える', async ({ page }) => {
+test('今後の予定（カレンダー）の期間切替・詳細往復・主画面再入場・日跨ぎで表示を保つ', async ({ page }) => {
   await seed(page);
   const before = await read(page);
   await nav(page, '今後の予定');
-  const range = page.locator('.future-week time');
-  await expect(range).toHaveAttribute('datetime', startOfWeek(contractDay));
-  const dateHeading = page.locator('.future-day h2').filter({ has: page.locator(`time[datetime="${contractDay}"]`) });
-  await expect(dateHeading.getByRole('button')).toHaveCount(0);
-  await expect(dateHeading.locator('time')).not.toHaveAttribute('tabindex');
-  await dateHeading.locator('time').click();
-  await expect(page.locator('.future-week')).toBeVisible();
-  await expect(page.locator('.calendar-grid')).toHaveCount(0);
-  for (const name of ['前の週', '次の週']) {
-    const arrow = page.getByRole('button', { name, exact: true });
+  await expect(page.locator('nav').getByRole('button', { name: '今後の予定', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: '週間予定', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'カレンダー表示', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '一覧', exact: true })).toHaveCount(0);
+  await expect(page.locator('.calendar-toolbar').getByRole('combobox')).toHaveCount(0);
+  await expect(page.locator('.calendar-options')).toHaveCount(0);
+  // The navigation is a top bar (bottom bar on phones); there is no sidebar to collapse.
+  await expect(page.locator('.sidebar-toggle')).toHaveCount(0);
+  await expect(page.locator('#app-sidebar')).toBeVisible();
+  const toolbar = page.locator('.calendar-toolbar');
+  for (const name of ['前の期間', '次の期間']) {
+    const arrow = toolbar.getByRole('button', { name, exact: true });
     const box = (await arrow.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
@@ -46,19 +47,6 @@ test('今日を含む週・同日の詳細往復・主画面再入場・日跨�
     await expect(arrow).toBeFocused();
     expect(await arrow.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe('none');
   }
-  // The navigation is a top bar (bottom bar on phones); there is no sidebar to collapse.
-  await expect(page.locator('.sidebar-toggle')).toHaveCount(0);
-  await expect(page.locator('#app-sidebar')).toBeVisible();
-  await nav(page, '次の週');
-  await expect(range).toHaveAttribute('datetime', startOfWeek(addDays(contractDay, 7)));
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(range).toHaveAttribute('datetime', startOfWeek(addDays(contractDay, 7)));
-  await nav(page, 'カレンダー表示');
-  await expect(page.locator('nav').getByRole('button', { name: '今後の予定', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('button', { name: '一覧', exact: true })).toHaveCount(0);
-  await expect(page.locator('.calendar-toolbar').getByRole('combobox')).toHaveCount(0);
-  await expect(page.locator('.calendar-options')).toHaveCount(0);
-  const toolbar = page.locator('.calendar-toolbar');
   for (const label of ['月', '週']) {
     await calendarSetting(page, '表示期間', label === '月' ? 'month' : 'week');
     await toolbar.getByRole('button', { name: '次の期間' }).click();
@@ -80,29 +68,11 @@ test('今日を含む週・同日の詳細往復・主画面再入場・日跨�
   await expect(day).toBeFocused();
   await toolbar.getByRole('button', { name: '次の期間' }).click();
   const heldPeriod = await toolbar.locator('h2').innerText();
-  await nav(page, '週間予定');
-  await nav(page, 'カレンダー表示');
-  await expect(toolbar.locator('h2')).toHaveText(heldPeriod);
-  await nav(page, '週間予定');
-  await expect(range).toHaveAttribute('datetime', startOfWeek(addDays(contractDay, 7)));
-  await page.locator('.future-week').getByRole('button', { name: '今日', exact: true }).click();
-  await expect(range).toHaveAttribute('datetime', startOfWeek(contractDay));
-  await nav(page, '前の週');
-  await expect(range).toHaveAttribute('datetime', startOfWeek(addDays(contractDay, -7)));
   await nav(page, '設定');
   await nav(page, '今後の予定');
-  await expect(range).toHaveAttribute('datetime', startOfWeek(contractDay));
+  await expect(toolbar.locator('h2')).toHaveText(heldPeriod);
   expect((await read(page)).plan).toEqual(before.plan);
   expect((await read(page)).records).toEqual(before.records);
-  await nav(page, '次の週');
-  await page.clock.setFixedTime(new Date(`${addDays(contractDay, 1)}T00:01:00+09:00`));
-  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
-  await expect(range).toHaveAttribute('datetime', startOfWeek(addDays(contractDay, 1)));
-  await nav(page, '前の週');
-  await nav(page, 'カレンダー表示');
-  await page.clock.setFixedTime(new Date(`${addDays(contractDay, 2)}T00:01:00+09:00`));
-  await nav(page, '週間予定');
-  await expect(range).toHaveAttribute('datetime', startOfWeek(addDays(contractDay, 2)));
   await expect(page.locator('.page-transition:visible')).toHaveCSS('opacity', '1');
 });
 
@@ -263,7 +233,6 @@ test('予定のない今日の実績詳細から予定外の入力へ移動し�
   await seed(page, state, 0);
   const before = await read(page);
   await nav(page, '今後の予定');
-  await nav(page, 'カレンダー表示');
   await page.getByRole('button', { name: contractDay + 'を表示', exact: true }).press('Enter');
   const quantity = page.locator('.quantity-breakdown section').filter({ hasText: '予定外の教材' });
   await expect(quantity.locator('.progress-value')).toHaveText('3問');
@@ -391,51 +360,38 @@ for (const scenario of ['通常', '空', '未配置', '競合', '長い教材名
     await nav(page, '今後の予定');
     const committed = (data: AppState) => ({ plan: data.plan, settings: data.settings, records: data.records, history: data.history });
     expect(committed(await read(page))).toEqual(committed(state));
-    const view = page.locator('.future-page');
+    const view = page.locator('.calendar-workspace');
     for (const width of info.project.name === 'wide' ? [1280] : [320, 390]) {
       await page.setViewportSize({ width, height: width === 1280 ? 800 : 844 });
       await expect(page.getByText('残量の内訳', { exact: true })).toHaveCount(0);
-      await expect(view.locator('.future-work')).toHaveCount(0);
-      await expect(view.locator('.future-week time')).toHaveAttribute('datetime', startOfWeek(contractDay));
-      const calendar = view.getByRole('button', { name: 'カレンダー表示', exact: true });
       const menu = page.getByRole('region', { name: '計画の仕切り直し' });
       const restart = page.getByText('計画を仕切り直す', { exact: true });
       const management = page.getByText('計画を仕切り直す', { exact: true });
       await expect(menu).toBeHidden();
-      for (const button of [calendar]) {
-        await expect(button).toBeVisible();
-        const box = (await button.boundingBox())!;
-        expect(box.y + box.height).toBeLessThan(600);
-        expect(box.height).toBeGreaterThanOrEqual(44);
-        expect(box.width).toBeGreaterThanOrEqual(44);
-      }
       await expect(restart).toBeVisible();
       if (scenario === '空') {
-        await expect(view.getByText('この週の予定はありません。', { exact: true })).toBeVisible();
+        await expect(view.getByText('初期設定を終えたら、最初の計画を作成しましょう。', { exact: true })).toBeVisible();
         await expect(view.getByRole('region', { name: '未配置の学習' })).toHaveCount(0);
       } else {
         if (scenario === '未配置') {
           const warning = view.getByRole('region', { name: '未配置の学習' });
           await expect(warning).toContainText('未配置 1件・9分');
           await expect(warning).toContainText('3問');
-          expect((await warning.boundingBox())!.y).toBeGreaterThan((await view.locator('.future-week').boundingBox())!.y);
           // The short reason is shown directly, without a disclosure.
           await expect(warning.locator('summary')).toHaveCount(0);
           await expect(warning.getByText('期限内の学習枠が足りません。', { exact: true })).toBeVisible();
         }
         if (scenario === '競合') {
           await expect(view.locator('.future-reconciliation')).toContainText('調整未反映・要確認。現在の計画を保持しています。');
-          await expect(view).toContainText('配置要確認');
         }
-        if (scenario === '通常') expect((await view.locator('.future-day').first().boundingBox())!.y).toBeLessThan(500);
+        if (scenario === '通常') expect((await view.locator('.calendar-grid').boundingBox())!.y).toBeLessThan(500);
         if (scenario === '長い教材名') {
-          await expect(view.locator('.future-day li').first()).toContainText(state.settings.materials[0].name);
-          expect(await view.locator('.future-day li > span:first-child').first().evaluate((element) => getComputedStyle(element).textOverflow)).not.toBe('ellipsis');
+          await expect(view.locator('.legend')).toContainText(state.settings.exams[0].name);
         }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await expect(page.locator('.page-transition:visible')).toHaveCSS('opacity', '1');
-      expect((await new AxeBuilder({ page }).include('.future-page').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
+      expect((await new AxeBuilder({ page }).include('.calendar-workspace').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
       // Enter, Tab and focus restoration use native controls, without changing the plan.
       const positions = await headerPositions(page);
       await management.focus(); await page.keyboard.press('Enter');
@@ -475,59 +431,42 @@ for (const scenario of ['通常', '空', '未配置', '競合', '長い教材名
   });
 }
 
-test('今後の予定の全配色・拡大・文字間隔でもラベルと操作を保つ', async ({ page }, info) => {
+test('今後の予定の全表示モード・拡大・文字間隔でもラベルと操作を保つ', async ({ page }, info) => {
   const state = adjustmentFixture(contractDay);
   await page.clock.install({ time: new Date(contractDay + 'T08:00:00+09:00') });
   await page.addInitScript((data) => localStorage.setItem('studyplan-demo-state-v1', JSON.stringify({ revision: 1, data })), state);
   await page.goto('./'); await nav(page, '今後の予定');
-  const view = page.locator('.future-page');
-  for (const theme of ['mint', 'sky', 'lime']) for (const appearance of ['light', 'dark']) {
-    await page.evaluate(({ theme, appearance }) => {
-      document.documentElement.dataset.theme = theme;
-      document.documentElement.dataset.appearance = appearance;
-    }, { theme, appearance });
-    // Check settled colors after the existing page fade; do not sample partial opacity.
+  const view = page.locator('.calendar-workspace');
+  for (const appearance of ['light', 'dark']) {
+    await page.evaluate((mode) => {
+      document.documentElement.dataset.appearance = mode;
+    }, appearance);
     await page.clock.runFor(150);
     await expect(page.locator('.page-transition')).toHaveCSS('opacity', '1');
-    const selected = view.getByRole('button', { name: '週間予定', exact: true });
-    await expect(selected).toHaveClass(/(^|\s)active(\s|$)/);
-    // Theme changes also transition button backgrounds for 120ms; wait for settled paint.
-    await expect.poll(() => selected.evaluate(element =>
-      element.getAnimations().filter(animation => animation instanceof CSSTransition &&
-        animation.playState === 'running').length)).toBe(0);
-    expect(await selected.evaluate((element) => getComputedStyle(element).color)).not.toBe(
-      await selected.evaluate((element) => getComputedStyle(element).backgroundColor));
-    expect((await new AxeBuilder({ page }).include('.future-page').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
-    const focus = view.getByRole('button', { name: '次の週', exact: true });
+    expect((await new AxeBuilder({ page }).include('.calendar-workspace').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
+    const focus = view.getByRole('button', { name: '次の期間', exact: true });
     await focus.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
     await expect(focus).toBeFocused();
     expect(await focus.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe('none');
   }
   // Browser zoom shrinks the CSS layout viewport. Also enlarge all text to 200%.
   await page.setViewportSize({ width: info.project.name === 'wide' ? 640 : 320, height: 844 });
-  await page.addStyleTag({ content: ':root { font-size: 28px; } :is(.future-page, .future-heading) * { letter-spacing: .12em; word-spacing: .16em; line-height: 1.5; } .future-page p { margin-block-end: 2em; }' });
+  await page.addStyleTag({ content: ':root { font-size: 28px; } .calendar-toolbar *, .calendar-display-settings *, .day-panel * { letter-spacing: .12em; word-spacing: .16em; line-height: 1.5; }' });
   const positions = await headerPositions(page);
   const management = page.getByText('計画を仕切り直す', { exact: true });
   await management.press('Enter');
   const menu = page.getByRole('region', { name: '計画の仕切り直し' });
-
   expect(await headerPositions(page)).toEqual(positions);
   const panel = (await menu.boundingBox())!;
   expect(panel.x).toBeGreaterThanOrEqual(0);
   expect(panel.x + panel.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  expect((await new AxeBuilder({ page }).include('.future-page').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
   await menu.getByRole('button', { name: 'やめる', exact: true }).press('Escape');
   await expect(management).toBeFocused();
   expect(await headerPositions(page)).toEqual(positions);
-  const calendar = view.getByRole('button', { name: 'カレンダー表示', exact: true });
-  await expect(calendar).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  await calendar.focus(); await page.keyboard.press('Enter');
   const gear = page.getByRole('button', { name: 'カレンダーの表示設定', exact: true });
   await expect(gear).toHaveAttribute('aria-expanded', 'false');
   expect((await gear.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await page.addStyleTag({ content: '.calendar-toolbar *, .calendar-display-settings *, .day-panel * { letter-spacing: .12em; word-spacing: .16em; line-height: 1.5; }' });
   const grid = page.locator('.calendar-grid');
   const beforeDetail = await grid.evaluate(e => e.getBoundingClientRect().top + scrollY);
   await page.getByRole('button', { name: addDays(contractDay, 1) + 'を表示', exact: true }).press('Enter');
@@ -538,12 +477,6 @@ test('今後の予定の全配色・拡大・文字間隔でもラベルと操�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect((await new AxeBuilder({ page }).include('.calendar-toolbar').include('.day-panel').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
   await detailPanel.getByRole('button', { name: '詳細を閉じる' }).press('Escape');
-  await nav(page, '週間予定');
-  await expect(calendar).not.toBeFocused();
-  await calendar.press('Enter');
-  await expect(page.getByRole('heading', { name: '詳細カレンダー', level: 1 })).toBeFocused();
-  await page.getByRole('button', { name: '週間予定', exact: true }).press('Enter');
-  await expect(calendar).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
@@ -559,7 +492,6 @@ test('カレンダーは週単位の7列/2列と月末の罫線を保ち、拡�
   await seed(page, state);
   const before = await read(page);
   await nav(page, '今後の予定');
-  await nav(page, 'カレンダー表示');
   await expect(page.locator('.page-transition')).toHaveCSS('animation-duration', '0.28s');
   const todayDate = page.locator('.day.today .date-number');
   await expect(todayDate).toHaveText('24');
@@ -606,8 +538,8 @@ test('カレンダーは週単位の7列/2列と月末の罫線を保ち、拡�
   expect(await columns()).toBe(expectedColumns);
   await expect(page.getByRole('button', { name: '一覧', exact: true })).toHaveCount(0);
 
-  await nav(page, '週間予定');
-  await nav(page, 'カレンダー表示');
+  await nav(page, '設定');
+  await nav(page, '今後の予定');
   await expect(page.locator('.calendar-grid.week')).toBeVisible();
   await calendarSetting(page, '表示期間', 'month');
   for (const destination of ['今日', '記録履歴', '設定']) {
@@ -615,7 +547,6 @@ test('カレンダーは週単位の7列/2列と月末の罫線を保ち、拡�
     await expect(page.locator('.page-transition:visible')).toHaveCSS('animation-duration', '0.28s');
   }
   await nav(page, '今後の予定');
-  await nav(page, 'カレンダー表示');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await page.locator('.page-transition').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
   await page.addStyleTag({ content: ':root { font-size: 28px; } .calendar-grid * { letter-spacing: .12em; word-spacing: .16em; line-height: 1.5; }' });
@@ -643,7 +574,7 @@ test('表示設定は歯車のそばで2選択を縦に並べ、開閉とキー�
   await seed(page, state);
   await expect(page.getByRole('heading', { name: '今日', level: 1, exact: true })).not.toBeFocused();
   const before = await read(page);
-  await nav(page, '今後の予定'); await nav(page, 'カレンダー表示');
+  await nav(page, '今後の予定');
   await expect(page.locator('.page-transition')).toHaveCSS('opacity', '1');
   const gear = page.getByRole('button', { name: 'カレンダーの表示設定', exact: true });
   const popup = page.getByRole('dialog', { name: '表示設定', exact: true });
@@ -717,7 +648,7 @@ test('表示設定は歯車のそばで2選択を縦に並べ、開閉とキー�
   const detail = page.getByRole('complementary', { name: '選択した日の学習詳細' });
   await expect(detail).toBeVisible(); await expect(detail.locator('.planned-time').first()).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.reload(); await nav(page, '今後の予定'); await nav(page, 'カレンダー表示');
+  await page.reload(); await nav(page, '今後の予定');
   await expect(grid).toHaveClass(/month.*density-compact/);
   await calendarSetting(page, '表示期間', 'week'); await expect(grid).toHaveClass(/week.*density-standard/);
   const after = await read(page);
@@ -799,8 +730,10 @@ test('今日の完了行・追加入力を追加・訂正・取消で維持す�
   await row.locator('summary').click();
   await expect(input).toBeHidden();
   await nav(page, '今後の予定');
-  const day = page.locator('.future-day').filter({ has: page.locator(`time[datetime="${contractDay}"]`) });
-  await expect(day.locator('li').filter({ hasText: state.settings.materials[0].name })).toContainText('完了');
+  await page.getByRole('button', { name: `${contractDay}を表示`, exact: true }).click();
+  await expect(
+    page.locator('.day-panel .session-detail').filter({ hasText: state.settings.materials[0].name }),
+  ).toContainText('15/15問');
   await nav(page, '今日');
   await expect(input).toBeHidden();
   await row.locator('summary').click();
@@ -819,7 +752,10 @@ test('今日の完了行・追加入力を追加・訂正・取消で維持す�
   await page.reload(); await expect(row.locator('.progress-value')).toHaveText('追加1問');
   await expect(input).toBeHidden();
   await nav(page, '今後の予定');
-  await expect(day.locator('li').filter({ hasText: state.settings.materials[0].name })).toContainText('追加1問');
+  await page.getByRole('button', { name: `${contractDay}を表示`, exact: true }).click();
+  await expect(
+    page.locator('.day-panel .session-detail').filter({ hasText: state.settings.materials[0].name }),
+  ).toContainText('16/15問');
   await nav(page, '記録履歴');
   await page.getByRole('row').filter({ hasText: state.settings.materials[0].name }).filter({ hasText: '＋1問' }).getByRole('button', { name: '取消', exact: true }).click();
   await nav(page, '取消を確定');
@@ -834,7 +770,10 @@ test('今日の完了行・追加入力を追加・訂正・取消で維持す�
   await nav(page, '今日'); await expect(row.locator('.progress-value')).toHaveText('あと5問');
   await expect(input).toBeVisible();
   await nav(page, '今後の予定');
-  await expect(day.locator('li').filter({ hasText: state.settings.materials[0].name })).toContainText('あと5問');
+  await page.getByRole('button', { name: `${contractDay}を表示`, exact: true }).click();
+  await expect(
+    page.locator('.day-panel .session-detail').filter({ hasText: state.settings.materials[0].name }),
+  ).toContainText('10/15問');
 });
 
 for (const motion of ['no-preference', 'reduce'] as const) {

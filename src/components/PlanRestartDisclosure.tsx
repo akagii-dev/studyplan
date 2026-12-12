@@ -4,6 +4,7 @@ import { AppState } from '../domain/model';
 import { currentPlanningStatus } from '../domain/progressAdjustment';
 import { remainingWork } from '../domain/remainingWork';
 import { usePlanningClock } from '../hooks/usePlanningClock';
+import { notice, noticeDot } from './ui';
 
 /** Plan reconciliation notice, review warning, and unplaced shortfall summary shown on the schedule page. */
 export function PlanStatusStrip({
@@ -44,11 +45,12 @@ export function PlanStatusStrip({
         {adjustmentNotice && !needsReview ? '未消化分を調整しました' : ''}
       </div>
       {needsReview && (
-        <p
-          className="future-reconciliation my-4 rounded-control border border-warning-line bg-warning-bg px-4 py-3 text-[13px] text-warning wrap-anywhere game:rounded-none game:border-2 game:border-ink"
-          role="status"
-        >
-          調整未反映・要確認。現在の計画を保持しています。{reviewReason ? ` ${reviewReason}` : ''}
+        <p className={`future-reconciliation my-4 ${notice}`} role="status">
+          <span aria-hidden="true" className={`${noticeDot} bg-warning`} />
+          <span className="min-w-0 flex-1">
+            <strong className="font-semibold">調整未反映・要確認。現在の計画を保持しています。</strong>
+            {reviewReason ? <span className="text-muted game:[color:inherit]">{` ${reviewReason}`}</span> : ''}
+          </span>
         </p>
       )}
       <ShortfallDetails state={state} inWeek />

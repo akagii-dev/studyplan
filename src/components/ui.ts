@@ -64,3 +64,16 @@ export const examSurface =
   'bg-[color-mix(in_srgb,var(--exam-color,var(--accent))_18%,var(--surface))]';
 export const examSurfaceHover =
   'hover:enabled:bg-[color-mix(in_srgb,var(--exam-color,var(--accent))_28%,var(--surface))]';
+
+/** A calm Dusk notice: pane surface, small status dot, ink title and the fixing action at the end. */
+export const notice =
+  'flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[14px] bg-surface px-4 py-3 text-[13px] text-ink wrap-anywhere [box-shadow:var(--dusk-pane-shadow)] backdrop-blur-[18px] game:rounded-none game:border-2 game:border-warning-line game:bg-warning-bg game:text-warning game:shadow-[6px_6px_0_var(--accent)] game:backdrop-blur-none';
+
+/** The notice title with its status dot; pair with `noticeDot` and a tone color such as `bg-warning`. */
+export const noticeTitle =
+  'm-0 flex min-w-0 flex-1 basis-[16rem] items-center gap-2.5 text-[14px] font-semibold text-ink game:[color:inherit]';
+export const noticeDot = 'inline-block size-2 shrink-0 rounded-full game:hidden';
+
+/** Detail under a notice title: full width when it holds text, otherwise the actions sit at the end. */
+export const noticeBody =
+  'flex min-w-0 flex-wrap items-center gap-2 text-muted has-[:is(p,ul,ol,b,small,div)]:basis-full [&_li]:text-[13px] [&_p]:m-0 [&_p]:text-[13px] [&_p]:[color:inherit] game:[color:inherit]';

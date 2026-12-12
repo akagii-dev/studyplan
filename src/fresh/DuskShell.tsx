@@ -8,6 +8,7 @@ import { demoMode, lanMode } from '../runtime';
 import { Page, navigation } from '../app/navigation';
 import { applyFreshDisplayVariables, syncDesktopWindowAppearance } from './displayTuning';
 import { Toast } from '../components/Toast';
+import { notice, noticeDot } from '../components/ui';
 
 const navIcons = {
   dashboard: CheckCircle2,
@@ -274,10 +275,13 @@ export function DuskShell({
 
             {connectionError && (
               <div
-                className="error-banner mb-6 flex flex-wrap items-center justify-between gap-3 rounded-control border border-error-line bg-error-bg px-4 py-3 text-[13px] text-error"
+                className={`error-banner mb-6 justify-between ${notice}`}
                 role="status"
               >
-                <span>Windowsに接続できません。配信PCとWi-Fiを確認してください。</span>
+                <span className="flex min-w-0 items-center gap-2.5 font-medium">
+                  <span aria-hidden="true" className={`${noticeDot} bg-error`} />
+                  Windowsに接続できません。配信PCとWi-Fiを確認してください。
+                </span>
                 <button type="button" onClick={checkConnection}>
                   再接続
                 </button>

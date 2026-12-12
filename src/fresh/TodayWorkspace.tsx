@@ -32,6 +32,10 @@ import { DuskTimeline } from './DuskTimeline';
 
 const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
 // Frosted-glass island shared by the record list, the memo and the timeline (see glass opacity in settings).
+// A notice inside an island: a recessed well (no card in a card) with a small apricot dot and an ink title.
+const ADJUSTMENT =
+  'daily-adjustment mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-soft px-4 py-3 text-[13px] text-ink';
+const ADJUSTMENT_DOT = 'me-2 inline-block size-2 rounded-full bg-warning align-middle';
 const ISLAND = 'rounded-[18px] bg-surface [box-shadow:var(--dusk-pane-shadow)] backdrop-blur-[18px] backdrop-saturate-125';
 
 function RecordDisclosure({
@@ -492,12 +496,15 @@ export function TodayWorkspace({
             {/* Dusk signature smoked apricot strip at the foot of the ledger for open/pending alerts */}
             {reconciliation?.status === 'blocked' ? (
               <div
-                className="daily-adjustment mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-warning-line bg-warning-bg px-4 py-3 text-[13px] text-warning"
+                className={ADJUSTMENT}
                 role="status"
               >
                 <div className="min-w-0">
-                  <strong className="font-semibold">調整未反映・要確認。現在の計画を保持しています。</strong>
-                  {reconciliation.detail && <p className="m-0 mt-1 text-[12px] [color:inherit]">{reconciliation.detail}</p>}
+                  <strong className="font-semibold">
+                    <span aria-hidden="true" className={ADJUSTMENT_DOT} />
+                    調整未反映・要確認。現在の計画を保持しています。
+                  </strong>
+                  {reconciliation.detail && <p className="m-0 mt-1 text-[12px] text-muted">{reconciliation.detail}</p>}
                 </div>
                 <button type="button" className="min-h-10 shrink-0 px-3.5 py-1.5 text-[13px]" onClick={() => navigate('future')}>
                   今後の予定を確認
@@ -505,16 +512,17 @@ export function TodayWorkspace({
               </div>
             ) : (adjustment?.status === 'review' || adjustment?.status === 'failed') && (
               <div
-                className="daily-adjustment mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-warning-line bg-warning-bg px-4 py-3 text-[13px] text-warning"
+                className={ADJUSTMENT}
                 role="status"
               >
                 <div className="min-w-0">
                   <strong className="font-semibold">
+                    <span aria-hidden="true" className={ADJUSTMENT_DOT} />
                     {adjustment.status === 'failed'
                       ? '実績は保存されました。予定調整に失敗しました。'
                       : '予定の確認が必要です。'}
                   </strong>
-                  {adjustment.detail && <small className="mt-1 block [color:inherit]">{adjustment.detail}</small>}
+                  {adjustment.detail && <small className="mt-1 block text-muted">{adjustment.detail}</small>}
                 </div>
                 {adjustment.status === 'failed' ? (
                   <span className="flex flex-wrap gap-2">

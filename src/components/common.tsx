@@ -1,6 +1,7 @@
 import { ReactNode, ReactElement, cloneElement, isValidElement, useCallback, useEffect, useId, useState } from 'react';
 import { useGameUi } from '../app/uiStyle';
 import { Toast } from './Toast';
+import { notice, noticeBody, noticeDot, noticeTitle } from './ui';
 import { AppState } from '../domain/model';
 import { materialUnit } from '../domain/calendarQuantity';
 import { progressView } from '../domain/progressView';
@@ -103,12 +104,12 @@ export function Warning({
   label?: string;
 }) {
   return (
-    <section
-      className={`warning my-5 rounded-control border border-warning-line bg-warning-bg px-5 py-4 text-warning wrap-anywhere game:rounded-none game:border-2 game:shadow-[6px_6px_0_var(--accent)] [&_h3]:[color:inherit] [&_li]:text-[13px] [&_p]:text-[13px] [&_p]:[color:inherit] [&_small]:[color:inherit] ${className}`}
-      aria-label={label ?? title}
-    >
-      <h3 className="m-0 font-semibold">{title}</h3>
-      <div className="warning-content mt-2.5">{children}</div>
+    <section className={`warning my-5 ${notice} ${className}`} aria-label={label ?? title}>
+      <h3 className={noticeTitle}>
+        <span aria-hidden="true" className={`${noticeDot} bg-warning`} />
+        {title}
+      </h3>
+      <div className={`warning-content ${noticeBody}`}>{children}</div>
     </section>
   );
 }

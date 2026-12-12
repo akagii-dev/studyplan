@@ -122,6 +122,12 @@ export function todayScheduleItems(state: AppState, date: DateKey): TodaySchedul
 }
 
 /** Compute the integer hour range [startHour, endHour] covering all items and the current minute. */
+/** A whole-day item (e.g. a day kept free of study) is shown as an all-day band, not a 24-hour block. */
+export function splitAllDayItems<T extends Pick<TodayScheduleItem, 'start' | 'end'>>(items: readonly T[]) {
+  const allDay = items.filter((item) => item.start <= 0 && item.end >= 1440);
+  return { allDay, timed: items.filter((item) => !allDay.includes(item)) };
+}
+
 export function timelineHourRange(
   items: readonly Pick<TodayScheduleItem, 'start' | 'end'>[],
   minute: number,

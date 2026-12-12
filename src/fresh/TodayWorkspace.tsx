@@ -31,6 +31,8 @@ import { Page } from '../app/navigation';
 import { DuskTimeline } from './DuskTimeline';
 
 const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+// Frosted-glass island shared by the record list, the memo and the timeline (see glass opacity in settings).
+const ISLAND = 'rounded-[18px] bg-surface [box-shadow:var(--dusk-pane-shadow)] backdrop-blur-[18px] backdrop-saturate-125';
 
 function RecordDisclosure({
   complete,
@@ -111,7 +113,7 @@ function DuskNoteSection({ state, update }: Props) {
 
   return (
     <form
-      className="study-note mt-8 border-t border-line pt-6"
+      className={`study-note mt-6 px-6 py-5 max-[520px]:px-4 max-[520px]:py-4 ${ISLAND}`}
       onSubmit={(event) => void save(event)}
       aria-label="ターム・メモ"
     >
@@ -375,7 +377,7 @@ export function TodayWorkspace({
       >
         <div className="min-w-0">
           <section
-            className="dashboard-today @container rounded-[18px] bg-surface px-6 py-5 [box-shadow:var(--dusk-pane-shadow)] max-[520px]:px-4 max-[520px]:py-4"
+            className={`dashboard-today @container px-6 py-5 max-[520px]:px-4 max-[520px]:py-4 ${ISLAND}`}
             aria-label="今日の学習記録"
           >
             {rows.length > 0 ? (
@@ -594,7 +596,7 @@ export function TodayWorkspace({
 
         {todayItems.length > 0 && (
           <section
-            className="dashboard-timeline rounded-[18px] bg-surface p-4 [box-shadow:var(--dusk-pane-shadow)] min-[960px]:sticky min-[960px]:top-[80px]"
+            className={`dashboard-timeline p-4 min-[960px]:sticky min-[960px]:top-[80px] ${ISLAND}`}
             aria-label="今日の予定タイムライン"
           >
             <DuskTimeline

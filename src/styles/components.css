@@ -33,8 +33,6 @@
   min-width: 0;
 }
 .dusk-pane,
-.dashboard-today,
-.dashboard-timeline,
 .calendar-grid {
   backdrop-filter: blur(18px) saturate(125%);
 }

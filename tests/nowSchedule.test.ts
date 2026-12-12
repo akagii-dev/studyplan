@@ -3,6 +3,7 @@ import { contrastTextOn, examColors, hexLuminance } from '../src/domain/model';
 import {
   TodayScheduleItem,
   layoutTimelineItems,
+  splitAllDayItems,
   timelineHourRange,
   todayScheduleItems,
 } from '../src/domain/nowSchedule';
@@ -101,6 +102,17 @@ describe('当日のタイムライン集計・レイアウト・試験カラー�
       ['s2', 1, 3],
       ['s3', 2, 3],
     ]);
+  });
+
+  it('終日の予定（勉強しない日）は時間軸の塊にせず終日帯へ分け、時間軸と列の割り当てから外す', () => {
+    const state = progressContractFixture();
+    state.settings.exceptions.push({ id: 'off', name: '', date: contractDay, start: 0, end: 1440 });
+    const items = todayScheduleItems(state, contractDay);
+    const { allDay, timed } = splitAllDayItems(items);
+    expect(allDay.map((item) => [item.kind, item.title])).toEqual([['exception', '予定']]);
+    expect(timed.length).toBe(items.length - 1);
+    expect(timelineHourRange(timed, 600).startHour).toBeGreaterThan(0);
+    expect(layoutTimelineItems(timed).every((entry) => entry.item.id !== 'off')).toBe(true);
   });
 
   it('Googleカレンダー24色パレットのすべてでcontrastTextOnが4.5:1以上のコントラストを保つ', () => {

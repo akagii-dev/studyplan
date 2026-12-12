@@ -35,7 +35,9 @@
   --control-border: color-mix(in oklab, color-mix(in oklab, var(--control-border-base), var(--ink-base) var(--contrast-boost)), var(--surface-solid) var(--contrast-soften));
   --backdrop: oklch(16% 0.020 268 / 0.42);
   --surface-hi: inset 0 1px 0 oklch(100% 0 0 / 0.72);
-  --dusk-pane-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.75), 0 1px 3px oklch(20% 0.016 268 / 0.05), 0 0 0 1px var(--border);
+  /* Frosted pane: lit top edge, a faint white rim and a soft glow fading down from the top (shadows only, so
+     contrast checks still see the plain --surface fill). */
+  --dusk-pane-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.9), inset 0 0 0 1px oklch(100% 0 0 / 0.42), inset 0 56px 72px -56px oklch(100% 0 0 / 0.55), 0 1px 3px oklch(20% 0.016 268 / 0.05), 0 10px 30px -16px oklch(20% 0.016 268 / 0.16), 0 0 0 1px var(--border);
   --btn-primary-hi: inset 0 1px 0 oklch(100% 0 0 / 0.24);
   --shadow-card: 0 1px 2px oklch(20% 0.016 268 / 0.06);
   --shadow-popover: 0 2px 8px oklch(20% 0.016 268 / 0.10), 0 12px 28px oklch(20% 0.016 268 / 0.14);
@@ -123,7 +125,7 @@
   --control-border: color-mix(in oklab, color-mix(in oklab, var(--control-border-base), var(--ink-base) var(--contrast-boost)), var(--surface-solid) var(--contrast-soften));
   --backdrop: oklch(8% 0.020 268 / 0.66);
   --surface-hi: inset 0 1px 0 oklch(100% 0 0 / 0.11);
-  --dusk-pane-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.12), inset 0 0 0 1px oklch(100% 0 0 / 0.08), 0 24px 56px -28px oklch(6% 0.020 268 / 0.65);
+  --dusk-pane-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.17), inset 0 0 0 1px oklch(100% 0 0 / 0.1), inset 0 56px 72px -56px oklch(100% 0 0 / 0.06), 0 24px 56px -28px oklch(6% 0.020 268 / 0.65);
   --btn-primary-hi: inset 0 1px 0 oklch(100% 0 0 / 0.30);
   /* Dark mode elevates via the lightness ladder and Dusk's lit top edge, never drop-shadow glow. */
   --shadow-card: inset 0 1px 0 oklch(100% 0 0 / 0.09);

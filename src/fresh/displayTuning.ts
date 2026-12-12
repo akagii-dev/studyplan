@@ -24,8 +24,8 @@ export function applyFreshDisplayVariables(contrast?: number, glassOpacity?: num
   const windowAlphaLight = Math.round(100 * fade);
   // Over a see-through window the panes, wells and top bar keep a floor so the text on them stays readable.
   const floor = (alpha: number, min: number) => (clear > 0 ? Math.max(alpha, min) : alpha);
-  const paneAlpha = g >= 100 ? 100 : floor(Math.min(98, Math.round(g * 0.88 + 6)), 60);
-  const softAlpha = g >= 100 ? 100 : floor(Math.min(95, Math.round(g * 0.72 + 4)), 48);
+  const paneAlpha = g >= 100 ? 100 : floor(Math.min(98, Math.round(g * 0.88 + 6)), 46);
+  const softAlpha = g >= 100 ? 100 : floor(Math.min(95, Math.round(g * 0.72 + 4)), 38);
   const glassAlpha = floor(g, 70);
 
   if (desktop) root.dataset.desktop = 'true';

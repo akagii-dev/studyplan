@@ -1,4 +1,5 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use futures_util::{stream, StreamExt};
 use http_body_util::Full;
 use hyper::{body::Bytes, service::service_fn, Request, Response, StatusCode as HyperStatus};
 use hyper_util::rt::TokioIo;
@@ -31,6 +32,10 @@ const TOKEN_FILE: &str = "token.json";
 const SYNC_STATE_FILE: &str = "sync-state.json";
 const AUTH_TIMEOUT: Duration = Duration::from_secs(300);
 const CURRENT_SCHEMA_VERSION: u32 = 1;
+/// Event writes sent at once; small enough to stay under Google's per-user rate limit.
+const MAX_CONCURRENT_MUTATIONS: usize = 5;
+/// Attempts for one request that Google rejects with a rate limit (429 / 403 rateLimitExceeded).
+const RATE_LIMIT_ATTEMPTS: u32 = 3;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -589,9 +594,41 @@ impl GoogleCalendarService {
     ) -> Result<CalendarApplyMutationsResult, String> {
         let _guard = self.lock.lock().await;
         let mut created_ids = HashMap::new();
+        // Refresh the access token once so the concurrent requests below never race to refresh it.
+        self.get_valid_access_token(false).await?;
 
-        for op in operations {
-            match op {
+        // Each event is one API call; sending a few at once keeps close-time sync within its limit.
+        let results: Vec<Result<Option<(String, String)>, String>> = stream::iter(operations)
+            .map(|op| self.apply_mutation(calendar_id, op))
+            .buffer_unordered(MAX_CONCURRENT_MUTATIONS)
+            .collect()
+            .await;
+        for result in results {
+            if let Some((key, id)) = result? {
+                if let Some(entry) = next_sync_state.events.get_mut(&key) {
+                    entry.event_id = id.clone();
+                }
+                created_ids.insert(key, id);
+            }
+        }
+
+        let dest = self.file_path(SYNC_STATE_FILE)?;
+        let bytes = serde_json::to_vec_pretty(&next_sync_state).map_err(|e| e.to_string())?;
+        write_atomic(&dest, &bytes)?;
+
+        Ok(CalendarApplyMutationsResult {
+            created_ids,
+            status: self.build_status()?,
+        })
+    }
+
+    /// Apply one mutation; an insert returns its StudyPlan key and the created event ID.
+    async fn apply_mutation(
+        &self,
+        calendar_id: &str,
+        op: CalendarEventMutation,
+    ) -> Result<Option<(String, String)>, String> {
+        match op {
                 CalendarEventMutation::Insert {
                     key,
                     summary,
@@ -628,10 +665,7 @@ impl GoogleCalendarService {
                             "作成した Google カレンダー予定の ID を取得できませんでした。".to_string()
                         })?
                         .to_string();
-                    if let Some(entry) = next_sync_state.events.get_mut(&key) {
-                        entry.event_id = id.clone();
-                    }
-                    created_ids.insert(key, id);
+                    Ok(Some((key, id)))
                 }
                 CalendarEventMutation::Patch {
                     event_id,
@@ -661,6 +695,7 @@ impl GoogleCalendarService {
                         false,
                     )
                     .await?;
+                    Ok(None)
                 }
                 CalendarEventMutation::Delete { event_id } => {
                     self.api_json(
@@ -671,18 +706,9 @@ impl GoogleCalendarService {
                         true,
                     )
                     .await?;
+                    Ok(None)
                 }
-            }
         }
-
-        let dest = self.file_path(SYNC_STATE_FILE)?;
-        let bytes = serde_json::to_vec_pretty(&next_sync_state).map_err(|e| e.to_string())?;
-        write_atomic(&dest, &bytes)?;
-
-        Ok(CalendarApplyMutationsResult {
-            created_ids,
-            status: self.build_status()?,
-        })
     }
 
     async fn get_valid_access_token(&self, force_refresh: bool) -> Result<String, String> {
@@ -922,6 +948,7 @@ impl GoogleCalendarService {
         ignore_not_found: bool,
     ) -> Result<Value, String> {
         let mut retried = false;
+        let mut rate_limited = 0;
         loop {
             let token = self.get_valid_access_token(retried).await?;
             let url = build_api_url(&self.api_base_url, segments, query)?;
@@ -958,11 +985,19 @@ impl GoogleCalendarService {
                     .and_then(Value::as_str)
                     .or_else(|| parsed.get("error_description").and_then(Value::as_str))
                     .unwrap_or("API がエラーを返しました");
+                let reason = parsed
+                    .pointer("/error/errors/0/reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let rate_limit = status == StatusCode::TOO_MANY_REQUESTS
+                    || (status == StatusCode::FORBIDDEN
+                        && matches!(reason, "rateLimitExceeded" | "userRateLimitExceeded"));
+                if rate_limit && rate_limited + 1 < RATE_LIMIT_ATTEMPTS {
+                    rate_limited += 1;
+                    tokio::time::sleep(Duration::from_millis(400 * u64::from(rate_limited))).await;
+                    continue;
+                }
                 if status == StatusCode::FORBIDDEN {
-                    let reason = parsed
-                        .pointer("/error/errors/0/reason")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
                     if reason == "accessNotConfigured"
                         || msg.contains("has not been used")
                         || msg.contains("is disabled")
@@ -1611,6 +1646,75 @@ mod tests {
         let _ = stop_tx.send(());
     }
 
+    /// A write that Google rejects with a rate limit is retried instead of failing the whole sync.
+    #[tokio::test]
+    async fn apply_mutations_retries_rate_limited_requests() {
+        let dir = tempfile::tempdir().unwrap();
+        write_atomic(
+            &dir.path().join(CLIENT_SECRET_FILE),
+            br#"{"installed":{"client_id":"cid-1","client_secret":"csec-1"}}"#,
+        )
+        .unwrap();
+        let token = StoredToken {
+            access_token: "ok-access".to_string(),
+            refresh_token: Some("rt-ok".to_string()),
+            expires_at: now_millis() + 600_000,
+            scope: DEFAULT_SCOPE.to_string(),
+            token_type: "Bearer".to_string(),
+            obtained_at_ms: now_millis(),
+        };
+        write_atomic(&dir.path().join(TOKEN_FILE), &serde_json::to_vec(&token).unwrap()).unwrap();
+
+        let attempts = Arc::new(AsyncMutex::new(0u32));
+        let attempts_ref = attempts.clone();
+        let (base, stop_tx) = start_mock_google_server(move |_req| {
+            let attempts_ref = attempts_ref.clone();
+            async move {
+                let mut count = attempts_ref.lock().await;
+                *count += 1;
+                if *count == 1 {
+                    return json_resp(
+                        HyperStatus::FORBIDDEN,
+                        json!({"error":{"code":403,"message":"Rate Limit Exceeded","errors":[{"reason":"rateLimitExceeded"}]}}),
+                    );
+                }
+                json_resp(HyperStatus::OK, json!({"id":"patched"}))
+            }
+        })
+        .await;
+        let service = GoogleCalendarService::with_endpoints(
+            dir.path().to_path_buf(),
+            format!("{base}/calendar/v3"),
+            format!("{base}/token"),
+        );
+        let state = CalendarSyncState {
+            schema_version: Some(CURRENT_SCHEMA_VERSION),
+            calendar_id: Some("cal-1".to_string()),
+            calendar_summary: Some("StudyPlan".to_string()),
+            last_synced_at: None,
+            days: Some(3),
+            sync_on_close: false,
+            events: HashMap::new(),
+        };
+        let time = |t: &str| CalendarEventDateTime {
+            date_time: Some(format!("2026-12-09T{t}:00+09:00")),
+            date: None,
+            time_zone: Some("Asia/Tokyo".to_string()),
+        };
+        let ops = vec![CalendarEventMutation::Patch {
+            event_id: "ev-1".to_string(),
+            key: "2026-12-09|m1|0|s1".to_string(),
+            summary: "民法 5問".to_string(),
+            description: "[studyplan:v2 key=2026-12-09|m1|0|s1]".to_string(),
+            start: time("10:00"),
+            end: time("10:50"),
+        }];
+
+        service.apply_mutations("cal-1", ops, state).await.unwrap();
+        assert_eq!(*attempts.lock().await, 2);
+        let _ = stop_tx.send(());
+    }
+
     #[tokio::test]
     async fn apply_mutations_patches_null_fields_ignores_410_and_persists_state() {
         let dir = tempfile::tempdir().unwrap();
@@ -1754,19 +1858,30 @@ mod tests {
 
         let log = captured.lock().await;
         assert_eq!(log.len(), 4);
+        // Writes run concurrently, so each request is found by method and path instead of arrival order.
+        let body_of = |method: &str, suffix: &str| {
+            &log
+                .iter()
+                .find(|(m, p, _)| m == method && p.ends_with(suffix))
+                .unwrap_or_else(|| panic!("{method} {suffix} が送信されていません"))
+                .2
+        };
         assert_eq!(
-            log[0].2["extendedProperties"]["private"]["studyplanKey"],
+            body_of("POST", "/events")["extendedProperties"]["private"]["studyplanKey"],
             "2026-12-09|m2|0|s1"
         );
         // PATCH で時刻ありへ切り替える際は date: null を明示送信
-        assert!(log[1].2["start"].as_object().unwrap().contains_key("date"));
-        assert!(log[1].2["start"]["date"].is_null());
-        assert!(log[1].2["end"]["date"].is_null());
+        let to_timed = body_of("PATCH", "/ev-to-timed");
+        assert!(to_timed["start"].as_object().unwrap().contains_key("date"));
+        assert!(to_timed["start"]["date"].is_null());
+        assert!(to_timed["end"]["date"].is_null());
         // PATCH で終日へ切り替える際は dateTime: null, timeZone: null を明示送信
-        assert!(log[2].2["start"]["dateTime"].is_null());
-        assert!(log[2].2["start"]["timeZone"].is_null());
-        assert!(log[2].2["end"]["dateTime"].is_null());
-        assert!(log[2].2["end"]["timeZone"].is_null());
+        let to_allday = body_of("PATCH", "/ev-to-allday");
+        assert!(to_allday["start"]["dateTime"].is_null());
+        assert!(to_allday["start"]["timeZone"].is_null());
+        assert!(to_allday["end"]["dateTime"].is_null());
+        assert!(to_allday["end"]["timeZone"].is_null());
+        body_of("DELETE", "/ev-gone");
 
         let saved: CalendarSyncState = serde_json::from_str(
             &fs::read_to_string(dir.path().join(SYNC_STATE_FILE)).unwrap(),

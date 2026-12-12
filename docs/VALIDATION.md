@@ -16,6 +16,14 @@
 
 ## 各版の記録
 
+### v2.12.0（2026-12-12）
+
+- Fresh-UI の「コントラスト」（既定 90%）・「ガラスの不透明度」（既定 80%）スライダー、終了時 Google カレンダー同期の同時送信（最大 5 件）と利用量制限の再試行、エラー・未配置の右下通知（約 9 秒で消える、ホバー・フォーカス中は保持）を反映。デスクトップ（1280×800・ダーク）・狭幅（390×844・下部ドックの上に通知）・ゲーム UI の実画面を目視確認。
+- ネイティブ E2E で、ウィンドウ背景を透過させると文字のコントラストが背後に左右される（Axe 2.08〜3.93）ことを検出。既定以上の不透明度ではウィンドウ背景を不透明に保つよう修正し、該当の LAN 試験は通過した。
+- `pnpm lan:assets` 成功、`pnpm verify` 成功（`eslint --max-warnings 0`・`tsc --noEmit`・`vitest run` 41ファイル・485件・`vite build`）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui` 成功（88件）、`pnpm demo:smoke` 成功、`cargo test` 成功（50件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）。
+- `pnpm test:ui`（ネイティブ E2E）は 15 件中 13 件成功・2 件失敗。失敗の 2 件はいずれも v2.11.0 の変更に試験が追従していないもので、今回の変更が原因ではない。1 件は試験色を 16 色と期待しているが、v2.11.0 で 24 色にした（`tests/desktop.e2e.ts:425`）。もう 1 件は上部ナビの「バックアップ」を開こうとするが、Fresh-UI の上部ナビにその項目がない（`tests/desktop.e2e.ts:1205`）。既存試験は依頼なく変更しない方針のため、そのまま残した。
+- 未実施：実際の Google アカウントでの終了時同期、配布インストーラー（`StudyPlan-2.12.0-setup.exe`）の隔離アカウントでの起動・インストール試験、iPhone 実機の LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.11.0（2026-12-12）
 
 - Fresh-UI（`data-ui="fresh"`）を Hallmark `Dusk` テーマ基準で 0 ベース全面再構築（`src/fresh/` 一式・`src/styles/tokens.css`・`src/styles/base.css`・`src/styles/components.css`・`@fontsource/wix-madefor-display` / `@fontsource/wix-madefor-text` 同梱）、Google カレンダー風コンパクトタイムライン（赤丸＋赤線の現在時刻ラインのみ、短時間連続ブロックの横並び分割、`NowScheduleBanner` 削除）と Google カレンダー 24 色試験パレット＋自動高コントラスト文字色 `contrastTextOn` を実装。あわせてカラーテーマ選択の廃止（表示モードのみへ整理）、「週間予定」ビューのコメントアウト廃止と「今後の予定」のカレンダー表示一本化（`src/components/PlanRestartDisclosure.tsx` 統合）、およびゲーム UI の複数選択トグル・時間割コマ・`<select>` の高コントラスト化を反映。

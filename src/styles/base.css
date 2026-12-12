@@ -221,6 +221,44 @@ input[type='color'] {
   width: 48px;
   padding: 4px;
 }
+/* Dusk range slider for interface contrast & glass opacity controls. */
+input[type='range'].dusk-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range'].dusk-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--slider-fill, 50%),
+    var(--border) var(--slider-fill, 50%),
+    var(--border) 100%
+  );
+}
+input[type='range'].dusk-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 1px 3px oklch(10% 0.02 268 / 0.35);
+}
+input[type='range'].dusk-slider:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
 
 /* Game UI element defaults, layered over the Fresh UI defaults above. */
 :where([data-ui='game']) body {

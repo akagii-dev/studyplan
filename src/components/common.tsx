@@ -1,5 +1,6 @@
-import { ReactNode, ReactElement, cloneElement, isValidElement, useId } from 'react';
+import { ReactNode, ReactElement, cloneElement, isValidElement, useCallback, useEffect, useId, useState } from 'react';
 import { useGameUi } from '../app/uiStyle';
+import { Toast } from './Toast';
 import { AppState } from '../domain/model';
 import { materialUnit } from '../domain/calendarQuantity';
 import { progressView } from '../domain/progressView';
@@ -191,6 +192,42 @@ export function ScheduleViewSwitch({ calendar, onSwitch }: { calendar: boolean; 
         カレンダー表示
       </button>
     </div>
+  );
+}
+
+/** Notices already closed in this session, so revisiting a screen does not repeat them. */
+const seenShortfallNotices = new Set<string>();
+
+/**
+ * Unplaced study as one short instruction in the bottom-right corner.
+ * The per-material breakdown stays on the calendar (「予定を確認」).
+ */
+export function ShortfallToast({ state, onReview, game = false }: { state: AppState; onReview?: () => void; game?: boolean }) {
+  const shortfalls = state.plan?.shortfalls ?? [];
+  const minutes = shortfalls.reduce((sum, item) => sum + item.minutes, 0);
+  const signature = `${state.plan?.id ?? ''}/${shortfalls.length}/${minutes}`;
+  const [closed, setClosed] = useState(() => seenShortfallNotices.has(signature));
+  useEffect(() => setClosed(seenShortfallNotices.has(signature)), [signature]);
+  const dismiss = useCallback(() => {
+    seenShortfallNotices.add(signature);
+    setClosed(true);
+  }, [signature]);
+  if (!shortfalls.length || closed) return null;
+  return (
+    <Toast
+      tone="warning"
+      game={game}
+      onDismiss={dismiss}
+      action={
+        onReview && (
+          <button type="button" className="min-h-8 justify-self-start px-2.5 py-1 text-[12px]" onClick={onReview}>
+            予定を確認
+          </button>
+        )
+      }
+    >
+      {`未配置 ${shortfalls.length}件・${duration(minutes).replace(' ', '')}。学習枠を増やすか、目標日・周回数を見直してください。`}
+    </Toast>
   );
 }
 

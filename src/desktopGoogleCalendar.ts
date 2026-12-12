@@ -179,7 +179,7 @@ async function runWithTimeout<T>(work: () => Promise<T>, timeoutMs?: number): Pr
         timer = setTimeout(() => {
           reject(
             new Error(
-              'Google カレンダー同期がタイムアウトしました。ネットワーク接続を確認してください。',
+              '通信に時間がかかり、同期を完了できませんでした。同期せずに終了しても、次回の同期でまとめて反映されます。',
             ),
           );
         }, timeoutMs);

@@ -104,6 +104,15 @@ async fn save_window_state(window: tauri::Window) -> Result<(), String> {
     blocking(move || window_state::persist(&window)).await
 }
 #[tauri::command]
+fn set_window_appearance(window: tauri::Window, appearance: String) -> Result<(), String> {
+    let theme = match appearance.as_str() {
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        _ => None,
+    };
+    window.set_theme(theme).map_err(|e| e.to_string())
+}
+#[tauri::command]
 async fn load_state(db: tauri::State<'_, Database>) -> Result<Option<db::Envelope>, String> {
     let db = db.inner().clone();
     blocking(move || db.with(|conn| db::load(conn))).await
@@ -204,6 +213,7 @@ pub fn run() {
                 if let Err(error) = window_state::initialize(&window.as_ref().window()) {
                     eprintln!("Window restore: {error}");
                 }
+                let _ = window.set_theme(Some(tauri::Theme::Dark));
                 window.show()?;
             }
             Ok(())
@@ -227,6 +237,7 @@ pub fn run() {
             load_state,
             revision,
             save_window_state,
+            set_window_appearance,
             commit_state,
             export_backup,
             validate_backup,

@@ -60,6 +60,13 @@ export function planningInputMessage(issues: SetupIssue[]) {
   return issues.map((i) => `${i.title}。${i.impact}\n${i.action}`).join('\n');
 }
 
+/** The on-screen notice: what to fix first, not every impact at once. */
+export function planningInputSummary(issues: SetupIssue[]) {
+  const [first, ...rest] = issues;
+  if (!first) return '';
+  return `${first.title}。${first.action}${rest.length ? `（ほか${rest.length}件）` : ''}`;
+}
+
 export function planningInputIssues(s: Settings, from?: string) {
   return setupIssues(s, from).filter((i) => i.severity === 'error');
 }

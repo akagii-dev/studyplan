@@ -9,11 +9,10 @@ import {
   useState,
 } from 'react';
 import { CalendarClock, CheckCircle2, ChevronRight } from 'lucide-react';
-import { ProgressValue, Props, duration } from '../components/common';
+import { ProgressValue, Props, ShortfallToast, duration } from '../components/common';
 import { ProgressReceiptView, receiptDetailLabel, receiptOutcome } from '../components/ProgressReceiptView';
 import { StudyCountInput, StudyRecordForm } from '../components/StudyRecordForm';
 import type { RecordTarget } from '../components/TodayRecorder';
-import { materialUnit } from '../domain/calendarQuantity';
 import { Session, remaining, weekday } from '../domain/model';
 import { todayScheduleItems } from '../domain/nowSchedule';
 import { currentPlanReconciliation, currentProgressAdjustment } from '../domain/progressAdjustment';
@@ -321,13 +320,11 @@ export function TodayWorkspace({
 
   const reconciliation = currentPlanReconciliation(state);
   const adjustment = currentProgressAdjustment(state);
-  const shortfalls = state.plan.shortfalls ?? [];
   const reviews = state.plan.sessions.filter(
     (session) => session.date === clockDate && session.kind === 'review',
   );
   const clearedCount = rows.filter((row) => row.progress.complete).length;
   const allCleared = rows.length > 0 && clearedCount === rows.length;
-  const shortfallMinutes = shortfalls.reduce((sum, item) => sum + item.minutes, 0);
 
   return (
     <div className="daily-page">
@@ -534,45 +531,7 @@ export function TodayWorkspace({
               </div>
             )}
 
-            {shortfalls.length > 0 && (
-              <section
-                className="shortfall-summary mt-4 rounded-[10px] border border-warning-line bg-warning-bg px-4 py-3 text-warning"
-                aria-label="未配置の学習"
-              >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="m-0 text-[13px] font-semibold [color:inherit]">
-                    未配置 {shortfalls.length}件・{duration(shortfallMinutes).replace(' ', '')}
-                  </h2>
-                  <button
-                    type="button"
-                    className="min-h-9 px-3 py-1 text-[12px]"
-                    onClick={onReview}
-                  >
-                    予定を確認
-                  </button>
-                </div>
-                <ul className="m-0 mt-2 list-none divide-y divide-warning-line/40 p-0">
-                  {shortfalls.map((item) => (
-                    <li key={`${item.materialId}/${item.round}`} className="py-1.5 first:pt-0 last:pb-0">
-                      <div className="flex items-baseline justify-between gap-2 text-[13px]">
-                        <span className="flex flex-wrap items-baseline gap-x-2">
-                          <span>
-                            {state.settings.materials.find((m) => m.id === item.materialId)?.name ??
-                              item.materialId}
-                          </span>
-                          <span className="text-[12px] opacity-85">{item.round + 1}周目</span>
-                        </span>
-                        <strong className="whitespace-nowrap tabular-nums">
-                          {item.count}
-                          {materialUnit(state.settings.materials.find((m) => m.id === item.materialId)?.unit)}
-                        </strong>
-                      </div>
-                      <p className="m-0 mt-0.5 text-[12px] [color:inherit]">{item.reason}</p>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+            <ShortfallToast state={state} onReview={onReview} />
 
             {savedRecord && (
               <div className="daily-record-saved mt-4 rounded-[10px] bg-soft px-4 py-3 text-[13px] text-ink" role="status">

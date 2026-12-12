@@ -5,6 +5,7 @@ import {
   PlanningInputError,
   planningInputIssues,
   planningInputMessage,
+  planningInputSummary,
   requirePlanningInputs,
   scheduleKinds,
   scheduleStatus,
@@ -58,6 +59,13 @@ describe('未設定情報による影響', () => {
     ]);
     expect(() => requirePlanningInputs(initialState().settings)).toThrow('課題を置く時間枠がない');
     expect(issues.every((i) => i.impact && i.action)).toBe(true);
+  });
+  it('画面の通知は最初に直す項目と対処だけを示し、残りは件数で伝える', () => {
+    const errors = planningInputIssues(initialState().settings);
+    expect(planningInputSummary(errors)).toBe(
+      `${errors[0].title}。${errors[0].action}（ほか${errors.length - 1}件）`,
+    );
+    expect(planningInputSummary(errors)).not.toContain(errors[0].impact);
   });
   it('修正後に再検証すると解消した項目だけが外れ、全解消時は空になる', () => {
     const s = initialState();

@@ -129,6 +129,25 @@ test('Dusk（ダーク／ライト）とゲームUIでタイムラインおよ�
   });
   await page.locator('nav').getByRole('button', { name: '設定', exact: true }).click();
   await expect(page.getByLabel('カラーテーマ')).toHaveCount(0);
+  // Verify contrast (default 90%) & glass opacity (default 80%) sliders adjust CSS vars, persist, and reset.
+  const contrastSlider = page.getByLabel('コントラスト', { exact: true });
+  const glassSlider = page.getByLabel('ガラスの不透明度', { exact: true });
+  await expect(contrastSlider).toHaveValue('90');
+  await expect(glassSlider).toHaveValue('80');
+  await contrastSlider.fill('115');
+  await glassSlider.fill('65');
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        boost: document.documentElement.style.getPropertyValue('--contrast-boost').trim(),
+        glass: document.documentElement.style.getPropertyValue('--glass-alpha').trim(),
+      })),
+    )
+    .toEqual({ boost: '8.25%', glass: '65%' });
+  await page.getByRole('button', { name: 'コントラストを既定に戻す', exact: true }).click();
+  await page.getByRole('button', { name: 'ガラスの不透明度を既定に戻す', exact: true }).click();
+  await expect(contrastSlider).toHaveValue('90');
+  await expect(glassSlider).toHaveValue('80');
   await page.getByRole('button', { name: '試験・目標の一覧・編集', exact: true }).click();
   await page.getByRole('button', { name: /を編集$/ }).first().click();
   await expect(page.locator('.swatch')).toHaveCount(24);

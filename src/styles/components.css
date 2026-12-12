@@ -27,9 +27,20 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
+  backdrop-filter: blur(18px) saturate(125%);
   padding: 24px 28px;
   margin-bottom: 20px;
   min-width: 0;
+}
+.dusk-pane,
+.dashboard-today,
+.dashboard-timeline,
+.calendar-grid {
+  backdrop-filter: blur(18px) saturate(125%);
+}
+:where([data-ui='game']) .card,
+:where([data-ui='game']) .calendar-grid {
+  backdrop-filter: none;
 }
 @container (max-width: 520px) {
   .card {

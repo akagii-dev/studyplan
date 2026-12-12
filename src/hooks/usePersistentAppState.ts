@@ -10,7 +10,7 @@ import { currentPresentation, samePlanningSettings, sameSettings } from '../doma
 import {
   PlanningInputError,
   planningInputIssues,
-  planningInputMessage,
+  planningInputSummary,
 } from '../domain/setupIssues';
 import { exportBackup, isRevisionConflict, loadRevision, loadState, restoreBackup, saveState } from '../store';
 import { lanMode } from '../runtime';
@@ -232,7 +232,7 @@ export function usePersistentAppState() {
     } catch (e) {
       if (e instanceof PlanningInputError) {
         planningErrorFrom.current = e.from;
-        setError(e.message);
+        setError(planningInputSummary(e.issues));
       } else showError(errorText(e));
       return Promise.reject(e);
     }
@@ -240,7 +240,7 @@ export function usePersistentAppState() {
     setState(next);
     if (planningErrorFrom.current !== null) {
       const remaining = planningInputIssues(next.settings, planningErrorFrom.current);
-      if (remaining.length) setError(planningInputMessage(remaining));
+      if (remaining.length) setError(planningInputSummary(remaining));
       else dismissError();
     }
     pendingSaves.current += 1;

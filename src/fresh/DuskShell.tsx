@@ -6,6 +6,8 @@ import { clock, weekday } from '../domain/model';
 import { usePlanningClock } from '../hooks/usePlanningClock';
 import { demoMode, lanMode } from '../runtime';
 import { Page, navigation } from '../app/navigation';
+import { applyFreshDisplayVariables, syncDesktopWindowAppearance } from './displayTuning';
+import { Toast } from '../components/Toast';
 
 const navIcons = {
   dashboard: CheckCircle2,
@@ -95,11 +97,14 @@ export function DuskShell({
       document.documentElement.dataset.textScale = state?.textScale ?? 'standard';
       document.documentElement.dataset.appearance =
         preference === 'system' ? (media.matches ? 'dark' : 'light') : preference;
+      applyFreshDisplayVariables(state?.uiContrast, state?.glassOpacity);
+      syncDesktopWindowAppearance(preference);
       document
         .querySelector('meta[name="theme-color"]')
         ?.setAttribute(
           'content',
-          getComputedStyle(document.documentElement).getPropertyValue('--page').trim(),
+          getComputedStyle(document.documentElement).getPropertyValue('--page-solid').trim() ||
+            getComputedStyle(document.documentElement).getPropertyValue('--page').trim(),
         );
     };
     if (themeInitialized.current) {
@@ -111,7 +116,7 @@ export function DuskShell({
     const onSystemChange = () => suppressTransitions(apply);
     media.addEventListener('change', onSystemChange);
     return () => media.removeEventListener('change', onSystemChange);
-  }, [state?.theme, state?.appearance, state?.textScale]);
+  }, [state?.theme, state?.appearance, state?.textScale, state?.uiContrast, state?.glassOpacity]);
 
   useLayoutEffect(() => {
     const focusNavigation = keyboardInput.current;
@@ -253,15 +258,9 @@ export function DuskShell({
             )}
 
             {error && (
-              <div
-                className="error-banner mb-6 flex flex-wrap items-center justify-between gap-3 rounded-control border border-error-line bg-error-bg px-4 py-3 text-[13px] whitespace-pre-line text-error"
-                role="alert"
-              >
-                <span className="max-w-full wrap-anywhere">{error}</span>
-                <button type="button" className="min-h-10 shrink-0 whitespace-nowrap" onClick={dismissError}>
-                  閉じる
-                </button>
-              </div>
+              <Toast tone="error" className="error-banner" onDismiss={dismissError}>
+                {error}
+              </Toast>
             )}
 
             {externalUpdate && (

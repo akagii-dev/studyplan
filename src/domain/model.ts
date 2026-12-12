@@ -232,6 +232,13 @@ export interface WindowSize {
   width: number;
   height: number;
 }
+export const DEFAULT_UI_CONTRAST = 90;
+export const DEFAULT_GLASS_OPACITY = 80;
+export const clampUiContrast = (value?: number) =>
+  Math.min(140, Math.max(60, Math.round((value ?? DEFAULT_UI_CONTRAST) / 5) * 5));
+export const clampGlassOpacity = (value?: number) =>
+  Math.min(100, Math.max(30, Math.round((value ?? DEFAULT_GLASS_OPACITY) / 5) * 5));
+
 export interface AppState {
   /** Login bonus and study points; absent until the first record after the feature arrived. */
   rewards?: import('./rewards').Rewards;
@@ -251,6 +258,10 @@ export interface AppState {
   uiStyle?: 'fresh' | 'game';
   /** Base text size: standard (14px) or large (16px). Display only. */
   textScale?: 'standard' | 'large';
+  /** Fresh-UI contrast percentage (60–140, default 90). Display only. */
+  uiContrast?: number;
+  /** Fresh-UI glass surface and desktop window opacity percentage (30–100, default 80). Display only. */
+  glassOpacity?: number;
   sidebarCollapsed?: boolean;
   windowSize?: WindowSize;
   calendarDensity?: Partial<Record<CalendarView, CalendarDensity>>;
@@ -367,6 +378,8 @@ export function resetSetup(state: AppState, all = false): AppState {
     appearance: state.appearance,
     uiStyle: state.uiStyle,
     textScale: state.textScale,
+    uiContrast: state.uiContrast,
+    glassOpacity: state.glassOpacity,
     // The phone keeps its passcode across a reset, so the app must keep it too.
     screenTime: state.screenTime,
     sidebarCollapsed: state.sidebarCollapsed,

@@ -6,6 +6,8 @@ import { clock, weekday } from '../domain/model';
 import { usePlanningClock } from '../hooks/usePlanningClock';
 import { demoMode, lanMode } from '../runtime';
 import { Page, navigation, pageNames, pageTitles } from './navigation';
+import { syncDesktopWindowAppearance } from '../fresh/displayTuning';
+import { Toast } from '../components/Toast';
 
 function CurrentDateTime({ game }: { game: boolean }) {
   const { date, minute } = usePlanningClock();
@@ -123,6 +125,7 @@ export function AppShell({
       document.documentElement.dataset.textScale = state?.textScale ?? 'standard';
       document.documentElement.dataset.appearance =
         preference === 'system' ? (media.matches ? 'dark' : 'light') : preference;
+      syncDesktopWindowAppearance(preference);
       document
         .querySelector('meta[name="theme-color"]')
         ?.setAttribute(
@@ -255,10 +258,9 @@ export function AppShell({
             {['dashboard', 'today'].includes(page) && <CurrentDateTime game={game} />}
           </div>
           {error && (
-            <div className={`error-banner mb-5 flex justify-between ${errorBanner(game)} flex-col items-start gap-2`} role="alert">
-              <span className="max-w-full wrap-anywhere">{error}</span>
-              <button type="button" className="min-h-11 shrink-0 whitespace-nowrap" onClick={dismissError}>閉じる</button>
-            </div>
+            <Toast tone="error" game={game} className="error-banner" onDismiss={dismissError}>
+              {error}
+            </Toast>
           )}
           {externalUpdate && (
             <div className="note" role="status">

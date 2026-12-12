@@ -1,9 +1,18 @@
-import { useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { ChevronRight, RotateCcw } from 'lucide-react';
 import { Props } from '../components/common';
 import { LanSharing } from '../components/LanSharing';
 import { desktopLanAvailable } from '../desktopLan';
-import { AppState, mealKeys, mealNames } from '../domain/model';
+import {
+  AppState,
+  DEFAULT_GLASS_OPACITY,
+  DEFAULT_UI_CONTRAST,
+  clampGlassOpacity,
+  clampUiContrast,
+  mealKeys,
+  mealNames,
+} from '../domain/model';
+import { applyFreshDisplayVariables } from './displayTuning';
 import { validateSettings } from '../domain/planning';
 import {
   answerSchedule,
@@ -42,6 +51,37 @@ export function SettingsWorkspace({
 }) {
   const ui = useUiSwitch();
   const [attempted, setAttempted] = useState(false);
+  const savedContrast = clampUiContrast(state.uiContrast);
+  const savedGlass = clampGlassOpacity(state.glassOpacity);
+  const [contrastDraft, setContrastDraft] = useState(savedContrast);
+  const [glassDraft, setGlassDraft] = useState(savedGlass);
+  const draggingSlider = useRef(false);
+
+  useEffect(() => {
+    setContrastDraft(savedContrast);
+  }, [savedContrast]);
+
+  useEffect(() => {
+    setGlassDraft(savedGlass);
+  }, [savedGlass]);
+
+  const commitContrast = (next: number) => {
+    const clamped = clampUiContrast(next);
+    setContrastDraft(clamped);
+    applyFreshDisplayVariables(clamped, glassDraft);
+    if (clamped !== savedContrast) {
+      void update((current) => ({ ...current, uiContrast: clamped }));
+    }
+  };
+
+  const commitGlass = (next: number) => {
+    const clamped = clampGlassOpacity(next);
+    setGlassDraft(clamped);
+    applyFreshDisplayVariables(contrastDraft, clamped);
+    if (clamped !== savedGlass) {
+      void update((current) => ({ ...current, glassOpacity: clamped }));
+    }
+  };
 
   const issues = setupIssues(state.settings);
   const missing = issues.filter((issue) => issue.severity === 'error');
@@ -468,6 +508,132 @@ export function SettingsWorkspace({
                   <option value="large">大きめ（16px）</option>
                 </select>
               </label>
+            </div>
+
+            <div className="mt-5 divide-y divide-line border-t border-b border-line">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(210px,280px)] items-center gap-4 py-4 max-[680px]:grid-cols-[minmax(0,1fr)] max-[680px]:gap-2.5">
+                <div className="grid min-w-0 gap-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <label htmlFor="dusk-contrast-slider" className="text-[14px] font-medium text-ink">
+                      コントラスト
+                    </label>
+                    {contrastDraft !== DEFAULT_UI_CONTRAST && (
+                      <button
+                        type="button"
+                        aria-label="コントラストを既定に戻す"
+                        onClick={() => commitContrast(DEFAULT_UI_CONTRAST)}
+                        className="min-h-7 min-w-7 rounded-control border-0 bg-transparent p-1 text-muted hover:enabled:bg-soft hover:enabled:text-ink"
+                      >
+                        <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <span className="text-[12px] text-muted">
+                    インターフェイス全体の色と境界線のコントラストを調整します。
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="min-w-[54px] shrink-0 rounded-[8px] bg-soft px-2.5 py-1 text-center text-[13px] font-semibold text-ink tabular-nums">
+                    {contrastDraft}%
+                  </span>
+                  <input
+                    id="dusk-contrast-slider"
+                    type="range"
+                    className="dusk-slider"
+                    min={60}
+                    max={140}
+                    step={5}
+                    value={contrastDraft}
+                    style={
+                      {
+                        '--slider-fill': `${((contrastDraft - 60) / (140 - 60)) * 100}%`,
+                      } as CSSProperties
+                    }
+                    onPointerDown={() => {
+                      draggingSlider.current = true;
+                    }}
+                    onChange={(event) => {
+                      const next = Number(event.target.value);
+                      if (draggingSlider.current) {
+                        setContrastDraft(next);
+                        applyFreshDisplayVariables(next, glassDraft);
+                      } else {
+                        commitContrast(next);
+                      }
+                    }}
+                    onPointerUp={(event) => {
+                      draggingSlider.current = false;
+                      commitContrast(Number(event.currentTarget.value));
+                    }}
+                    onBlur={(event) => {
+                      draggingSlider.current = false;
+                      commitContrast(Number(event.currentTarget.value));
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(210px,280px)] items-center gap-4 py-4 max-[680px]:grid-cols-[minmax(0,1fr)] max-[680px]:gap-2.5">
+                <div className="grid min-w-0 gap-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <label htmlFor="dusk-glass-slider" className="text-[14px] font-medium text-ink">
+                      ガラスの不透明度
+                    </label>
+                    {glassDraft !== DEFAULT_GLASS_OPACITY && (
+                      <button
+                        type="button"
+                        aria-label="ガラスの不透明度を既定に戻す"
+                        onClick={() => commitGlass(DEFAULT_GLASS_OPACITY)}
+                        className="min-h-7 min-w-7 rounded-control border-0 bg-transparent p-1 text-muted hover:enabled:bg-soft hover:enabled:text-ink"
+                      >
+                        <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <span className="text-[12px] text-muted">
+                    値を小さくするとパネルや入力欄が透けます。既定（80%）より下げると、デスクトップ版ではウィンドウの背景も透けます。
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="min-w-[54px] shrink-0 rounded-[8px] bg-soft px-2.5 py-1 text-center text-[13px] font-semibold text-ink tabular-nums">
+                    {glassDraft}%
+                  </span>
+                  <input
+                    id="dusk-glass-slider"
+                    type="range"
+                    className="dusk-slider"
+                    min={30}
+                    max={100}
+                    step={5}
+                    value={glassDraft}
+                    style={
+                      {
+                        '--slider-fill': `${((glassDraft - 30) / (100 - 30)) * 100}%`,
+                      } as CSSProperties
+                    }
+                    onPointerDown={() => {
+                      draggingSlider.current = true;
+                    }}
+                    onChange={(event) => {
+                      const next = Number(event.target.value);
+                      if (draggingSlider.current) {
+                        setGlassDraft(next);
+                        applyFreshDisplayVariables(contrastDraft, next);
+                      } else {
+                        commitGlass(next);
+                      }
+                    }}
+                    onPointerUp={(event) => {
+                      draggingSlider.current = false;
+                      commitGlass(Number(event.currentTarget.value));
+                    }}
+                    onBlur={(event) => {
+                      draggingSlider.current = false;
+                      commitGlass(Number(event.currentTarget.value));
+                    }}
+                  />
+                </div>
+              </div>
             </div>
 
             <div

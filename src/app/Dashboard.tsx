@@ -1,11 +1,15 @@
+import { useMemo } from 'react';
 import { CalendarClock, ChevronRight } from 'lucide-react';
 import { Props, duration, ShortfallDetails } from '../components/common';
+import { NowScheduleBanner } from '../components/NowScheduleBanner';
 import { StudyNote } from '../components/StudyNote';
 import { LoginBonus, RewardProgress } from '../components/Rewards';
 import { ScreenTimePanel } from '../components/ScreenTimePanel';
 import { TodayRecorder, RecordTarget } from '../components/TodayRecorder';
 import { today } from '../domain/model';
+import { nowScheduleSnapshot } from '../domain/nowSchedule';
 import { currentPlanReconciliation, currentProgressAdjustment } from '../domain/progressAdjustment';
+import { usePlanningClock } from '../hooks/usePlanningClock';
 import { Page } from './navigation';
 import { useGameUi } from './uiStyle';
 /** Status of the adjustment after a record. */
@@ -20,6 +24,11 @@ export function Dashboard({
   recordTarget,
 }: Props & { navigate: (page: Page) => void; onReview: () => void; recordTarget?: RecordTarget | null }) {
   const game = useGameUi();
+  const { date: clockDate, minute } = usePlanningClock();
+  const nowSchedule = useMemo(
+    () => nowScheduleSnapshot(state, clockDate, minute),
+    [state, clockDate, minute],
+  );
   if (!state.plan)
     return (
       <div className="daily-page game:max-w-[960px]"><section className="card">
@@ -32,7 +41,7 @@ export function Dashboard({
 
   const reconciliation = currentPlanReconciliation(state);
   const result = currentProgressAdjustment(state);
-  const reviews = state.plan.sessions.filter((session) => session.date === today() && session.kind === 'review');
+  const reviews = state.plan.sessions.filter((session) => session.date === clockDate && session.kind === 'review');
   return (
     <div className="daily-page game:max-w-[960px]">
       {reconciliation?.status === 'blocked' ? (
@@ -54,6 +63,7 @@ export function Dashboard({
         </div>
       )}
       <section className="card dashboard-today game:max-w-[960px] game:pt-3">
+        <NowScheduleBanner snapshot={nowSchedule} placement="top" />
         <TodayRecorder state={state} update={update} target={recordTarget} />
         {reviews.length > 0 && (
           <div className="daily-reviews mt-3.5 border-t border-line">

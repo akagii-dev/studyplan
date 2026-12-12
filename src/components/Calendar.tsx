@@ -1,6 +1,6 @@
 import { useGameUi } from '../app/uiStyle';
 import { progressView } from '../domain/progressView';
-import { useState, useEffect, useLayoutEffect, useRef, useId, type CSSProperties } from 'react';
+import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, useId, type CSSProperties, type Ref } from 'react';
 import { ChevronLeft, ChevronRight, CalendarDays, RefreshCw, Settings } from 'lucide-react';
 import {
   CalendarDensity,
@@ -14,9 +14,12 @@ import {
 import { datesBetween } from '../domain/planner/intervals';
 import { blockingEvents, overlapsBusy } from '../domain/planAudit';
 import { moveCalendarDate, startOfWeek, shortDayLabel } from '../domain/calendar';
+import { ScheduleItemTiming, nowScheduleSnapshot, scheduleItemTiming } from '../domain/nowSchedule';
+import { usePlanningClock } from '../hooks/usePlanningClock';
 import { CalendarQuantityDetails } from './CalendarQuantity';
 import { calendarDisplayQuantity, materialUnit } from '../domain/calendarQuantity';
 import { CalendarDaySummary } from './CalendarDaySummary';
+import { NowScheduleBanner } from './NowScheduleBanner';
 import { Empty, Field, Props, duration, weekdays, ScheduleViewSwitch, ProgressValue, Warning } from './common';
 import { StudyCoverageNotice } from './SetupImpact';
 import { displayPlanSessions } from '../domain/planDisplay';
@@ -31,6 +34,58 @@ const panelClose =
 /** A small line of details in a session card. */
 const detailRow =
   'row flex-wrap items-start gap-[5px] text-[12px]';
+
+function NowTimeMarker({ markerRef, clockText, game }: { markerRef: Ref<HTMLDivElement>; clockText: string; game: boolean }) {
+  return (
+    <div
+      ref={markerRef}
+      className={`now-time-marker my-3 flex items-center gap-2.5 text-[calc(12px*var(--text-scale,1))] font-semibold text-accent tabular-nums ${game ? 'font-display font-black italic' : ''}`}
+      role="status"
+    >
+      <span>現在 {clockText}</span>
+      <span className="h-px flex-1 bg-accent/60" aria-hidden="true" />
+    </div>
+  );
+}
+
+function ScheduleTimingBadge({
+  timing,
+  start,
+  end,
+  minute,
+  game,
+}: {
+  timing: ScheduleItemTiming;
+  start: number;
+  end: number;
+  minute: number;
+  game: boolean;
+}) {
+  if (timing === 'now') {
+    return (
+      <span
+        className={
+          game
+            ? 'font-display text-[12px] font-black italic text-accent tabular-nums'
+            : 'text-[12px] font-semibold text-accent tabular-nums'
+        }
+      >
+        いま · 残り {duration(Math.max(0, end - minute))}
+      </span>
+    );
+  }
+  if (timing === 'next') {
+    return (
+      <span className="text-[12px] font-semibold text-ink tabular-nums">
+        次 · あと {duration(Math.max(0, start - minute))}
+      </span>
+    );
+  }
+  if (timing === 'past') {
+    return <span className="text-[12px] font-medium text-muted">終了</span>;
+  }
+  return null;
+}
 
 export function Calendar({
   state,
@@ -61,12 +116,9 @@ export function Calendar({
   onFilterChange?: (filter: string) => void;
 }) {
   const game = useGameUi();
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!todayOnly) return;
-    const id = setInterval(() => tick((n) => n + 1), 60000);
-    return () => clearInterval(id);
-  }, [todayOnly]);
+  const { date: clockDate, minute } = usePlanningClock();
+  const nowSnapshot = useMemo(() => nowScheduleSnapshot(state, clockDate, minute), [state, clockDate, minute]);
+  const nowMarkerRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<'month' | 'week'>(initialView === 'week' ? 'week' : 'month');
   useEffect(() => {
     onViewChange?.(view);
@@ -182,28 +234,53 @@ export function Calendar({
         </p>
       );
     });
-  const detail = (s: Session, level: CalendarDensity = 'detailed') => {
+  const detail = (
+    s: Session,
+    level: CalendarDensity = 'detailed',
+    timing?: ScheduleItemTiming,
+    containerRef?: Ref<HTMLDivElement>,
+  ) => {
     const e = state.settings.exams.find((e) => e.id === s.examId);
     const m = state.settings.materials.find((m) => m.id === s.materialId);
     const progress = calendarDisplayQuantity(state, s.date).rows.find(r => r.materialId === s.materialId && r.round === s.round);
     const overlaps = overlapsBusy(state.settings, s);
     // With the planned time shown, the quantity ("未報告 · 6問" etc.) sits right under it.
     const quantityUnderTime = level === 'detailed' && s.kind === 'study' && !!progress;
+    const frameClass = game
+      ? timing === 'now'
+        ? 'border-2 border-accent shadow-[4px_4px_0_var(--accent)]'
+        : 'border-2 border-ink shadow-[4px_4px_0_var(--ink)]'
+      : `rounded-card border border-[color-mix(in_srgb,var(--exam-color,var(--accent))_28%,var(--border))]${
+          timing === 'now' ? ' shadow-[inset_0_0_0_2px_var(--accent)]' : ''
+        }`;
     return (
       <div
         key={s.id}
-        className={`session-detail density-${level} ${todayOnly ? 'my-[18px]' : 'my-[15px]'} ${examSurface} ${game ? 'border-2 border-ink shadow-[4px_4px_0_var(--ink)]' : 'rounded-card border border-[color-mix(in_srgb,var(--exam-color,var(--accent))_28%,var(--border))]'} px-[11px] py-2.5`}
+        ref={containerRef}
+        data-schedule-status={timing}
+        className={`session-detail density-${level}${timing === 'now' ? ' is-now' : ''} ${todayOnly ? 'my-[18px]' : 'my-[15px]'} ${examSurface} ${frameClass} px-[11px] py-2.5`}
         style={{ '--exam-color': e?.color } as CSSProperties}
       >
         {level !== 'compact' && (
           <div className={detailRow}>
-            <span className="eyebrow text-[12px]">{e?.name}</span>
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="eyebrow mb-0 text-[12px]">{e?.name}</span>
+              {timing && (
+                <ScheduleTimingBadge
+                  timing={timing}
+                  start={s.start}
+                  end={s.end}
+                  minute={minute}
+                  game={game}
+                />
+              )}
+            </span>
             {level === 'detailed' && (
               <div className="grid justify-items-end gap-0.5 text-right">
                 <span className="planned-time block text-[12px] tabular-nums">
                   学習予定 {clock(s.start)}–{clock(s.end)}
                 </span>
-                {quantityUnderTime && <ProgressValue value={progressView(progress, s.date, today())} />}
+                {quantityUnderTime && <ProgressValue value={progressView(progress, s.date, clockDate)} />}
               </div>
             )}
           </div>
@@ -223,7 +300,7 @@ export function Calendar({
         )}
         {!quantityUnderTime && (
           <div className={detailRow}>
-            {s.kind === 'study' && progress ? <ProgressValue value={progressView(progress, s.date, today())} /> : <span>{duration(s.end - s.start)}</span>}
+            {s.kind === 'study' && progress ? <ProgressValue value={progressView(progress, s.date, clockDate)} /> : <span>{duration(s.end - s.start)}</span>}
           </div>
         )}
         {level === 'detailed' &&
@@ -237,7 +314,7 @@ export function Calendar({
             </p>
           )}
         <div className="actions mt-2.5">
-          {s.kind === 'study' && s.date <= today() && (
+          {s.kind === 'study' && s.date <= clockDate && (
             <button className="primary small px-3 py-1.5 text-[12px]" onClick={() => onRecord(s)}>
               進捗を記録
             </button>
@@ -268,7 +345,11 @@ export function Calendar({
   const daySchedule = (date: string, level: CalendarDensity = 'detailed') =>
     timeline(date).map((x) =>
       x.session ? (
-        detail(x.session, level)
+        detail(
+          x.session,
+          level,
+          date === clockDate ? scheduleItemTiming(x.session, minute, nowSnapshot.next?.id ?? null) : undefined,
+        )
       ) : (
         <div className={`busy-event rounded-card bg-[var(--busy-bg)] text-[12px] text-[var(--busy-ink)] ${todayOnly ? 'my-[18px] p-2' : 'mb-4 p-3'}`} key={x.id}>
           <b>
@@ -286,8 +367,17 @@ export function Calendar({
       ),
     );
   if (todayOnly) {
-    const date = today();
+    const date = clockDate;
     const study = all.filter((x) => x.date === date);
+    const markerIndex =
+      nowSnapshot.status === 'active'
+        ? -1
+        : nowSnapshot.items.findIndex((item) => item.start > minute);
+    const nowTargetId = nowSnapshot.active[0]?.id ?? null;
+    const jumpToNow = () => nowMarkerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const nonStudySubtitle = (kind: string) =>
+      kind === 'class' ? '学習不可' : kind === 'busy' ? '定期予定' : kind === 'exception' ? '単発予定' : kind === 'meal' ? '食事' : '通学';
+
     return (
       <>
         <section className="card today-schedule game:max-w-[900px]" aria-label="今日の予定一覧">
@@ -299,8 +389,71 @@ export function Calendar({
             {duration(study.reduce((n, x) => n + x.end - x.start, 0))} ／ 大学の授業{' '}
             {blockingEvents(state.settings, date).filter((x) => x.kind === 'class').length}件
           </p>
-          {timeline(date).length ? (
-            daySchedule(date)
+          <NowScheduleBanner
+            snapshot={nowSnapshot}
+            placement="inline"
+            onJumpToNow={nowSnapshot.items.length >= 4 ? jumpToNow : undefined}
+          />
+          {nowSnapshot.items.length ? (
+            <>
+              {nowSnapshot.items.map((item, index) => {
+                const timing = scheduleItemTiming(item, minute, nowSnapshot.next?.id ?? null);
+                const markerBefore = markerIndex === index && (
+                  <NowTimeMarker
+                    key={`now-marker-${item.id}`}
+                    markerRef={nowMarkerRef}
+                    clockText={nowSnapshot.clockText}
+                    game={game}
+                  />
+                );
+                if (item.session) {
+                  return (
+                    <Fragment key={item.id}>
+                      {markerBefore}
+                      {detail(
+                        item.session,
+                        'detailed',
+                        timing,
+                        item.id === nowTargetId ? nowMarkerRef : undefined,
+                      )}
+                    </Fragment>
+                  );
+                }
+                return (
+                  <Fragment key={item.id}>
+                    {markerBefore}
+                    <div
+                      ref={item.id === nowTargetId ? nowMarkerRef : undefined}
+                      data-schedule-status={timing}
+                      className={`busy-event ${timing === 'now' ? 'is-now ' : ''}${
+                        game
+                          ? `my-[18px] border-2 bg-[var(--busy-bg)] p-3 text-[12px] text-[var(--busy-ink)] ${timing === 'now' ? 'border-accent shadow-[4px_4px_0_var(--accent)]' : 'border-ink'}`
+                          : `my-[18px] rounded-card border bg-[var(--busy-bg)] p-3 text-[12px] text-[var(--busy-ink)] ${timing === 'now' ? 'border-accent shadow-[inset_0_0_0_2px_var(--accent)]' : 'border-line'}`
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <b>
+                          {item.kind === 'class' ? `授業：${item.title}` : item.title} · {nonStudySubtitle(item.kind)}
+                        </b>
+                        <ScheduleTimingBadge
+                          timing={timing}
+                          start={item.start}
+                          end={item.end}
+                          minute={minute}
+                          game={game}
+                        />
+                      </div>
+                      <div className="mt-1 tabular-nums">
+                        開始 {clock(item.start)} ／ 終了 {clock(item.end)}
+                      </div>
+                    </div>
+                  </Fragment>
+                );
+              })}
+              {nowSnapshot.status === 'finished' && (
+                <NowTimeMarker markerRef={nowMarkerRef} clockText={nowSnapshot.clockText} game={game} />
+              )}
+            </>
           ) : (
             <Empty>今日の勉強・大学の予定はありません。</Empty>
           )}

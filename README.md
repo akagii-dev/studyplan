@@ -20,7 +20,7 @@
 
 「バックアップ」から設定・計画・実績・入力途中を `.studyplan.json` に保存できます。復元は内容の確認後に全体を置き換え、直前の状態に1回分戻せます。
 
-[最新版 v2.9.0](https://github.com/akagii-dev/studyplan/releases/tag/v2.9.0)のインストーラー `StudyPlan-2.9.0-setup.exe` をダウンロードして実行し、画面の案内に沿ってインストールしてください。管理者権限は不要で、スタートメニューから起動できます。Windows + Microsoft Edge WebView2 Runtimeが必要です。外部アカウントは通常不要です（Windowsデスクトップ版のカレンダー画面から任意でGoogleカレンダー専用サブカレンダーへの片方向同期も設定でき、未設定・未操作時は外部通信を行いません）。
+[最新版 v2.10.0](https://github.com/akagii-dev/studyplan/releases/tag/v2.10.0)のインストーラー `StudyPlan-2.10.0-setup.exe` をダウンロードして実行し、画面の案内に沿ってインストールしてください。管理者権限は不要で、スタートメニューから起動できます。Windows + Microsoft Edge WebView2 Runtimeが必要です。外部アカウントは通常不要です（Windowsデスクトップ版のカレンダー画面から任意でGoogleカレンダー専用サブカレンダーへの片方向同期も設定でき、未設定・未操作時は外部通信を行いません）。
 
 設定の「表示」では画面スタイル（Fresh-UI／ゲームUI）・表示モード・カラーテーマ・文字サイズ（標準14px／大きめ16px）を選べ、その場で表示プレビューを確認できます。
 

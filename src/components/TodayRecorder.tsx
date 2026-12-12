@@ -2,7 +2,8 @@ import { FormEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useS
 import { CheckCircle2 } from 'lucide-react';
 import { studyInputLabel } from '../domain/studyProgress';
 import { Props, ProgressValue } from './common';
-import { remaining, today } from '../domain/model';
+import { clock, remaining, today } from '../domain/model';
+import { displayPlanSessions } from '../domain/planDisplay';
 import { StudyRecordForm, StudyCountInput } from './StudyRecordForm';
 import { useRecordInput, useStudyRecord } from '../hooks/useStudyRecord';
 import { setDayOffset, todayStudyRows } from '../domain/todayProgress';
@@ -52,9 +53,25 @@ export interface RecordTarget {
   token: number;
 }
 export function TodayRecorder({ state, update, target }: Props & { target?: RecordTarget | null }) {
-  const { date: clockDate } = usePlanningClock();
+  const { date: clockDate, minute } = usePlanningClock();
   const game = useGameUi();
   const rows = useMemo(() => todayStudyRows(state, clockDate, game), [state, clockDate, game]);
+  const activeSessions = useMemo(() => {
+    const map = new Map<string, { start: number; end: number }>();
+    for (const session of displayPlanSessions(state, clockDate)) {
+      if (
+        session.date === clockDate &&
+        session.kind === 'study' &&
+        session.count > 0 &&
+        session.start <= minute &&
+        minute < session.end
+      ) {
+        const id = JSON.stringify([session.materialId, session.round]);
+        if (!map.has(id)) map.set(id, { start: session.start, end: session.end });
+      }
+    }
+    return map;
+  }, [state, clockDate, minute]);
   const inputRefs = useRef(new Map<string, HTMLInputElement>());
   const handled = useRef<number | null>(null);
   const outsideRef = useRef<HTMLDetailsElement>(null);
@@ -176,18 +193,29 @@ export function TodayRecorder({ state, update, target }: Props & { target?: Reco
         <div className="daily-record-list border-t border-line" role="list">
           {rows.map((row) => {
             const id = key(row.materialId, row.round);
+            const activeSlot = activeSessions.get(id);
             return (
               <div role="listitem" key={id} className={`daily-record-row${row.progress.complete ? ' is-complete' : ''} grid min-w-0 grid-cols-[minmax(130px,1.3fr)_minmax(160px,1fr)_minmax(185px,auto)] items-center gap-x-4 gap-y-2 border-b border-line py-4 @max-[700px]:grid-cols-[minmax(0,1fr)_auto] @max-[430px]:block`}>
                 {game ? (
                   <div className="daily-record-name flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 wrap-anywhere @max-[430px]:mb-1.5">
                     <strong className={rowTitle(row.progress.complete)}>{row.materialName}</strong>
                     <span className={rowTitle(row.progress.complete)}>{row.round + 1}周目</span>
+                    {activeSlot && (
+                      <span className="now-row-badge font-display text-[12px] font-black italic text-accent tabular-nums">
+                        いま {clock(activeSlot.start)}–{clock(activeSlot.end)}
+                      </span>
+                    )}
                     {row.progress.complete && <ClearStamp animate={landed.has(id)} />}
                   </div>
                 ) : (
                   <div className="daily-record-name flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere @max-[430px]:mb-1.5">
                     <strong className={`text-[16px] ${row.progress.complete ? 'font-semibold text-muted' : 'text-ink'}`}>{row.materialName}</strong>
                     <span className="inline-flex items-center rounded-control bg-soft px-2 py-0.5 text-[12px] font-medium text-muted">{row.round + 1}周目</span>
+                    {activeSlot && (
+                      <span className="now-row-badge text-[12px] font-semibold text-accent tabular-nums">
+                        いま {clock(activeSlot.start)}–{clock(activeSlot.end)}
+                      </span>
+                    )}
                   </div>
                 )}
                 <div className="daily-record-amounts flex min-w-0 flex-wrap justify-end gap-x-2.5 gap-y-1 text-right @max-[700px]:col-start-1 @max-[430px]:mb-1.5 @max-[430px]:justify-start @max-[430px]:text-left">

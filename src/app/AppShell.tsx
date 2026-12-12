@@ -2,10 +2,26 @@ import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, CalendarRange, CheckCircle2, Clock, SlidersHorizontal } from 'lucide-react';
 import { version } from '../../package.json';
 import { Props } from '../components/common';
-import { today, weekday } from '../domain/model';
+import { clock, weekday } from '../domain/model';
+import { usePlanningClock } from '../hooks/usePlanningClock';
 import { demoMode, lanMode } from '../runtime';
 import { Page, navigation, pageNames, pageTitles } from './navigation';
 import { UiStyleProvider } from './uiStyle';
+
+function CurrentDateTime({ game }: { game: boolean }) {
+  const { date, minute } = usePlanningClock();
+  return (
+    <span
+      className={
+        game
+          ? '-skew-x-[12deg] bg-band px-3 py-1 font-display text-[13px] font-black italic text-on-band tabular-nums'
+          : 'text-[13px] font-semibold text-muted tabular-nums'
+      }
+    >
+      {date.replaceAll('-', ' / ')}（{['日', '月', '火', '水', '木', '金', '土'][weekday(date)]}） {clock(minute)}
+    </span>
+  );
+}
 
 const navIcons = {
   dashboard: CheckCircle2,
@@ -229,12 +245,7 @@ export function AppShell({
                 </h1>
               )}
             </div>
-            {['dashboard', 'today'].includes(page) && (
-              <span className={game ? '-skew-x-[12deg] bg-band px-3 py-1 font-display text-[13px] font-black italic text-on-band tabular-nums max-[900px]:hidden' : 'text-[13px] font-medium text-muted tabular-nums max-[900px]:hidden'}>
-                {today().replaceAll('-', ' / ')}（
-                {['日', '月', '火', '水', '木', '金', '土'][weekday(today())]}）
-              </span>
-            )}
+            {['dashboard', 'today'].includes(page) && <CurrentDateTime game={game} />}
           </div>
           {error && (
             <div className={`error-banner mb-5 flex justify-between ${errorBanner(game)} flex-col items-start gap-2`} role="alert">

@@ -1,41 +1,41 @@
 /* Color themes, light/dark and shared custom properties (Tailwind base layer). */
-/* Fresh UI ("Quiet Editorial Workbench"): warm mineral canvas, crisp ivory cards, one ink accent. */
+/* Fresh UI ("Quiet Editorial Workbench"): warm mineral canvas, crisp ivory cards, one high-contrast ink accent. */
 :root {
   --page-fade-duration: 280ms;
   --page-fade-easing: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
-  --busy-bg: #ebe8e1;
-  --busy-ink: #262522;
-  --busy-muted: #54524c;
-  --busy-border: #848179;
-  --warning-bg: #faf3e3;
-  --warning-ink: #6a4a12;
-  --warning-border: #cbb174;
-  --error-bg: #fceee9;
-  --error-ink: #932717;
-  --error-border: #d89687;
-  --ink: #262522;
-  --muted: #595751;
-  --page: #f3f1ec;
-  --surface: #fcfbf9;
-  --soft: #eae7e0;
-  --border: #e0ddd5;
-  --control-border: #848179;
-  --backdrop: rgb(38 37 34 / 0.38);
-  --shadow-card: 0 1px 2px rgb(38 37 34 / 0.04);
-  --shadow-popover: 0 2px 8px rgb(38 37 34 / 0.08), 0 12px 28px rgb(38 37 34 / 0.14);
-  --shadow-dialog: 0 6px 16px rgb(38 37 34 / 0.1), 0 20px 44px rgb(38 37 34 / 0.18);
+  --busy-bg: #e3dfd6;
+  --busy-ink: #171614;
+  --busy-muted: #44423d;
+  --busy-border: #6d6a62;
+  --warning-bg: #faf0d7;
+  --warning-ink: #563a0a;
+  --warning-border: #b39042;
+  --error-bg: #fbe7e0;
+  --error-ink: #801d0f;
+  --error-border: #c46c59;
+  --ink: #171614;
+  --muted: #4c4a45;
+  --page: #ece8e0;
+  --surface: #fefdfb;
+  --soft: #e3dfd6;
+  --border: #c7c2b6;
+  --control-border: #6d6a62;
+  --backdrop: rgb(23 22 20 / 0.46);
+  --shadow-card: 0 1px 3px rgb(23 22 20 / 0.08);
+  --shadow-popover: 0 2px 8px rgb(23 22 20 / 0.12), 0 12px 28px rgb(23 22 20 / 0.18);
+  --shadow-dialog: 0 6px 16px rgb(23 22 20 / 0.14), 0 20px 44px rgb(23 22 20 / 0.24);
   /* The main action is deep sumi ink; the accent marks state and active focus. */
-  --action: #2b2a27;
-  --action-hover: #1a1917;
-  --on-action: #fcfbf9;
-  --accent: #b8321c;
-  --accent-hover: #942513;
-  --accent-soft: #faeee9;
-  --on-accent: #fcfbf9;
-  --on-ink: #fcfbf9;
-  --ring: #c9826f;
-  --art: #ecd9d2;
+  --action: #171614;
+  --action-hover: #0a0908;
+  --on-action: #fefdfb;
+  --accent: #a02510;
+  --accent-hover: #7f1c0b;
+  --accent-soft: #fae7e0;
+  --on-accent: #fefdfb;
+  --on-ink: #fefdfb;
+  --ring: #b86752;
+  --art: #e6cbc2;
   --radius: 12px;
   --radius-control: 8px;
   --text-scale: 1;
@@ -52,171 +52,171 @@
   font-size: 16px;
 }
 :root[data-theme='sky'] {
-  --accent: #21558a;
-  --accent-hover: #18426c;
-  --accent-soft: #ebf1f8;
-  --ring: #7fa3c4;
-  --art: #d6e2ee;
+  --accent: #164473;
+  --accent-hover: #0f3257;
+  --accent-soft: #e4eef9;
+  --ring: #5f8cb8;
+  --art: #c8d9eb;
 }
 :root[data-theme='lime'] {
-  --accent: #3e6b1b;
-  --accent-hover: #2f5313;
-  --accent-soft: #eef5e6;
-  --ring: #8fa86a;
-  --art: #dfe8cf;
+  --accent: #2f5711;
+  --accent-hover: #22410a;
+  --accent-soft: #e7f2db;
+  --ring: #729448;
+  --art: #d3e1bf;
 }
 :root[data-appearance='dark'] {
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
-  --ink: #edeae2;
-  --muted: #a39f95;
-  --page: #171614;
-  --surface: #21201d;
-  --soft: #2c2a26;
-  --border: #3a3731;
-  --control-border: #7c786f;
-  --backdrop: rgb(14 13 11 / 0.64);
+  --ink: #f7f5ef;
+  --muted: #bbb7ad;
+  --page: #100f0d;
+  --surface: #1e1d19;
+  --soft: #2b2924;
+  --border: #524e45;
+  --control-border: #948f84;
+  --backdrop: rgb(8 7 6 / 0.72);
   /* Dark mode elevates through the surface lightness ladder and crisp hairlines, not drop shadows. */
   --shadow-card: none;
-  --shadow-popover: 0 0 0 1px var(--border), 0 12px 28px rgb(12 11 10 / 0.48);
-  --shadow-dialog: 0 0 0 1px var(--border), 0 18px 40px rgb(12 11 10 / 0.56);
-  --action: #edeae2;
-  --action-hover: #f7f4ec;
-  --on-action: #171614;
-  --accent: #f28566;
-  --accent-hover: #f7a68d;
-  --accent-soft: #3d2821;
-  --on-accent: #171614;
-  --on-ink: #171614;
-  --ring: #c76d52;
-  --art: #4a332c;
-  --busy-bg: #2c2a26;
-  --busy-ink: #edeae2;
-  --busy-muted: #c5c1b7;
-  --busy-border: #7c786f;
-  --warning-bg: #362e1c;
-  --warning-ink: #f0d79a;
-  --warning-border: #9e8550;
-  --error-bg: #3b241f;
-  --error-ink: #ffb9a6;
-  --error-border: #b67a6b;
+  --shadow-popover: 0 0 0 1px var(--border), 0 12px 28px rgb(8 7 6 / 0.56);
+  --shadow-dialog: 0 0 0 1px var(--border), 0 18px 40px rgb(8 7 6 / 0.64);
+  --action: #f7f5ef;
+  --action-hover: #ffffff;
+  --on-action: #100f0d;
+  --accent: #ff9475;
+  --accent-hover: #ffb29b;
+  --accent-soft: #3c231b;
+  --on-accent: #100f0d;
+  --on-ink: #100f0d;
+  --ring: #db7c60;
+  --art: #52342b;
+  --busy-bg: #2b2924;
+  --busy-ink: #f7f5ef;
+  --busy-muted: #d2cec3;
+  --busy-border: #948f84;
+  --warning-bg: #342915;
+  --warning-ink: #fae1a2;
+  --warning-border: #baa05e;
+  --error-bg: #3a1f1a;
+  --error-ink: #ffc6b5;
+  --error-border: #d18673;
 }
 :root[data-theme='sky'][data-appearance='dark'] {
-  --accent: #8ab9eb;
-  --accent-hover: #aed0f4;
-  --accent-soft: #222e3c;
-  --ring: #6f94bd;
-  --art: #2f3b48;
+  --accent: #9ac8f6;
+  --accent-hover: #bddbfa;
+  --accent-soft: #1d2b3a;
+  --ring: #7ca4cf;
+  --art: #2c3a4a;
 }
 :root[data-theme='lime'][data-appearance='dark'] {
-  --accent: #a2cf6c;
-  --accent-hover: #bce08f;
-  --accent-soft: #28331e;
-  --ring: #87a65a;
-  --art: #353f27;
+  --accent: #b2e079;
+  --accent-hover: #c9ec9e;
+  --accent-soft: #243118;
+  --ring: #91b563;
+  --art: #344026;
 }
 
 /* Game UI: paper, ink and one signal color. The black band frames the screen; the theme color
  * marks what is current or cleared (today, done, the active tab). Same keys as the Fresh UI above. */
 :root[data-ui='game'] {
-  --busy-bg: #e6e0d3;
-  --busy-ink: #15130f;
-  --busy-muted: #4f4a40;
-  --busy-border: #857e70;
+  --busy-bg: #dfd8c8;
+  --busy-ink: #0d0c09;
+  --busy-muted: #3e3a31;
+  --busy-border: #6c6659;
   /* Status colors follow the game palette: warnings are paper framed in ink, errors are
    * signal red on paper (an error banner is an ink plate with a signal stripe). */
-  --warning-bg: #ebe4d4;
-  --warning-ink: #15130f;
-  --warning-border: #15130f;
-  --error-bg: #15130f;
-  --error-ink: #b3150c;
-  --error-border: #c8231a;
-  --error-on-bg: #f6f3ec;
-  --ink: #15130f;
-  --muted: #575247;
+  --warning-bg: #e7decb;
+  --warning-ink: #0d0c09;
+  --warning-border: #0d0c09;
+  --error-bg: #0d0c09;
+  --error-ink: #a6140b;
+  --error-border: #c21c13;
+  --error-on-bg: #ffffff;
+  --ink: #0d0c09;
+  --muted: #464138;
   /* The page is the signal red under a halftone; content sits on white paper panels. */
-  --page: #d3170f;
-  --surface: #fbfaf7;
-  --soft: #e8e2d5;
-  --border: #d6cfc0;
-  --control-border: #857e70;
+  --page: #c9130b;
+  --surface: #ffffff;
+  --soft: #e2dbcc;
+  --border: #bfb6a4;
+  --control-border: #6c6659;
   /* The main action is a gray surface; the accent is never a button fill. */
-  --action: #15130f;
-  --action-hover: #2e2a23;
-  --on-action: #f6f3ec;
-  --accent: #c8231a;
-  --accent-hover: #a11b13;
-  --on-accent: #f6f3ec;
-  --on-ink: #f6f3ec;
-  --ring: #e07a70;
-  --art: #f2cdc7;
+  --action: #0d0c09;
+  --action-hover: #24211b;
+  --on-action: #ffffff;
+  --accent: #b01a12;
+  --accent-hover: #8c120b;
+  --on-accent: #ffffff;
+  --on-ink: #ffffff;
+  --ring: #d66358;
+  --art: #edc2bb;
   /* The frame around every screen stays black in both appearances. */
-  --band: #15130f;
-  --on-band: #f6f3ec;
-  --band-muted: #bdb5a6;
+  --band: #0d0c09;
+  --on-band: #ffffff;
+  --band-muted: #cfc8b8;
   /* The theme color as it reads on the band: always the lighter step. */
-  --band-accent: #ff5a46;
+  --band-accent: #ff6b57;
   --radius: 0px;
   --radius-control: 0px;
 }
 :root[data-ui='game'][data-theme='sky'] {
-  --page: #1c4fb0;
-  --band-accent: #6aa6ff;
-  --accent: #1d5bb0;
-  --accent-hover: #164a91;
-  --ring: #6f9be0;
-  --art: #d2e0f5;
+  --page: #16449e;
+  --band-accent: #7cb3ff;
+  --accent: #154a99;
+  --accent-hover: #0e3878;
+  --ring: #5a8cd8;
+  --art: #c4d6f2;
 }
 :root[data-ui='game'][data-theme='lime'] {
-  --page: #3a7012;
-  --band-accent: #9fd65a;
-  --accent: #3d7012;
-  --accent-hover: #2f580d;
-  --ring: #8fb860;
-  --art: #dbe9c8;
+  --page: #2f5e0c;
+  --band-accent: #afe36b;
+  --accent: #2d5a0b;
+  --accent-hover: #214407;
+  --ring: #7ba84a;
+  --art: #cfe3b8;
 }
 :root[data-ui='game'][data-appearance='dark'] {
   color-scheme: dark;
-  --ink: #f3efe6;
-  --muted: #b3ac9f;
-  --page: #0b0a09;
-  --surface: #1f1c18;
-  --soft: #2c2822;
-  --border: #38342d;
-  --control-border: #756e62;
-  --action: #f3efe6;
+  --ink: #faf7f0;
+  --muted: #c8c1b4;
+  --page: #050504;
+  --surface: #171512;
+  --soft: #25211c;
+  --border: #4e483f;
+  --control-border: #8d8578;
+  --action: #faf7f0;
   --action-hover: #ffffff;
-  --on-action: #15130f;
-  --accent: #ff5a46;
-  --accent-hover: #ff7d6c;
-  --on-accent: #15130f;
-  --on-ink: #15130f;
-  --ring: #c9473a;
-  --art: #4d211b;
+  --on-action: #0d0c09;
+  --accent: #ff6f5c;
+  --accent-hover: #ff9182;
+  --on-accent: #0d0c09;
+  --on-ink: #0d0c09;
+  --ring: #db5648;
+  --art: #522019;
   --band: #000000;
-  --on-band: #f3efe6;
-  --band-muted: #b3ac9f;
-  --busy-bg: #2c2822;
-  --busy-ink: #f3efe6;
-  --busy-muted: #cbc4b7;
-  --busy-border: #756e62;
-  --warning-bg: #2c2822;
-  --warning-ink: #f3efe6;
-  --warning-border: #f3efe6;
+  --on-band: #faf7f0;
+  --band-muted: #cfc8b8;
+  --busy-bg: #25211c;
+  --busy-ink: #faf7f0;
+  --busy-muted: #d9d2c5;
+  --busy-border: #8d8578;
+  --warning-bg: #25211c;
+  --warning-ink: #faf7f0;
+  --warning-border: #faf7f0;
   --error-bg: #000000;
-  --error-ink: #ff8a7a;
-  --error-border: #ff5a46;
-  --error-on-bg: #f3efe6;
+  --error-ink: #ff9a8c;
+  --error-border: #ff6f5c;
+  --error-on-bg: #ffffff;
 }
 :root[data-ui='game'][data-theme='sky'][data-appearance='dark'] {
-  --accent: #6aa6ff;
-  --accent-hover: #93bfff;
-  --ring: #4f82cf;
-  --art: #1d2c45;
+  --accent: #7eb5ff;
+  --accent-hover: #a6ccff;
+  --ring: #5e93db;
+  --art: #1b2d4a;
 }
 :root[data-ui='game'][data-theme='lime'][data-appearance='dark'] {
-  --accent: #9fd65a;
-  --accent-hover: #b9e483;
-  --ring: #7aa846;
-  --art: #2a3a1a;
+  --accent: #aee368;
+  --accent-hover: #c7ee91;
+  --ring: #88b850;
+  --art: #2a3d19;
 }

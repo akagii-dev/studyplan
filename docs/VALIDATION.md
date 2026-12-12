@@ -16,6 +16,12 @@
 
 ## 各版の記録
 
+### v2.10.0（2026-12-12、ThinkPad-E14）
+
+- 現在時刻に連動した今日のスケジュール表示（`src/domain/nowSchedule.ts`・`src/components/NowScheduleBanner.tsx`・`src/app/AppShell.tsx`・`src/app/Dashboard.tsx`・`src/components/TodayRecorder.tsx`・`src/components/Calendar.tsx`）と、全テーマ・明暗（Fresh-UI／ゲーム UI × 朱・藍・若草）の約 20% 以上のハイコントラスト化および WCAG 重視ポリシーへの更新（`src/styles/tokens.css`・`src/components/ui.ts`・`CLAUDE.md`・`docs/SPEC.md`）、あわせて Hallmark・`better-*`・LLM UI Smells 基準に基づく装飾ピル・経過バー・カード内カード等の整理を実装。単体テスト `tests/nowSchedule.test.ts`（3件）およびブラウザ契約テスト `tests/web/now-schedule.spec.ts`（2件）を追加。
+- `pnpm lan:assets` 成功、`pnpm verify` 成功（`eslint --max-warnings 0` 0警告・`tsc --noEmit`・`vitest run` 41ファイル・484件・`vite build`）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui` 成功（88件、広幅・狭幅・現在時刻連動状態遷移・Fresh／ゲームUI 明暗・Axe WCAG 検査含む）、`pnpm demo:smoke` 成功、`cargo test` 成功（49件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）。
+- 未実施：Rust／SQLite 保存ロジックに変更なしのため Windows/Tauri ネイティブ E2E（`pnpm test:ui`）は `v2.7.0` 時点（15件・スキップ0件）を引き継ぎ、配布インストーラー（`StudyPlan-2.10.0-setup.exe`）の隔離アカウントでの起動・インストール試験、iPhone 実機の Safari・ホーム画面と他端末からの LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.9.0（2026-12-10、ThinkPad-E14）
 
 - Hallmark 監査に基づき Google カレンダー同期 UI を再設計し、旧 Google タスク由来の 3 機能（「4日目以降の残量」「一覧をコピー」「変更内容を確認（dry-run）」）を削除（`src/components/GoogleCalendarSync.tsx`・`src/components/Calendar.tsx`・`src/app/App.tsx`・`src/styles/base.css`・`tests/web/google-calendar-sync.spec.ts`）。読み込み中スケルトン・読込失敗時再試行・初回設定・接続済みの 4 状態整理、同心円セグメント期間切替（`3日 / 7日 / 14日 / 30日`）、単一主操作「今すぐ同期」と 4 列同期結果、既定折りたたみの予定プレビュー・詳細設定・インラインリセット確認、`rem` 文字サイズ対応、Escape 閉じる時のフォーカス復帰修正、終了時同期エラーのネイティブ `<dialog>` 化およびカレンダーツールバーのボタン統一を実装。

@@ -187,3 +187,25 @@ test('Dusk（ダーク／ライト）とゲームUIでタイムラインおよ�
     ).violations,
   ).toEqual([]);
 });
+
+test('明暗を切り替えた直後でも、操作部品の背景と文字が旧テーマの色のまま残らない', async ({ page }) => {
+  await page.goto('./');
+  // Read a filled button right after a direct theme change and again once any transition would have ended.
+  const colorsAcrossSwitch = () =>
+    page.evaluate(async () => {
+      const button = [...document.querySelectorAll('button')].find(
+        (element) => getComputedStyle(element).backgroundColor !== 'rgba(0, 0, 0, 0)',
+      )!;
+      const read = () => `${getComputedStyle(button).backgroundColor}|${getComputedStyle(button).color}`;
+      const root = document.documentElement;
+      root.dataset.appearance = root.dataset.appearance === 'dark' ? 'light' : 'dark';
+      await Promise.resolve();
+      const immediately = read();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return { immediately, settled: read() };
+    });
+  for (let round = 0; round < 2; round += 1) {
+    const { immediately, settled } = await colorsAcrossSwitch();
+    expect(immediately).toBe(settled);
+  }
+});

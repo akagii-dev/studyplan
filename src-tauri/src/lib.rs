@@ -103,6 +103,58 @@ async fn save_window_state(window: tauri::Window) -> Result<(), String> {
     // Window getters hop to the UI thread, so persist must not run on it (this one is not).
     blocking(move || window_state::persist(&window)).await
 }
+#[cfg(windows)]
+fn apply_windows_backdrop(window: &tauri::Window, appearance: &str) {
+    use windows_sys::Win32::{
+        Graphics::Dwm::{
+            DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+            DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
+            DWM_BB_ENABLE, DWM_BLURBEHIND,
+        },
+        UI::Controls::MARGINS,
+    };
+
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let hwnd = hwnd.0;
+    let disable_legacy_blur = DWM_BLURBEHIND {
+        dwFlags: DWM_BB_ENABLE,
+        fEnable: 0,
+        hRgnBlur: std::ptr::null_mut(),
+        fTransitionOnMaximized: 0,
+    };
+    let margins = MARGINS {
+        cxLeftWidth: -1,
+        cxRightWidth: -1,
+        cyTopHeight: -1,
+        cyBottomHeight: -1,
+    };
+    let dark: u32 = match appearance {
+        "dark" => 1,
+        "light" => 0,
+        _ => u32::from(matches!(window.theme(), Ok(tauri::Theme::Dark))),
+    };
+    let backdrop: i32 = DWMSBT_TRANSIENTWINDOW;
+    unsafe {
+        let _ = DwmEnableBlurBehindWindow(hwnd, &disable_legacy_blur);
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            (&raw const dark).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE as u32,
+            (&raw const backdrop).cast(),
+            std::mem::size_of::<i32>() as u32,
+        );
+    }
+}
+#[cfg(not(windows))]
+fn apply_windows_backdrop(_window: &tauri::Window, _appearance: &str) {}
 #[tauri::command]
 fn set_window_appearance(window: tauri::Window, appearance: String) -> Result<(), String> {
     let theme = match appearance.as_str() {
@@ -110,7 +162,9 @@ fn set_window_appearance(window: tauri::Window, appearance: String) -> Result<()
         "light" => Some(tauri::Theme::Light),
         _ => None,
     };
-    window.set_theme(theme).map_err(|e| e.to_string())
+    window.set_theme(theme).map_err(|e| e.to_string())?;
+    apply_windows_backdrop(&window, &appearance);
+    Ok(())
 }
 #[tauri::command]
 async fn load_state(db: tauri::State<'_, Database>) -> Result<Option<db::Envelope>, String> {
@@ -214,6 +268,7 @@ pub fn run() {
                     eprintln!("Window restore: {error}");
                 }
                 let _ = window.set_theme(Some(tauri::Theme::Dark));
+                apply_windows_backdrop(&window.as_ref().window(), "dark");
                 window.show()?;
             }
             Ok(())

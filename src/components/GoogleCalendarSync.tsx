@@ -318,7 +318,7 @@ export function GoogleCalendarSync({
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-busy={busy}
-      className="fixed inset-0 m-auto max-h-[min(85dvh,calc(100dvh-32px))] w-[min(36rem,calc(100vw-32px))] overflow-auto overscroll-contain rounded-card border-0 bg-surface p-0 text-ink [box-shadow:var(--shadow-dialog)] backdrop:bg-backdrop game:rounded-none game:border-2 game:border-ink game:shadow-[8px_8px_0_var(--ink)]"
+      className="fixed inset-0 m-auto max-h-[min(85dvh,calc(100dvh-32px))] w-[min(36rem,calc(100vw-32px))] overflow-auto overscroll-contain liquid-glass rounded-[22px] border-0 bg-surface p-0 text-ink [box-shadow:var(--dusk-pane-shadow),var(--shadow-dialog)] backdrop:bg-backdrop game:rounded-none game:border-2 game:border-ink game:shadow-[8px_8px_0_var(--ink)]"
       onCancel={(event) => {
         event.preventDefault();
         requestClose(true);

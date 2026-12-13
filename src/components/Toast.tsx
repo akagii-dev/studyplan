@@ -1,8 +1,9 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 
-const VISIBLE_MS = 9000;
-const FADE_MS = 700;
+const VISIBLE_MS = 4500;
+const FADE_MS = 2500;
 
 /** One shared bottom-right stack so several notices never overlap. */
 function toastRoot() {
@@ -11,7 +12,7 @@ function toastRoot() {
     root = document.createElement('div');
     root.id = 'toast-root';
     root.className =
-      'pointer-events-none fixed right-4 bottom-4 z-50 flex w-[min(360px,calc(100vw-32px))] flex-col items-stretch gap-2 max-[700px]:bottom-[calc(76px+env(safe-area-inset-bottom,0px))]';
+      'pointer-events-none fixed right-4 bottom-4 z-50 flex w-[min(320px,calc(100vw-32px))] flex-col items-stretch gap-2 max-[700px]:bottom-[calc(76px+env(safe-area-inset-bottom,0px))]';
     document.body.append(root);
   }
   return root;
@@ -19,18 +20,20 @@ function toastRoot() {
 
 const tones = {
   error: {
-    fresh: 'rounded-control border border-error-line bg-error-bg text-error',
+    fresh: 'liquid-glass rounded-[14px] bg-glass text-ink [box-shadow:var(--dusk-pane-shadow)]',
     game: 'border-s-8 border-error-line bg-error-bg font-bold text-on-error-bg',
+    dot: 'bg-error',
   },
   warning: {
-    fresh: 'rounded-control border border-warning-line bg-warning-bg text-warning',
+    fresh: 'liquid-glass rounded-[14px] bg-glass text-ink [box-shadow:var(--dusk-pane-shadow)]',
     game: 'border-s-8 border-warning-line bg-warning-bg font-bold text-ink',
+    dot: 'bg-warning',
   },
 };
 
 /**
- * A small notice in the bottom-right corner that fades out by itself.
- * Hovering or focusing it keeps it on screen; 閉じる removes it at once.
+ * A small notice in the bottom-right corner that gradually fades out on its own.
+ * Hovering or focusing pauses and restores opacity; 閉じる removes it at once.
  */
 export function Toast({
   tone,
@@ -68,12 +71,17 @@ export function Toast({
   }, [paused, children]);
 
   if (typeof document === 'undefined') return null;
+  const spec = tones[tone];
   return createPortal(
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`pointer-events-auto flex items-start gap-2 px-3.5 py-2.5 text-[13px] backdrop-blur-md shadow-[0_6px_24px_oklch(15%_0.02_268/0.28)] transition-opacity duration-700 ease-out motion-reduce:transition-none ${
-        fading ? 'opacity-0' : 'opacity-100'
-      } ${tones[tone][game ? 'game' : 'fresh']} ${className}`}
+      data-toast="true"
+      data-toast-phase={fading ? 'fading' : 'visible'}
+      className={`pointer-events-auto flex items-start gap-2.5 px-3.5 py-2.5 text-[12px] leading-[1.45] motion-reduce:transition-none ${
+        fading
+          ? 'opacity-0 transition-opacity duration-[2500ms] ease-out'
+          : 'opacity-100 transition-opacity duration-150 ease-out'
+      } ${spec[game ? 'game' : 'fresh']} ${className}`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -81,16 +89,19 @@ export function Toast({
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
       }}
     >
+      {!game && <span aria-hidden="true" className={`mt-1.5 inline-block size-2 shrink-0 rounded-full ${spec.dot}`} />}
       <div className="grid min-w-0 flex-1 gap-1.5 [color:inherit]">
         <span className="wrap-anywhere whitespace-pre-line">{children}</span>
         {action}
       </div>
       <button
         type="button"
-        className="min-h-8 shrink-0 px-2.5 py-1 text-[12px] whitespace-nowrap"
+        aria-label="閉じる"
+        className="inline-flex size-7 min-h-0 shrink-0 items-center justify-center rounded-pill border-0 bg-transparent p-0 text-muted hover:enabled:bg-soft hover:enabled:text-ink game:size-auto game:min-h-8 game:rounded-none game:border game:border-current/35 game:px-2 game:py-1 game:text-[12px] game:[color:inherit]"
         onClick={onDismiss}
       >
-        閉じる
+        <X size={14} strokeWidth={1.75} aria-hidden="true" className="game:hidden" />
+        <span className="hidden game:inline">閉じる</span>
       </button>
     </div>,
     toastRoot(),

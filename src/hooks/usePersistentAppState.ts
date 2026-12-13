@@ -88,7 +88,7 @@ export function usePersistentAppState() {
         days: status.days ?? DEFAULT_SYNC_DAYS,
         calendarSummary: status.calendarSummary || 'StudyPlan',
         dryRun: false,
-        timeoutMs: 20_000,
+        timeoutMs: 45_000,
       });
     },
   );

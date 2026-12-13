@@ -4,7 +4,6 @@ import { AppState } from '../domain/model';
 import { currentPlanningStatus } from '../domain/progressAdjustment';
 import { remainingWork } from '../domain/remainingWork';
 import { usePlanningClock } from '../hooks/usePlanningClock';
-import { notice, noticeDot } from './ui';
 
 /** Plan reconciliation notice, review warning, and unplaced shortfall summary shown on the schedule page. */
 export function PlanStatusStrip({
@@ -45,12 +44,12 @@ export function PlanStatusStrip({
         {adjustmentNotice && !needsReview ? '未消化分を調整しました' : ''}
       </div>
       {needsReview && (
-        <p className={`future-reconciliation my-4 ${notice}`} role="status">
-          <span aria-hidden="true" className={`${noticeDot} bg-warning`} />
-          <span className="min-w-0 flex-1">
-            <strong className="font-semibold">調整未反映・要確認。現在の計画を保持しています。</strong>
-            {reviewReason ? <span className="text-muted game:[color:inherit]">{` ${reviewReason}`}</span> : ''}
-          </span>
+        <p
+          className="future-reconciliation my-2.5 flex flex-wrap items-center gap-2 rounded-[12px] bg-soft/60 px-3.5 py-2 text-[13px] text-ink wrap-anywhere game:rounded-none game:border-s-[3px] game:border-s-warning game:bg-transparent game:px-0 game:py-0 game:ps-3"
+          role="status"
+        >
+          <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-warning game:hidden" />
+          <span className="min-w-0 flex-1">{reviewReason || '再計画すると最新の予定に更新されます。'}</span>
         </p>
       )}
       <ShortfallDetails state={state} inWeek />
@@ -112,7 +111,7 @@ export function PlanRestartDisclosure({
       </summary>
       {open && (
         <section
-          className="mt-3 max-w-[24rem] rounded-[14px] bg-surface p-5 [box-shadow:var(--dusk-pane-shadow)] game:rounded-none game:border-2 game:border-ink game:shadow-[6px_6px_0_var(--ink)]"
+          className="liquid-glass mt-3 max-w-[24rem] rounded-[18px] bg-surface p-5 [box-shadow:var(--dusk-pane-shadow)] game:rounded-none game:border-2 game:border-ink game:shadow-[6px_6px_0_var(--ink)]"
           aria-label="計画の仕切り直し"
         >
           <form

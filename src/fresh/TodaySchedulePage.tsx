@@ -55,7 +55,7 @@ export function TodaySchedulePage({
 
       <div className="grid items-start gap-8 min-[960px]:grid-cols-[minmax(0,1.4fr)_minmax(260px,0.75fr)]">
         <section
-          className="rounded-[18px] bg-surface p-5 [box-shadow:var(--dusk-pane-shadow)] max-[520px]:p-3.5"
+          className="liquid-glass rounded-[22px] bg-surface p-5 [box-shadow:var(--dusk-pane-shadow)] max-[520px]:p-3.5"
           aria-label="今日の予定一覧"
         >
           {items.length > 0 ? (

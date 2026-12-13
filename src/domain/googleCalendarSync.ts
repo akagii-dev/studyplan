@@ -188,7 +188,7 @@ function buildEffectiveView(state: AppState, context: PlanningContext) {
     );
   }
   if (effectiveState.plan && stalePlan(effectiveState.plan, effectiveState.settings)) {
-    warnings.push('計画と設定が一致していません。StudyPlan 本体で再計画・承認を行ってください。');
+    warnings.push('変更が計画に未反映です。StudyPlan 本体で再計画してください。');
   }
   return { effectiveState, warnings };
 }

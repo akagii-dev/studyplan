@@ -29,7 +29,7 @@ export function remainingBasisIssue(state: AppState): string | undefined {
   const plan = state.plan;
   if (!plan) return undefined;
   if (!plan.adjustmentBasis && !plan.progressBaseline)
-    return '旧計画への実績の反映基準を確認できません。調整未反映として計画全体を確認してください。';
+    return '再計画すると最新の進捗を反映できます。';
   try {
     for (const records of [plan.adjustmentBasis?.records, plan.progressBaseline?.records]) {
       if (records === undefined) continue;
@@ -47,11 +47,11 @@ export function remainingBasisIssue(state: AppState): string | undefined {
           !Number.isSafeInteger(count) ||
           count < 0
         )
-          return '実績の反映基準が壊れているため、配置を確定できません。調整未反映として内容を確認してください。';
+          return '進捗を反映するため、再計画してください。';
       }
     }
   } catch {
-    return '実績の反映基準が壊れているため、配置を確定できません。調整未反映として内容を確認してください。';
+    return '進捗を反映するため、再計画してください。';
   }
   return undefined;
 }
@@ -208,6 +208,6 @@ export function assertRemainingBalance(state: AppState, date: string): void {
       .filter((s) => workKey(s.materialId, s.round) === key)
       .reduce((sum, s) => sum + s.count, 0);
     if (assigned + unplaced !== budget)
-      throw new Error('残量と配置量・未配置量が一致しません。調整未反映の内容を確認してください。');
+      throw new Error('残量と予定にずれがあるため、再計画してください。');
   }
 }

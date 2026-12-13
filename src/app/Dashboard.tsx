@@ -57,14 +57,18 @@ export function Dashboard({
     <div className="min-w-0">
       {reconciliation?.status === 'blocked' ? (
         <div className={adjustmentNote} role="status">
-          <strong>調整未反映・要確認。現在の計画を保持しています。</strong>
-          {reconciliation.detail && <p className="mt-1 mb-2 [color:inherit]">{reconciliation.detail}</p>}
+          <p className="mb-2 [color:inherit]">
+            {reconciliation.detail || '再計画すると最新の予定に更新されます。'}
+          </p>
           <button type="button" onClick={() => navigate('future')}>今後の予定を確認</button>
         </div>
       ) : (result?.status === 'review' || result?.status === 'failed') && (
         <div className={adjustmentNote} role="status">
           <p className="mb-2 [color:inherit]">
-            {result.status === 'failed' ? '実績は保存されました。予定調整に失敗しました。' : '予定の確認が必要です。'}
+            {result.detail ||
+              (result.status === 'failed'
+                ? '自動調整できませんでした。再計画してください。'
+                : '確認待ちの計画案があります。')}
           </p>
           {result.status === 'failed' ? (
             <span className="actions mt-0">
@@ -72,7 +76,6 @@ export function Dashboard({
               <button type="button" onClick={() => navigate('settings')}>設定を確認</button>
             </span>
           ) : <button type="button" onClick={onReview}>計画案を確認</button>}
-          {result.detail && <small className="mt-2 block [color:inherit]">{result.detail}</small>}
         </div>
       )}
       <section className="card dashboard-today @container game:max-w-[960px] game:pt-3">

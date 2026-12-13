@@ -26,6 +26,7 @@ import {
   targetSections,
 } from '../../domain/scheduleOrganizer';
 import { parallelMaterialLimit } from '../../domain/terms';
+import { summarizeShortfalls } from '../../domain/shortfallGuidance';
 import { runBusyTask } from '../../hooks/busyTask';
 import { usePlanningClock } from '../../hooks/usePlanningClock';
 import { Empty, Field, Props, Warning, duration } from '../common';
@@ -280,7 +281,6 @@ export function ScheduleOrganizer({
     <div className="space-y-4">
       {staleExternal && (
         <Warning id="organizer-stale" title="別の画面や操作で設定が更新されました">
-          <p>このまま反映すると他の変更を上書きするおそれがあります。最新の設定を読み込んでから調整してください。</p>
           <button type="button" className="min-h-11" onClick={reloadFromState}>
             最新の設定を読み込む
           </button>
@@ -289,7 +289,7 @@ export function ScheduleOrganizer({
 
       {state.proposal && !applied && (
         <div className="note mt-0" role="status">
-          <p>確認待ちの計画案があります。ここから反映すると新しい配分で置き換わります。</p>
+          <p>確認待ちの計画案があります。</p>
           <div className="actions">
             <button type="button" className="min-h-11" onClick={onReview}>
               確認待ちの計画案を開く
@@ -650,29 +650,35 @@ export function ScheduleOrganizer({
 
               {simulation.shortfalls.length > 0 && (
                 <section className="mb-4 border-b border-b-line pb-3" aria-label="未配置の学習">
-                  <h3 className="m-0 mb-2 text-[14px] font-semibold text-warning">
+                  <h3 className="m-0 mb-1 text-[14px] font-semibold text-warning">
                     未配置 {simulation.shortfalls.length}件・
                     {duration(totalShortfallMinutes).replace(' ', '')}
                   </h3>
-                  <ul className="m-0 grid list-none gap-1.5 p-0">
-                    {simulation.shortfalls.map((item) => {
-                      const m = draft.materials.find((x) => x.id === item.materialId);
-                      return (
-                        <li key={`${item.materialId}-${item.round}`} className="text-[13px]">
-                          <div className="flex items-baseline justify-between gap-2.5">
-                            <span className="min-w-0 wrap-anywhere">
-                              {m?.name ?? item.materialId} · {item.round + 1}周目
-                            </span>
-                            <strong className="whitespace-nowrap tabular-nums">
-                              {item.count}
-                              {materialUnit(m?.unit)}
-                            </strong>
-                          </div>
-                          <p className="m-0 mt-0.5 text-[12px] text-muted wrap-anywhere">{item.reason}</p>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <p className="m-0 mb-2 text-[13px] text-ink">
+                    {summarizeShortfalls(simulation.shortfalls)}
+                  </p>
+                  <details className="mt-1">
+                    <summary className="text-[12px] text-muted">内訳を見る</summary>
+                    <ul className="m-0 mt-2 grid list-none gap-1.5 p-0">
+                      {simulation.shortfalls.map((item) => {
+                        const m = draft.materials.find((x) => x.id === item.materialId);
+                        return (
+                          <li key={`${item.materialId}-${item.round}`} className="text-[13px]">
+                            <div className="flex items-baseline justify-between gap-2.5">
+                              <span className="min-w-0 wrap-anywhere">
+                                {m?.name ?? item.materialId} · {item.round + 1}周目
+                              </span>
+                              <strong className="whitespace-nowrap tabular-nums">
+                                {item.count}
+                                {materialUnit(m?.unit)}
+                              </strong>
+                            </div>
+                            <p className="m-0 mt-0.5 text-[12px] text-muted wrap-anywhere">{item.reason}</p>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </details>
                 </section>
               )}
 

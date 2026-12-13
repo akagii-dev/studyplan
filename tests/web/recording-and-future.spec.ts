@@ -382,7 +382,8 @@ for (const scenario of ['通常', '空', '未配置', '競合', '長い教材名
           await expect(warning.getByText('期限内の学習枠が足りません。', { exact: true })).toBeVisible();
         }
         if (scenario === '競合') {
-          await expect(view.locator('.future-reconciliation')).toContainText('調整未反映・要確認。現在の計画を保持しています。');
+          await expect(view.locator('.future-reconciliation')).toContainText('登録した学習可能枠（09:00〜11:00）の外にあります。');
+          await expect(view.locator('.future-reconciliation')).not.toContainText('調整未反映・要確認');
         }
         if (scenario === '通常') expect((await view.locator('.calendar-grid').boundingBox())!.y).toBeLessThan(500);
         if (scenario === '長い教材名') {
@@ -852,7 +853,7 @@ test('記録成功を簡潔にしても計画の確認が必要な通知と理�
   await expect(result.locator(':scope > p').first()).toHaveText('2問を記録しました。');
   await expect(result.locator(':scope > p').nth(1)).toHaveText('計画案の確認が必要');
   await result.getByText('確認内容を見る', { exact: true }).click();
-  await expect(result).toContainText('計画と現在の設定が一致していません。');
+  await expect(result).toContainText('変更が計画に未反映です。再計画すると反映されます。');
 });
 
 test('ターム・メモは日付跨ぎ・再読込で保持し、保存失敗の入力を失わず計算に触れない', async ({ page }) => {

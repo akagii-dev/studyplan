@@ -30,9 +30,11 @@ export function StudyCoverageNotice({
     <section aria-label="学習枠の未登録期間" role="note">
       {issues.map((i) => (
         <Warning key={i.id} id={`setup-${i.id}`} title={i.title} version={i}>
-          <p>{i.impact}</p>
-          {onConfigure && <button onClick={() => onConfigure(i.studyGap!)}>{actionLabel}</button>}
-          <p>{i.action}</p>
+          {onConfigure ? (
+            <button onClick={() => onConfigure(i.studyGap!)}>{actionLabel}</button>
+          ) : (
+            <p>{i.action}</p>
+          )}
           {i.longTerm && onReviewGoal && (
             <div className="actions">
               <button onClick={() => onReviewGoal(i.studyGap!, 'material')}>周回数を見直す</button>
@@ -47,12 +49,8 @@ export function StudyCoverageNotice({
 
 export function SkipImpact({ kind }: { kind: ScheduleKind }) {
   return (
-    <Warning id={`skip-${kind}`} title="あとで設定する場合の影響" className="skip-impact [&_p]:mb-2">
-      <h3>「あとで設定する」を選ぶと</h3>
+    <Warning id={`skip-${kind}`} title="あとで設定する場合の影響" className="skip-impact [&_p]:mb-0">
       <p>{scheduleInfo[kind].impact}</p>
-      <small>
-        登録済みの予定は引き続き除きます。あとで入力・確認したら、計画案を作り直してください。
-      </small>
     </Warning>
   );
 }
@@ -82,25 +80,18 @@ export function SetupImpact({
       {issues
         .filter((i) => !i.studyGap)
         .map((i) => {
-          const content = (
-            <>
-              <p>{i.impact}</p>
-              <small>{i.action}</small>
-              {i.kind && onConfigure && (
-                <button onClick={() => onConfigure(i.kind!)}>
-                  {scheduleInfo[i.kind].label}を確認する
-                </button>
-              )}
-            </>
-          );
+          const actionButton = i.kind && onConfigure ? (
+            <button onClick={() => onConfigure(i.kind!)}>{scheduleInfo[i.kind].label}を確認する</button>
+          ) : null;
           return i.severity === 'error' ? (
             <div className="error mx-0 my-4 [&_button]:mt-2.5 [&_button]:block [&_button]:text-[12px] [&_p]:mx-0 [&_p]:my-[7px] [&_small]:block" role="alert" key={i.id}>
               <b>{i.title}</b>
-              {content}
+              <small>{i.action}</small>
+              {actionButton}
             </div>
           ) : (
             <Warning key={i.id} id={`setup-${i.id}`} title={i.title} version={i}>
-              {content}
+              {actionButton ?? <small>{i.action}</small>}
             </Warning>
           );
         })}

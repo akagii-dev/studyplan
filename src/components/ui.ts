@@ -67,7 +67,7 @@ export const examSurfaceHover =
 
 /** A calm Dusk notice: pane surface, small status dot, ink title and the fixing action at the end. */
 export const notice =
-  'flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[14px] bg-surface px-4 py-3 text-[13px] text-ink wrap-anywhere [box-shadow:var(--dusk-pane-shadow)] backdrop-blur-[18px] game:rounded-none game:border-2 game:border-warning-line game:bg-warning-bg game:text-warning game:shadow-[6px_6px_0_var(--accent)] game:backdrop-blur-none';
+  'liquid-glass flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[16px] bg-surface px-4 py-3 text-[13px] text-ink wrap-anywhere [box-shadow:var(--dusk-pane-shadow)] game:rounded-none game:border-2 game:border-warning-line game:bg-warning-bg game:text-warning game:shadow-[6px_6px_0_var(--accent)]';
 
 /** The notice title with its status dot; pair with `noticeDot` and a tone color such as `bg-warning`. */
 export const noticeTitle =

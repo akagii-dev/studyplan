@@ -232,7 +232,7 @@ test('承認待ちの案がある調整未反映を未来画面で示す', async
   }, state);
   await page.goto('./');
   await page.getByRole('button', { name: '今後の予定', exact: true }).click();
-  await expect(page.locator('.future-reconciliation')).toContainText('調整未反映');
+  await expect(page.locator('.future-reconciliation')).toContainText('確認待ちの計画案があります。');
   await expect(page.getByRole('button', { name: '計画案を確認' })).toBeVisible();
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('studyplan-demo-state-v1')!).data as AppState);
   expect(stored.records).toEqual([]);
@@ -415,7 +415,9 @@ test('通常の日付越えが止まった警告から仕切り直しへ進み�
 
   const original = () => ({ plan: source.plan, settings: source.settings, records: source.records, history: source.history });
   const committed = (state: AppState) => ({ plan: state.plan, settings: state.settings, records: state.records, history: state.history });
-  await expect(page.getByText('調整未反映・要確認。現在の計画を保持しています。', { exact: true })).toBeVisible();
+  const adjustmentPrompt = page.locator('.daily-adjustment');
+  await expect(adjustmentPrompt).toBeVisible();
+  await expect(adjustmentPrompt).not.toContainText('調整未反映・要確認');
   const blocked = await read();
   expect(committed(blocked)).toEqual(original());
   const detail = (blocked.draft.planReconciliation as { detail: string }).detail;
@@ -423,7 +425,7 @@ test('通常の日付越えが止まった警告から仕切り直しへ進み�
   await expect(page.getByText(detail, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '今後の予定を確認', exact: true }).click();
   await expect(page.locator('.future-reconciliation')).toBeVisible();
-  await expect(page.locator('.future-reconciliation')).toContainText('調整未反映・要確認');
+  await expect(page.locator('.future-reconciliation')).not.toContainText('調整未反映・要確認');
   await expect(page.locator('.future-reconciliation')).toContainText(detail);
   const open = page.getByText('計画を仕切り直す', { exact: true });
   await open.focus(); await page.keyboard.press('Enter');
@@ -447,7 +449,8 @@ test('通常の日付越えが止まった警告から仕切り直しへ進み�
   await page.reload();
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.getByRole('button', { name: '今日', exact: true }).click();
-  await expect(page.getByText('調整未反映・要確認。現在の計画を保持しています。', { exact: true })).toBeVisible();
+  await expect(page.locator('.daily-adjustment')).toBeVisible();
+  await expect(page.locator('.daily-adjustment')).not.toContainText('調整未反映・要確認');
   await expect(page.getByText(detail, { exact: true })).toBeVisible();
   expect(committed(await read())).toEqual(original());
   await page.getByRole('button', { name: '今後の予定', exact: true }).click();
@@ -472,7 +475,7 @@ test('通常の日付越えが止まった警告から仕切り直しへ進み�
   }
   await page.getByRole('button', { name: '今後の予定', exact: true }).click();
   await expect(page.locator('.future-reconciliation')).toHaveCount(0);
-  await expect(page.getByText(/調整未反映・要確認/)).toHaveCount(0);
+  await expect(page.getByText(/調整未反映/)).toHaveCount(0);
   await page.reload();
   expect((await read()).plan).toEqual(approved.plan);
   expect((await read()).records).toEqual(source.records);

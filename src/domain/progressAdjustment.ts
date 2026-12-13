@@ -108,7 +108,7 @@ export function reconcilePlanning(state: AppState, context: PlanningContext): Ap
   if (state.proposal)
     return blocked('pending-proposal', '確認待ちの計画案があります。');
   if (!source.settingsSnapshot || !samePlanningSettings(source.settingsSnapshot, state.settings))
-    return blocked('stale-settings', '計画と現在の設定が一致していません。');
+    return blocked('stale-settings', '変更が計画に未反映です。再計画すると反映されます。');
   // No exam and nothing ahead: there is no work left to allocate (and allocating without an
   // exam is an error), so only keep the past days' baselines and mark the plan as current.
   if (!state.settings.exams.length && !source.sessions.some((s) => s.date >= context.date))
@@ -121,11 +121,11 @@ export function reconcilePlanning(state: AppState, context: PlanningContext): Ap
       draft: { ...state.draft, planReconciliation: undefined, progressAdjustment: undefined },
     };
   if (!source.adjustmentBasis && !source.progressBaseline)
-    return blocked('legacy-unknown', '旧計画への実績の反映状況を確認できません。');
+    return blocked('legacy-unknown', '再計画すると最新の進捗を反映できます。');
   try {
     const prepared = prepareAdjustment(state, context);
     if (!prepared.plan?.adjustmentBasis || prepared.plan.adjustmentBasis.date !== context.date)
-      return blocked('legacy-unknown', '旧計画への実績の反映状況を確認できません。');
+      return blocked('legacy-unknown', '再計画すると最新の進捗を反映できます。');
     const { plan, reason } = allocateProgress(prepared, context);
     const from = addDays(context.date, 1);
     const changes = planChanges(source, plan, from);
@@ -188,7 +188,7 @@ export function adjustAfterProgress(
     return withResult(changed, {
       recordId,
       status: 'review',
-      detail: '計画と現在の設定が一致していません。',
+      detail: '変更が計画に未反映です。再計画すると反映されます。',
     });
 
   try {
@@ -198,8 +198,7 @@ export function adjustAfterProgress(
       return withResult(changed, {
         recordId,
         status: 'review',
-        detail:
-          '旧計画への実績の反映状況を確認できません。計画全体の見直しで現在の残量を確認してください。',
+        detail: '再計画すると最新の進捗を反映できます。',
       });
     const { plan, reason } = allocateProgress(prepared, context);
     const changes = planChanges(changed.plan, plan, from);

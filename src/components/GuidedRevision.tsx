@@ -426,8 +426,9 @@ export function GuidedRevision({ state, update, onClose }: Props & { onClose: ()
             title="下書きの元の設定が変更されています"
             version={[d.id, state.settings]}
           >
-            別の画面で設定が変更されています。この下書きの承認はできません。
-            <button onClick={() => void update(beginRevision)}>現在の設定からやり直す</button>
+            <button type="button" onClick={() => void update(beginRevision)}>
+              現在の設定からやり直す
+            </button>
           </Warning>
         )}
         {d.stage === 'choose' && (

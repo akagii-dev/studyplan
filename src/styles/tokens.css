@@ -12,10 +12,15 @@
   --contrast-soften: 4.5%;
   --contrast-boost: 0%;
   --glass-alpha: 80%;
-  --pane-alpha: 76%;
-  --soft-alpha: 62%;
+  --pane-alpha: 47%;
+  --soft-alpha: 40%;
   --window-alpha: 100%;
   --window-alpha-light: 100%;
+  --glass-blur: 25px;
+  --glass-saturate: 194%;
+  --glass-brightness: 1.03;
+  --glass-rim-opacity: 0.73;
+  --canvas-field-opacity: 0.82;
   color-scheme: light;
   --ink-base: oklch(21% 0.020 268);
   --ink-peak: oklch(8% 0.015 268);
@@ -35,9 +40,30 @@
   --control-border: color-mix(in oklab, color-mix(in oklab, var(--control-border-base), var(--ink-base) var(--contrast-boost)), var(--surface-solid) var(--contrast-soften));
   --backdrop: oklch(16% 0.020 268 / 0.42);
   --surface-hi: inset 0 1px 0 oklch(100% 0 0 / 0.72);
-  /* Frosted pane: lit top edge, a faint white rim and a soft glow fading down from the top (shadows only, so
-     contrast checks still see the plain --surface fill). */
-  --dusk-pane-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.9), inset 0 0 0 1px oklch(100% 0 0 / 0.42), inset 0 56px 72px -56px oklch(100% 0 0 / 0.55), 0 1px 3px oklch(20% 0.016 268 / 0.05), 0 10px 30px -16px oklch(20% 0.016 268 / 0.16), 0 0 0 1px var(--border);
+  --glass-rim-gradient: linear-gradient(
+    138deg,
+    oklch(100% 0 0 / 0.94) 0%,
+    oklch(97% 0.015 250 / 0.42) 28%,
+    oklch(100% 0 0 / 0.08) 54%,
+    oklch(98% 0.010 215 / 0.56) 100%
+  );
+  --glass-sheen: linear-gradient(
+    152deg,
+    oklch(100% 0 0 / 0.44) 0%,
+    oklch(100% 0 0 / 0.08) 44%,
+    oklch(96% 0.012 225 / 0.16) 100%
+  );
+  --canvas-field:
+    radial-gradient(64% 58% at 14% 8%, oklch(86% 0.052 240 / 0.74), transparent 72%),
+    radial-gradient(58% 60% at 86% 18%, oklch(87% 0.048 196 / 0.68), transparent 74%),
+    radial-gradient(62% 54% at 62% 88%, oklch(89% 0.034 222 / 0.56), transparent 72%);
+  /* Liquid Glass pane elevation: razor top caustic + soft bottom lens catchlight + airy elevation shadow. */
+  --dusk-pane-shadow:
+    inset 0 1px 0.5px oklch(100% 0 0 / 0.92),
+    inset 0 -1px 1px oklch(22% 0.016 268 / 0.06),
+    0 2px 6px oklch(18% 0.020 268 / 0.05),
+    0 16px 38px -14px oklch(18% 0.020 268 / 0.14),
+    0 0 0 1px oklch(22% 0.015 268 / 0.07);
   --btn-primary-hi: inset 0 1px 0 oklch(100% 0 0 / 0.24);
   --shadow-card: 0 1px 2px oklch(20% 0.016 268 / 0.06);
   --shadow-popover: 0 2px 8px oklch(20% 0.016 268 / 0.10), 0 12px 28px oklch(20% 0.016 268 / 0.14);
@@ -109,7 +135,7 @@
   -webkit-font-smoothing: antialiased;
   --ink-base: oklch(95% 0.006 75);
   --ink-peak: oklch(100% 0 0);
-  --muted-base: oklch(75% 0.013 262);
+  --muted-base: oklch(78% 0.012 262);
   --border-base: oklch(34% 0.015 266);
   --control-border-base: oklch(52% 0.017 266);
   --page-solid: oklch(18.5% 0.013 268);
@@ -125,7 +151,28 @@
   --control-border: color-mix(in oklab, color-mix(in oklab, var(--control-border-base), var(--ink-base) var(--contrast-boost)), var(--surface-solid) var(--contrast-soften));
   --backdrop: oklch(8% 0.020 268 / 0.66);
   --surface-hi: inset 0 1px 0 oklch(100% 0 0 / 0.11);
-  --dusk-pane-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.17), inset 0 0 0 1px oklch(100% 0 0 / 0.1), inset 0 56px 72px -56px oklch(100% 0 0 / 0.06), 0 24px 56px -28px oklch(6% 0.020 268 / 0.65);
+  --glass-rim-gradient: linear-gradient(
+    138deg,
+    oklch(100% 0 0 / 0.48) 0%,
+    oklch(92% 0.028 255 / 0.22) 28%,
+    oklch(100% 0 0 / 0.04) 55%,
+    oklch(94% 0.018 220 / 0.24) 100%
+  );
+  --glass-sheen: linear-gradient(
+    152deg,
+    oklch(100% 0 0 / 0.11) 0%,
+    oklch(100% 0 0 / 0.02) 45%,
+    oklch(90% 0.018 235 / 0.05) 100%
+  );
+  --canvas-field:
+    radial-gradient(64% 58% at 14% 8%, oklch(34% 0.050 246 / 0.62), transparent 72%),
+    radial-gradient(58% 60% at 86% 18%, oklch(33% 0.045 200 / 0.54), transparent 74%),
+    radial-gradient(62% 54% at 62% 88%, oklch(31% 0.040 224 / 0.48), transparent 72%);
+  --dusk-pane-shadow:
+    inset 0 1px 0.5px oklch(100% 0 0 / 0.24),
+    inset 0 -1px 1px oklch(0% 0 0 / 0.22),
+    0 24px 52px -22px oklch(5% 0.020 268 / 0.68),
+    0 0 0 1px oklch(100% 0 0 / 0.08);
   --btn-primary-hi: inset 0 1px 0 oklch(100% 0 0 / 0.30);
   /* Dark mode elevates via the lightness ladder and Dusk's lit top edge, never drop-shadow glow. */
   --shadow-card: inset 0 1px 0 oklch(100% 0 0 / 0.09);

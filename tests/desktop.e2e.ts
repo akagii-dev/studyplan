@@ -721,7 +721,7 @@ test('実機：初期設定 → SQLite保存 → 計画 → 進捗 → 再計画
   );
   await expect(timetable.locator('.free-time')).toContainText('3時間 35分');
   await nav('ホーム');
-  await expect(page.getByText('保存済みの計画と現在の設定が一致していません。')).toBeVisible();
+  await expect(page.getByText('変更が計画に未反映です')).toBeVisible();
   const beforeTheme = await storedState();
   await nav('設定');
   await expect(page.getByLabel('カラーテーマ')).toHaveCount(0);

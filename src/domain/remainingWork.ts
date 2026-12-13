@@ -50,13 +50,11 @@ export function remainingWork(state: AppState, date: string, minute = 0): Remain
       const reasons: string[] = [];
       if (basisIssue) reasons.push(basisIssue);
       if (stale)
-        reasons.push('確定計画と現在の条件が一致していません。');
+        reasons.push('変更が計画に未反映です。再計画すると反映されます。');
       if (status?.status === 'blocked')
-        reasons.push(status.detail ?? '予定調整が反映されていません。');
+        reasons.push(status.detail ?? '再計画すると最新の予定に更新されます。');
       if (left !== count + unplaced)
-        reasons.push(
-          '記録上の残量と配置の内訳が一致していません。差分は未配置として確定していません。',
-        );
+        reasons.push('残量と予定にずれがあります。再計画してください。');
       const placements: Session[] = [];
       const pendingPlacements: Session[] = [];
       const unavailable: RemainingWorkRow['unavailable'] = [];

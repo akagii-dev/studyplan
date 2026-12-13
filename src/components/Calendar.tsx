@@ -337,7 +337,7 @@ export function Calendar({
     calendarRef.current?.querySelector<HTMLButtonElement>('.date-number[aria-pressed="true"]')?.focus({ preventScroll: true });
   };
   const selectedDayPanel = showDay && (
-    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-glass p-4 backdrop-blur-md [box-shadow:var(--shadow-dialog)] bottom-20 right-4 z-30 h-max max-h-[min(48dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))] game:rounded-none game:border-2 game:border-ink game:bg-surface game:backdrop-blur-none" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
+    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-[22px] border-0 bg-surface p-4 [box-shadow:var(--dusk-pane-shadow),var(--shadow-dialog)] bottom-20 right-4 z-30 h-max max-h-[min(48dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))] liquid-glass game:rounded-none game:border-2 game:border-ink game:bg-surface" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
       <div className={panelHeading}>
       <button
         className={panelClose}
@@ -442,7 +442,7 @@ export function Calendar({
       )}
       {settingsOpen && (
         <div ref={settingsPanelRef} id={settingsId} role="dialog" aria-labelledby={settingsId + '-title'}
-          className="card compact calendar-display-settings fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-glass p-4 backdrop-blur-md [box-shadow:var(--shadow-popover)] z-30 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))] game:rounded-none game:border-2 game:border-ink game:bg-surface game:backdrop-blur-none" style={settingsPosition}
+          className="card compact calendar-display-settings fixed m-0 overflow-auto overscroll-contain rounded-[22px] border-0 bg-surface p-4 [box-shadow:var(--dusk-pane-shadow),var(--shadow-popover)] z-30 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))] liquid-glass game:rounded-none game:border-2 game:border-ink game:bg-surface" style={settingsPosition}
           onKeyDown={event => {
             if (event.key === 'Tab') {
               const controls = settingsPanelRef.current?.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button, select');
@@ -492,14 +492,12 @@ export function Calendar({
       {!!collisions.length && (
         <Warning
           id="calendar-0"
-          title="授業・予定・通学と重なる学習予定があります"
+          title={`授業・予定と重なる学習予定が${collisions.length}件あります`}
           version={[state.plan?.id, state.settings]}
         >
-          <b>授業・予定と重なる学習予定が{collisions.length}件あります</b>
-          <p>
-            保存済みの予定を現在の授業・予定と照合しました。重なった予定はそのまま実行せず、変更案を確認してください。
-          </p>
-          <button onClick={onReplan}>重なりを対話で見直す</button>
+          <button type="button" onClick={onReplan}>
+            重なりを対話で見直す
+          </button>
         </Warning>
       )}
       {!state.plan && (
@@ -511,7 +509,7 @@ export function Calendar({
       <div className="calendar-only-layout grid min-w-0 gap-5" ref={calendarRef} onFocusCapture={(event) => { if (showDay && !detailRef.current?.contains(event.target)) setShowDay(false); }}>
         {selectedDayPanel}
         <div
-          className={`calendar-grid ${view} density-${density} mb-[23px] overflow-hidden bg-surface ${game ? 'border-2 border-ink shadow-[8px_8px_0_var(--ink)]' : 'rounded-card border border-line [box-shadow:var(--shadow-card)]'}`}
+          className={`calendar-grid ${view} density-${density} mb-[23px] overflow-hidden bg-surface ${game ? 'border-2 border-ink shadow-[8px_8px_0_var(--ink)]' : 'liquid-glass rounded-[22px] [box-shadow:var(--dusk-pane-shadow)]'}`}
         >
           <div className={`calendar-head grid grid-cols-[repeat(7,minmax(0,1fr))] @max-[680px]:hidden ${game ? 'bg-band text-on-band' : 'border-b border-line bg-transparent'}`}>
             {[1, 2, 3, 4, 5, 6, 0].map((d) => (
@@ -526,7 +524,7 @@ export function Calendar({
                   {days.filter(d => d >= week && d <= addDays(week, 6)).map((d) => (
                     <div
                       key={d}
-                      className={`day ${d === today() ? 'today' : ''} ${d === selected ? 'chosen shadow-[inset_0_0_0_2px_var(--accent)]' : ''} ${view === 'month' && d.slice(0, 7) !== selected.slice(0, 7) ? 'muted-day' : ''} min-w-0 cursor-pointer bg-surface px-[5px] py-[7px] outline-1 outline-line @max-[680px]:px-2 @max-[680px]:py-1.5`}
+                      className={`day ${d === today() ? 'today' : ''} ${d === selected ? 'chosen shadow-[inset_0_0_0_2px_var(--accent)]' : ''} ${view === 'month' && d.slice(0, 7) !== selected.slice(0, 7) ? 'muted-day' : ''} min-w-0 cursor-pointer ${game ? 'bg-surface' : view === 'month' && d.slice(0, 7) !== selected.slice(0, 7) ? 'bg-soft/35' : 'bg-transparent'} px-[5px] py-[7px] outline-1 outline-line @max-[680px]:px-2 @max-[680px]:py-1.5`}
                       onClick={() => selectDay(d)}
                     >
                       <button

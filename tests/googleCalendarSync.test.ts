@@ -449,7 +449,7 @@ describe('Google Calendar 片方向同期ドメインロジック', () => {
       TIME_ZONE,
       JST_OFFSET,
     );
-    expect(resStale.warnings.some((w) => w.includes('計画と設定が一致していません'))).toBe(true);
+    expect(resStale.warnings.some((w) => w.includes('変更が計画に未反映です'))).toBe(true);
     expect(resStale.desiredEvents.length).toBeGreaterThan(0);
   });
 });

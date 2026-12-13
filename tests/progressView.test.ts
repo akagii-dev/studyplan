@@ -73,7 +73,7 @@ it('160問の残量を保持し、固定や数量不整合を検出する', () =
   state.plan!.sessions.at(-1)!.count += 1;
   const broken = remainingWork(state, adjustmentContext.date, 720)[0];
   expect(broken).toMatchObject({ balanced: false, needsReview: true, unplaced: 0 });
-  expect(broken.reasons.join(' ')).toContain('一致していません');
+  expect(broken.reasons.join(' ')).toContain('残量と予定にずれがあります');
   expect(broken.unavailable.every((item) => !item.clockOnly)).toBe(true);
 });
 

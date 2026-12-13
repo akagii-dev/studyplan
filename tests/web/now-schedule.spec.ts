@@ -141,13 +141,25 @@ test('Dusk（ダーク／ライト）とゲームUIでタイムラインおよ�
       page.evaluate(() => ({
         boost: document.documentElement.style.getPropertyValue('--contrast-boost').trim(),
         glass: document.documentElement.style.getPropertyValue('--glass-alpha').trim(),
+        blur: document.documentElement.style.getPropertyValue('--glass-blur').trim(),
+        rim: document.documentElement.style.getPropertyValue('--glass-rim-opacity').trim(),
       })),
     )
-    .toEqual({ boost: '8.25%', glass: '65%' });
+    .toEqual({ boost: '8.25%', glass: '65%', blur: '27px', rim: '0.81' });
   await page.getByRole('button', { name: 'コントラストを既定に戻す', exact: true }).click();
   await page.getByRole('button', { name: 'ガラスの不透明度を既定に戻す', exact: true }).click();
   await expect(contrastSlider).toHaveValue('90');
   await expect(glassSlider).toHaveValue('80');
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        boost: document.documentElement.style.getPropertyValue('--contrast-boost').trim(),
+        glass: document.documentElement.style.getPropertyValue('--glass-alpha').trim(),
+        blur: document.documentElement.style.getPropertyValue('--glass-blur').trim(),
+        rim: document.documentElement.style.getPropertyValue('--glass-rim-opacity').trim(),
+      })),
+    )
+    .toEqual({ boost: '0.00%', glass: '80%', blur: '25px', rim: '0.73' });
   await page.getByRole('button', { name: '試験・目標の一覧・編集', exact: true }).click();
   await page.getByRole('button', { name: /を編集$/ }).first().click();
   await expect(page.locator('.swatch')).toHaveCount(24);
@@ -208,4 +220,69 @@ test('明暗を切り替えた直後でも、操作部品の背景と文字が�
     const { immediately, settled } = await colorsAcrossSwitch();
     expect(immediately).toBe(settled);
   }
+});
+
+test('Issue #15の簡潔な警告・右下トーストの段階的フェード・今日フォームとカレンダー枠のすりガラスを守る', async ({
+  page,
+}) => {
+  const state = scheduleFixture();
+  state.settings.buffer += 0.05;
+  state.plan!.shortfalls = [
+    {
+      materialId: 'missing',
+      round: 0,
+      count: 2,
+      minutes: 30,
+      reason: '空き枠が不足しています',
+    },
+  ];
+  await seed(page, state, `${contractDay}T10:00:00+09:00`);
+
+  // Problem-input island and timeline island share Liquid Glass styling.
+  await expect(page.locator('.dashboard-today')).toHaveClass(/liquid-glass/);
+  await expect(page.locator('.dashboard-timeline')).toHaveClass(/liquid-glass/);
+
+  // Calm inline stale-plan prompt shows action without vague incident headings or prose paragraphs.
+  const warning = page.locator('.stale-plan-notice', {
+    hasText: '変更が計画に未反映です',
+  });
+  await expect(warning).toBeVisible();
+  await expect(warning.getByRole('button', { name: '計画を作り直す', exact: true })).toBeVisible();
+  await expect(warning.locator('p')).toHaveCount(0);
+
+  // Bottom-right compact toast starts visible, transitions smoothly to fading, pauses on hover, then closes.
+  const toast = page.locator('[data-toast="true"]');
+  await expect(toast).toBeVisible();
+  await expect(toast).toHaveAttribute('data-toast-phase', 'visible');
+  await expect(toast).toContainText('未配置 1件・30分。学習枠を増やすか、余裕率・教材量を見直してください。');
+  const box = await toast.boundingBox();
+  expect(box).not.toBeNull();
+  const viewport = page.viewportSize()!;
+  expect(box!.x + box!.width).toBeGreaterThan(viewport.width - 40);
+  const minBottom = viewport.width <= 700 ? viewport.height - 100 : viewport.height - 40;
+  expect(box!.y + box!.height).toBeGreaterThan(minBottom);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+
+  await page.clock.fastForward(4600);
+  await expect(toast).toHaveAttribute('data-toast-phase', 'fading');
+
+  await toast.hover();
+  await expect(toast).toHaveAttribute('data-toast-phase', 'visible');
+  await page.mouse.move(0, 0);
+
+  await page.clock.fastForward(4600);
+  await expect(toast).toHaveAttribute('data-toast-phase', 'fading');
+  await page.clock.fastForward(2600);
+  await expect(toast).toHaveCount(0);
+
+  // Calendar grid frame also uses Liquid Glass with transparent in-month day cells.
+  await page.locator('nav').getByRole('button', { name: '今後の予定', exact: true }).click();
+  const grid = page.locator('.calendar-grid');
+  await expect(grid).toBeVisible();
+  await expect(grid).toHaveClass(/liquid-glass/);
+  const dayBg = await grid
+    .locator('.day:not(.muted-day)')
+    .first()
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(dayBg).toBe('rgba(0, 0, 0, 0)');
 });

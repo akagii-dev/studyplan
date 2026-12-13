@@ -224,7 +224,7 @@ export function SettingsWorkspace({
           </ul>
         </aside>
 
-        <div className="dusk-pane min-w-0 rounded-[18px] bg-surface p-7 [box-shadow:var(--dusk-pane-shadow)] max-[520px]:p-5">
+        <div className="dusk-pane liquid-glass min-w-0 rounded-[22px] bg-surface p-7 [box-shadow:var(--dusk-pane-shadow)] max-[520px]:p-5">
           <section aria-label="基本設定">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="mb-0 text-[18px]">基本設定</h2>
@@ -591,7 +591,7 @@ export function SettingsWorkspace({
                     )}
                   </div>
                   <span className="text-[12px] text-muted">
-                    値を小さくするとパネルや入力欄が透けます。既定（80%）より下げると、デスクトップ版ではウィンドウの背景も透けます。
+                    値を下げると、ウィンドウや各パネルの透過とガラス質感が強まります。
                   </span>
                 </div>
                 <div className="flex items-center gap-3">

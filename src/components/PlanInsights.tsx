@@ -74,7 +74,7 @@ export function PlanInsights({
       </p>
       {plan.calculationVersion !== PLAN_CALCULATION_VERSION && (
         <Warning id="planinsights-0" title="以前の計算方式の計画です" version={plan.id}>
-          以前の計算方式で保存した計画です。「計画を仕切り直す」から、日ごとの配分を含めた新しい案を確認・承認できます。
+          「計画を仕切り直す」から新しい案を作成できます。
         </Warning>
       )}
       {settings ? (
@@ -211,7 +211,7 @@ export function PlanInsights({
         </>
       ) : (
         <Warning id="planinsights-1" title="計画に使用した設定の記録がありません" version={plan.id}>
-          この計画は旧バージョンで作成され、使用した設定の記録がありません。現在の設定で計画案を作成すると記録されます。
+          現在の設定で計画案を作成すると記録されます。
         </Warning>
       )}
       <Disclosure summary="一日の予定問題数（全試験で共有）" open={preview}>

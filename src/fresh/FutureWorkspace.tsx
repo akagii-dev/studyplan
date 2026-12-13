@@ -62,7 +62,7 @@ function DuskRestartDisclosure({ onRestart }: { onRestart: (from: string) => Pro
       </summary>
       {open && (
         <section
-          className="mt-3 max-w-[24rem] rounded-[14px] bg-surface p-5 [box-shadow:var(--dusk-pane-shadow)]"
+          className="liquid-glass mt-3 max-w-[24rem] rounded-[18px] bg-surface p-5 [box-shadow:var(--dusk-pane-shadow)]"
           aria-label="計画の仕切り直し"
         >
           <form
@@ -268,10 +268,11 @@ export function FutureWorkspace({
 
       {needsReview && (
         <p
-          className="future-reconciliation my-4 rounded-control border border-warning-line bg-warning-bg px-4 py-3 text-[13px] text-warning wrap-anywhere"
+          className="future-reconciliation my-2.5 flex flex-wrap items-center gap-2 rounded-[12px] bg-soft/60 px-3.5 py-2 text-[13px] text-ink wrap-anywhere"
           role="status"
         >
-          調整未反映・要確認。現在の計画を保持しています。{reviewReason ? ` ${reviewReason}` : ''}
+          <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-warning" />
+          <span className="min-w-0 flex-1">{reviewReason || '再計画すると最新の予定に更新されます。'}</span>
         </p>
       )}
 
@@ -470,7 +471,7 @@ export function FutureWorkspace({
             })}
         </div>
       ) : (
-        <div className="rounded-[18px] bg-surface px-6 py-10 text-center [box-shadow:var(--dusk-pane-shadow)]">
+        <div className="liquid-glass rounded-[22px] bg-surface px-6 py-10 text-center [box-shadow:var(--dusk-pane-shadow)]">
           <p className="mb-0 text-muted">
             {shortfalls.length ? 'この週に配置済み予定はありません。' : 'この週の予定はありません。'}
           </p>

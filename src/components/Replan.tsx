@@ -6,6 +6,7 @@ import { approve, propose, proposeSettings, restartProposalStaleReason, undoPlan
 import { Empty, Props, duration, Warning } from './common';
 import { SetupImpact } from './SetupImpact';
 import { PLAN_CALCULATION_VERSION } from '../domain/sessionPolicy';
+import { summarizeShortfalls } from '../domain/shortfallGuidance';
 import { requirePlanningInputs, setupIssues } from '../domain/setupIssues';
 import { PlanInsights } from './PlanInsights';
 import { GuidedRevision } from './GuidedRevision';
@@ -424,7 +425,7 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
           title="計画案の元の設定が変更されています"
           version={[state.proposal?.plan.id, state.settings]}
         >
-          案を作ったあとに元の設定が変わりました。現在の設定から案を作り直してください。
+          現在の設定から案を作り直してください。
         </Warning>
       )}
       {!p || !plan ? (
@@ -660,9 +661,13 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
               </dl>
             </section>
             {plan.shortfalls.length > 0 && (
-                <section className="confirmation-panel" aria-labelledby="shortfall-heading">
-                  <h3 id="shortfall-heading">今回の案で未配置の課題</h3>
-                  <p className="warning-inline">注意付きで更新できます。</p>
+              <section className="confirmation-panel" aria-labelledby="shortfall-heading">
+                <h3 id="shortfall-heading">今回の案で未配置の課題</h3>
+                <p>
+                  {`未配置 ${plan.shortfalls.length}件・${duration(plan.shortfalls.reduce((sum, x) => sum + x.minutes, 0)).replace(' ', '')}：${summarizeShortfalls(plan.shortfalls)}`}
+                </p>
+                <details className="mt-2">
+                  <summary>内訳を見る（{plan.shortfalls.length}件）</summary>
                   {plan.shortfalls.map((x) => (
                     <p key={`${x.materialId}-${x.round}`}>
                       {displaySettings.materials.find((m) => m.id === x.materialId)?.name} ·{' '}
@@ -670,10 +675,8 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
                       <small className="block">{x.reason}</small>
                     </p>
                   ))}
-                  <p>
-                    期限・学習可能枠・教材の量などを見直すか、不足を残したまま配置できた分を承認できます。
-                  </p>
-                </section>
+                </details>
+              </section>
             )}
             <PlanInsights state={state} plan={plan} preview flat />
             <section className="mt-[1.5rem] min-w-0">

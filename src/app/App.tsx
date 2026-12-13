@@ -18,7 +18,7 @@ import { Materials } from '../components/setup/Materials';
 import { ScheduleOrganizer } from '../components/setup/ScheduleOrganizer';
 import { Startup } from '../components/Startup';
 import { CalendarView, Session, addDays, today } from '../domain/model';
-import { dateTime, stalePlan } from '../domain/planAudit';
+import { stalePlan } from '../domain/planAudit';
 import { propose, proposeRestart } from '../domain/planning';
 import { currentPlanReconciliation, currentProgressAdjustment } from '../domain/progressAdjustment';
 import { requirePlanningInputs } from '../domain/setupIssues';
@@ -372,7 +372,7 @@ export default function App() {
   );
   const wrapSubpage = (content: ReactNode) =>
     isGame ? content : (
-      <div className="dusk-pane rounded-[18px] bg-surface p-7 [box-shadow:var(--dusk-pane-shadow)] max-[520px]:p-5">
+      <div className="dusk-pane liquid-glass rounded-[22px] bg-surface p-7 [box-shadow:var(--dusk-pane-shadow)] max-[520px]:p-5">
         {content}
       </div>
     );
@@ -453,17 +453,21 @@ export default function App() {
           )}
           {['dashboard', 'today', 'future', 'calendar', 'replan'].includes(page) &&
             stalePlan(state.plan, state.settings) && (
-              <Warning
-                id="stale-plan"
-                title="保存済みの計画と現在の設定が一致していません。"
-                version={[state.plan?.id, state.settings]}
+              <section
+                className="stale-plan-notice my-3 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-soft/65 px-4 py-2.5 text-[13px] text-ink game:rounded-none game:border-s-[4px] game:border-s-warning game:bg-warning-bg"
+                aria-label="変更が計画に未反映です"
+                role="status"
               >
-                <p>
-                  設定や計算方式の変更は、新しい案を承認すると反映されます。現在の設定の最終更新：
-                  {dateTime(state.settingsUpdatedAt)}
-                </p>
-                {page !== 'replan' && <button type="button" onClick={generate}>現在の設定で計画案を作成</button>}
-              </Warning>
+                <span className="flex min-w-0 items-center gap-2 font-medium">
+                  <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-warning game:hidden" />
+                  <span>変更が計画に未反映です</span>
+                </span>
+                {page !== 'replan' && (
+                  <button type="button" className="min-h-9 px-3.5 py-1 text-[13px]" onClick={generate}>
+                    計画を作り直す
+                  </button>
+                )}
+              </section>
             )}
           <StudyRecordMemory.Provider value={recordMemory.current}>
           <NumericDraftProvider key={reloadEpoch} state={state} update={update} scope={numericScope}>

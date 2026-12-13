@@ -149,9 +149,11 @@ export function Future({
       </div>
       {state.proposal && <button className="primary mb-3" onClick={onProposal}>計画案を確認</button>}
       <div role="status" aria-live="polite" aria-atomic="true" className="future-notice [&:not(:empty)]:my-2">{adjustmentNotice && !needsReview ? '未消化分を調整しました' : ''}</div>
-      {needsReview && <p className="future-reconciliation my-3 rounded-control border border-warning-line bg-warning-bg px-4 py-3 text-warning wrap-anywhere game:rounded-none game:border-0 game:border-s-[3px] game:border-s-warning game:bg-transparent game:px-0 game:py-0 game:ps-3 game:text-ink" role="status">
-        調整未反映・要確認。現在の計画を保持しています。{reviewReason ? ` ${reviewReason}` : ''}
-      </p>}
+      {needsReview && (
+        <p className="future-reconciliation my-3 rounded-control bg-soft/60 px-3.5 py-2 text-[13px] text-ink wrap-anywhere game:rounded-none game:border-0 game:border-s-[3px] game:border-s-warning game:bg-transparent game:px-0 game:py-0 game:ps-3 game:text-ink" role="status">
+          {reviewReason || '再計画すると最新の予定に更新されます。'}
+        </p>
+      )}
       <ShortfallDetails state={state} inWeek />
       {groups.size ? (
         <div className={game ? '' : 'overflow-hidden rounded-card border border-line bg-surface px-6 py-1 [box-shadow:var(--shadow-card)] max-[600px]:px-4'}>

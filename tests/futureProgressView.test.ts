@@ -171,7 +171,7 @@ it('残量の内訳表示を廃止しても未配置量・理由と要確認を�
   expect(html).toContain('未配置 1件');
   expect(html).toContain('90問');
   expect(html).toContain('期限内の学習枠が足りません。');
-  expect(html).toContain('調整未反映・要確認。現在の計画を保持しています。');
+  expect(html).not.toContain('調整未反映・要確認');
   expect(html).toContain('固定予定と学習順序を確認してください。');
   expect(html.indexOf('shortfall-summary')).toBeGreaterThan(html.indexOf('future-week'));
   expect(f.state).toEqual(before);

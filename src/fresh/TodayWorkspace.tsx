@@ -32,11 +32,11 @@ import { DuskTimeline } from './DuskTimeline';
 
 const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
 // Frosted-glass island shared by the record list, the memo and the timeline (see glass opacity in settings).
-// A notice inside an island: a recessed well (no card in a card) with a small apricot dot and an ink title.
+// Quiet inline notice inside an island: slim recessed strip with reason-first copy and a small amber dot.
 const ADJUSTMENT =
-  'daily-adjustment mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-soft px-4 py-3 text-[13px] text-ink';
-const ADJUSTMENT_DOT = 'me-2 inline-block size-2 rounded-full bg-warning align-middle';
-const ISLAND = 'rounded-[18px] bg-surface [box-shadow:var(--dusk-pane-shadow)] backdrop-blur-[18px] backdrop-saturate-125';
+  'daily-adjustment mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-[12px] bg-soft/60 px-3.5 py-2.5 text-[13px] text-ink';
+const ADJUSTMENT_DOT = 'me-2 inline-block size-1.5 rounded-full bg-warning align-middle';
+const ISLAND = 'liquid-glass rounded-[22px] bg-surface [box-shadow:var(--dusk-pane-shadow)]';
 
 function RecordDisclosure({
   complete,
@@ -312,7 +312,7 @@ export function TodayWorkspace({
           今日
         </h1>
         <p className="mb-6">試験日・教材・学習できる時間を入れると、毎日の予定を自動で組み立てます。</p>
-        <div className="rounded-[18px] bg-surface p-7 [box-shadow:var(--dusk-pane-shadow)]">
+        <div className="liquid-glass rounded-[22px] bg-surface p-7 [box-shadow:var(--dusk-pane-shadow)]">
           <h2 className="mb-2">学習計画をつくる</h2>
           <p className="mb-5">最初の設定を終えると、今日の記録と 1 日のタイムラインがここに並びます。</p>
           <button type="button" className="primary" onClick={() => navigate('setup')}>
@@ -493,20 +493,17 @@ export function TodayWorkspace({
               </div>
             )}
 
-            {/* Dusk signature smoked apricot strip at the foot of the ledger for open/pending alerts */}
+            {/* Calm inline prompt showing the concrete reason instead of an incident alert */}
             {reconciliation?.status === 'blocked' ? (
               <div
                 className={ADJUSTMENT}
                 role="status"
               >
-                <div className="min-w-0">
-                  <strong className="font-semibold">
-                    <span aria-hidden="true" className={ADJUSTMENT_DOT} />
-                    調整未反映・要確認。現在の計画を保持しています。
-                  </strong>
-                  {reconciliation.detail && <p className="m-0 mt-1 text-[12px] text-muted">{reconciliation.detail}</p>}
-                </div>
-                <button type="button" className="min-h-10 shrink-0 px-3.5 py-1.5 text-[13px]" onClick={() => navigate('future')}>
+                <span className="min-w-0 flex-1 font-medium text-ink">
+                  <span aria-hidden="true" className={ADJUSTMENT_DOT} />
+                  {reconciliation.detail || '再計画すると最新の予定に更新されます。'}
+                </span>
+                <button type="button" className="min-h-9 shrink-0 px-3.5 py-1 text-[13px]" onClick={() => navigate('future')}>
                   今後の予定を確認
                 </button>
               </div>
@@ -515,26 +512,24 @@ export function TodayWorkspace({
                 className={ADJUSTMENT}
                 role="status"
               >
-                <div className="min-w-0">
-                  <strong className="font-semibold">
-                    <span aria-hidden="true" className={ADJUSTMENT_DOT} />
-                    {adjustment.status === 'failed'
-                      ? '実績は保存されました。予定調整に失敗しました。'
-                      : '予定の確認が必要です。'}
-                  </strong>
-                  {adjustment.detail && <small className="mt-1 block text-muted">{adjustment.detail}</small>}
-                </div>
+                <span className="min-w-0 flex-1 font-medium text-ink">
+                  <span aria-hidden="true" className={ADJUSTMENT_DOT} />
+                  {adjustment.detail ||
+                    (adjustment.status === 'failed'
+                      ? '自動調整できませんでした。再計画してください。'
+                      : '確認待ちの計画案があります。')}
+                </span>
                 {adjustment.status === 'failed' ? (
                   <span className="flex flex-wrap gap-2">
-                    <button type="button" className="min-h-10 px-3.5 py-1.5 text-[13px]" onClick={() => navigate('future')}>
+                    <button type="button" className="min-h-9 px-3.5 py-1 text-[13px]" onClick={() => navigate('future')}>
                       今後の予定を確認
                     </button>
-                    <button type="button" className="min-h-10 px-3.5 py-1.5 text-[13px]" onClick={() => navigate('settings')}>
+                    <button type="button" className="min-h-9 px-3.5 py-1 text-[13px]" onClick={() => navigate('settings')}>
                       設定を確認
                     </button>
                   </span>
                 ) : (
-                  <button type="button" className="min-h-10 shrink-0 px-3.5 py-1.5 text-[13px]" onClick={onReview}>
+                  <button type="button" className="min-h-9 shrink-0 px-3.5 py-1 text-[13px]" onClick={onReview}>
                     計画案を確認
                   </button>
                 )}

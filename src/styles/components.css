@@ -20,6 +20,46 @@
   font-weight: 500;
   margin-bottom: 8px;
 }
+/* Atmospheric optical canvas + iOS Liquid Glass material surfaces for Fresh UI. */
+:where(:not([data-ui='game'])) .app-shell {
+  position: relative;
+  isolation: isolate;
+}
+:where(:not([data-ui='game'])) .app-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--canvas-field, none);
+  opacity: var(--canvas-field-opacity, 0);
+}
+:where(.liquid-glass) {
+  position: relative;
+  background-image: var(--glass-sheen, none);
+}
+:where(.liquid-glass),
+.card,
+.dusk-pane,
+.calendar-grid {
+  backdrop-filter: blur(var(--glass-blur, 25px)) saturate(var(--glass-saturate, 194%)) brightness(var(--glass-brightness, 1.03));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 25px)) saturate(var(--glass-saturate, 194%)) brightness(var(--glass-brightness, 1.03));
+}
+:where(.liquid-glass)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--glass-rim-gradient, none);
+  opacity: var(--glass-rim-opacity, 0.73);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
 /* Dusk surface panel: elevated slate with lit top edge in dark; crisp card on bone in light. */
 .card {
   background: var(--surface);
@@ -27,18 +67,20 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
-  backdrop-filter: blur(18px) saturate(125%);
   padding: 24px 28px;
   margin-bottom: 20px;
   min-width: 0;
 }
-.dusk-pane,
-.calendar-grid {
-  backdrop-filter: blur(18px) saturate(125%);
-}
-:where([data-ui='game']) .card,
-:where([data-ui='game']) .calendar-grid {
+[data-ui='game'] .card,
+[data-ui='game'] .calendar-grid,
+[data-ui='game'] .liquid-glass {
   backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-image: none;
+}
+[data-ui='game'] .liquid-glass::before,
+[data-ui='game'] .app-shell::before {
+  display: none;
 }
 @container (max-width: 520px) {
   .card {
@@ -61,6 +103,8 @@
 /* Inside a Dusk workspace pane, legacy sub-editor .card wrappers flatten seamlessly to ruled flow. */
 .dusk-pane .card {
   background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -73,6 +117,8 @@
 }
 .dusk-pane .card .card {
   background: var(--soft);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   color: var(--ink);
   border-radius: var(--radius-control);
   padding: 16px;
@@ -185,6 +231,10 @@ td .actions {
   border-radius: var(--radius-control);
   min-height: 44px;
   padding: 12px;
+}
+:where(:not([data-ui='game'])) .liquid-glass :is(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']), select, textarea) {
+  background: color-mix(in oklab, var(--surface-solid) calc(var(--pane-alpha, 47%) * 0.72), transparent);
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.14);
 }
 @media (hover: hover) {
   button:hover:not(:disabled) {

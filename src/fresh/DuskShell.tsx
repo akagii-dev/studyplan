@@ -7,6 +7,7 @@ import { usePlanningClock } from '../hooks/usePlanningClock';
 import { demoMode, lanMode } from '../runtime';
 import { Page, navigation } from '../app/navigation';
 import { applyFreshDisplayVariables, syncDesktopWindowAppearance } from './displayTuning';
+import { suppressThemeTransitions } from '../app/themeTransitionGuard';
 import { Toast } from '../components/Toast';
 import { notice, noticeDot } from '../components/ui';
 
@@ -82,14 +83,6 @@ export function DuskShell({
           : 'settings';
 
   useLayoutEffect(() => {
-    const suppressTransitions = (applyChange: () => void) => {
-      const style = document.createElement('style');
-      style.textContent = '*, *::before, *::after { transition: none !important; }';
-      document.head.appendChild(style);
-      applyChange();
-      void document.documentElement.offsetHeight;
-      requestAnimationFrame(() => style.remove());
-    };
     const preference = state?.appearance ?? 'dark';
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
@@ -109,12 +102,12 @@ export function DuskShell({
         );
     };
     if (themeInitialized.current) {
-      suppressTransitions(apply);
+      suppressThemeTransitions(apply);
     } else {
       apply();
       themeInitialized.current = true;
     }
-    const onSystemChange = () => suppressTransitions(apply);
+    const onSystemChange = () => suppressThemeTransitions(apply);
     media.addEventListener('change', onSystemChange);
     return () => media.removeEventListener('change', onSystemChange);
   }, [state?.theme, state?.appearance, state?.textScale, state?.uiContrast, state?.glassOpacity]);
@@ -161,7 +154,7 @@ export function DuskShell({
         <header className="app-header sticky top-0 z-30 border-b border-line">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 bg-glass backdrop-blur-xl"
+            className="pointer-events-none absolute inset-0 -z-10 bg-glass [backdrop-filter:blur(var(--glass-blur,23px))_saturate(var(--glass-saturate,185%))] [-webkit-backdrop-filter:blur(var(--glass-blur,23px))_saturate(var(--glass-saturate,185%))]"
           />
           <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-8 px-8 max-[900px]:gap-5 max-[900px]:px-5 max-[700px]:h-14 max-[700px]:gap-3 max-[700px]:px-4">
             <a
@@ -192,7 +185,7 @@ export function DuskShell({
                     onClick={() => setPage(item.id)}
                     className={`relative min-h-10 rounded-pill border-0 bg-transparent px-3.5 py-2 text-[14px] whitespace-nowrap max-[700px]:min-h-14 max-[700px]:w-full max-[700px]:min-w-0 max-[700px]:flex-col max-[700px]:gap-1 max-[700px]:rounded-none max-[700px]:px-1 max-[700px]:py-1.5 max-[700px]:text-[11px] max-[700px]:focus-visible:outline-offset-[-3px] ${
                       isActive
-                        ? 'active font-semibold text-ink hover:enabled:bg-transparent max-[700px]:text-accent'
+                        ? 'active bg-glass font-semibold text-ink [box-shadow:var(--shadow-card),inset_0_1px_0_oklch(100%_0_0/0.35),0_0_0_1px_var(--border)] hover:enabled:bg-glass max-[700px]:bg-transparent max-[700px]:[box-shadow:none] max-[700px]:text-accent max-[700px]:hover:enabled:bg-transparent'
                         : 'font-medium text-muted hover:enabled:bg-soft/60 hover:enabled:text-ink'
                     }`}
                   >

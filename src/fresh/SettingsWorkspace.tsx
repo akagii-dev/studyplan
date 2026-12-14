@@ -576,7 +576,7 @@ export function SettingsWorkspace({
                     )}
                   </div>
                   <span className="text-[12px] text-muted">
-                    値を下げると、ウィンドウや各パネルの透過とガラス質感が強まります。
+                    値を下げると、各パネルやダイアログの透過とガラス質感が強まります。
                   </span>
                 </div>
                 <div className="flex items-center gap-3">

@@ -2,6 +2,11 @@
 
 READMEに掲載していた変更履歴を移しました。各版の記載は公開当時の内容です。
 
+## v2.14.0 の変更
+
+- **ゲームUIのブランチ退避と Fresh-UI（Dusk）への一本化**：ゲームUIの専用画面・切替UI（設定の「画面のスタイル」）およびゲームUI専用書体（`@fontsource/montserrat`・`@fontsource/zen-kaku-gothic-new`）を `archive/game-ui` ブランチへ退避のうえ `main` からいったん廃止し、Fresh-UI（Dusk）へ一本化しました。同梱フォントファイル数の削減により、ビルドおよび LAN 配信アセットも軽量化しています（旧データの `uiStyle`・`rewards`・`screenTime`・`dayOffsets` の読込・バックアップ互換およびポイント計算は維持）。
+- **Windows 11 最大化時の閉じるボタン重なり不具合の修正（アプリ内すりガラスへの統一）**：Windows 11 でネイティブタイトルバー（`decorations: true`）とウィンドウ背面透過（`transparent: true`・`DwmExtendFrameIntoClientArea(-1)`・`DWMSBT_TRANSIENTWINDOW` Acrylic）を併用していたため最大化時に上部ヘッダーとスクロールバーが「閉じる（×）」ボタンへ重なっていた問題を解消しました。ウィンドウ外枠は通常の不透明ネイティブウィンドウ（タイトルバーのダーク／ライト追従 `DWMWA_USE_IMMERSIVE_DARK_MODE` は維持）に戻し、すりガラス質感（Liquid Glass）はアプリ内の光学フィールド（`--canvas-field`）と各パネル・ダイアログの透過・ブラーで完結させています。
+
 ## v2.13.0 の変更
 
 - **iOS Liquid Glass への刷新と Windows 11 DWM すりガラス修正**：Windows 11 で `DwmEnableBlurBehindWindow` の競合により背景が透けなかった問題を修正し、`DwmExtendFrameIntoClientArea` ＋ `DWMWA_SYSTEMBACKDROP_TYPE`（Acrylic）による本物の透過・ぼかしを有効化しました。「今日」の問題入力フォーム全体のアイランド・メモ枠・タイムライン・カレンダー枠（当月セルの二重不透明を解消）・各種浮動パネルに対角フレネル鏡面リム・斜め光沢・動的ブラー/彩度補正を適用し、既定 80%〜30% まで自然に透ける Liquid Glass 表現へ仕上げています。終日の予定はタイムライン上部に帯で表示します。

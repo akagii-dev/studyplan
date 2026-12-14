@@ -16,6 +16,13 @@
 
 ## 各版の記録
 
+### v2.14.0（2026-12-14）
+
+- ゲームUI一式・画面スタイル切替UI・`@fontsource/montserrat` / `@fontsource/zen-kaku-gothic-new` を `archive/game-ui` ブランチへ退避のうえ `main` から廃止し、Fresh-UI（Dusk）へ一本化（旧データ・バックアップ互換項目 `uiStyle`・`rewards`・`screenTime`・`dayOffsets` と `settleRewards` 互換計算は維持）。
+- Windows 11 最大化時のネイティブ閉じるボタン重なり不具合を解消するため、`transparent: true`（`src-tauri/tauri.conf.json`）および `DwmExtendFrameIntoClientArea(-1)` / `DWMSBT_TRANSIENTWINDOW` Acrylic（`src-tauri/src/lib.rs`）を廃止して通常の不透明ネイティブウィンドウ＋タイトルバー明暗追従（`DWMWA_USE_IMMERSIVE_DARK_MODE`）のみへ改め、すりガラス表現をアプリ内の光学フィールド＋Liquid Glass パネルへ統一（`src/fresh/displayTuning.ts`・`src/styles/tokens.css`）。
+- `pnpm lan:assets` 成功（59ファイル）、`pnpm verify` 成功（`eslint . --max-warnings 0`・`tsc --noEmit`・`vitest run` 42ファイル・489件・`vite build`）、`pnpm verify:ui`（Chromium 90件・Edge 90件、旧 `uiStyle: 'game'` 読込互換検査・Axe WCAG 2.2 AA 検査含む）成功、`pnpm demo:smoke` 成功、`cargo test` 成功（53件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）。
+- 未実施：Windows/Tauri ネイティブ WebView2 E2E（`pnpm test:ui`）、配布インストーラー（`StudyPlan-2.14.0-setup.exe`）の隔離アカウントでの起動・インストール試験、iPhone 実機の LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.12.0（2026-12-12）
 
 - Fresh-UI の「コントラスト」（既定 90%）・「ガラスの不透明度」（既定 80%）スライダー、終了時 Google カレンダー同期の同時送信（最大 5 件）と利用量制限の再試行、エラー・未配置の右下通知（約 9 秒で消える、ホバー・フォーカス中は保持）を反映。デスクトップ（1280×800・ダーク）・狭幅（390×844・下部ドックの上に通知）・ゲーム UI の実画面を目視確認。

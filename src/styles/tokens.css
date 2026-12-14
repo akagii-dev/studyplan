@@ -14,8 +14,6 @@
   --glass-alpha: 80%;
   --pane-alpha: 47%;
   --soft-alpha: 40%;
-  --window-alpha: 100%;
-  --window-alpha-light: 100%;
   --glass-blur: 25px;
   --glass-saturate: 194%;
   --glass-brightness: 1.03;
@@ -32,7 +30,7 @@
   --soft-solid: oklch(90.5% 0.009 75);
   --ink: color-mix(in oklab, color-mix(in oklab, var(--ink-base), var(--ink-peak) var(--contrast-boost)), var(--surface-solid) var(--contrast-soften));
   --muted: color-mix(in oklab, color-mix(in oklab, var(--muted-base), var(--ink-base) var(--contrast-boost)), var(--surface-solid) var(--contrast-soften));
-  --page: color-mix(in oklab, var(--page-solid) var(--window-alpha-light), transparent);
+  --page: var(--page-solid);
   --surface: color-mix(in oklab, var(--surface-solid) var(--pane-alpha), transparent);
   --soft: color-mix(in oklab, var(--soft-solid) var(--soft-alpha), transparent);
   --glass: color-mix(in oklab, var(--surface-solid) var(--glass-alpha), transparent);
@@ -143,7 +141,7 @@
   --soft-solid: oklch(27% 0.016 268);
   --ink: color-mix(in oklab, color-mix(in oklab, var(--ink-base), var(--ink-peak) var(--contrast-boost)), var(--surface-solid) var(--contrast-soften));
   --muted: color-mix(in oklab, color-mix(in oklab, var(--muted-base), var(--ink-base) var(--contrast-boost)), var(--surface-solid) var(--contrast-soften));
-  --page: color-mix(in oklab, var(--page-solid) var(--window-alpha), transparent);
+  --page: var(--page-solid);
   --surface: color-mix(in oklab, var(--surface-solid) var(--pane-alpha), transparent);
   --soft: color-mix(in oklab, var(--soft-solid) var(--soft-alpha), transparent);
   --glass: color-mix(in oklab, var(--surface-solid) var(--glass-alpha), transparent);

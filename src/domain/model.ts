@@ -260,7 +260,7 @@ export interface AppState {
   textScale?: 'standard' | 'large';
   /** Fresh-UI contrast percentage (60–140, default 90). Display only. */
   uiContrast?: number;
-  /** Fresh-UI glass surface and desktop window opacity percentage (30–100, default 80). Display only. */
+  /** Fresh-UI glass surface opacity percentage (30–100, default 80). Display only. */
   glassOpacity?: number;
   sidebarCollapsed?: boolean;
   windowSize?: WindowSize;

@@ -12,7 +12,11 @@ import { CalendarClock, CheckCircle2, ChevronRight } from 'lucide-react';
 import { ProgressValue, Props, ShortfallToast, duration } from '../components/common';
 import { ProgressReceiptView, receiptDetailLabel, receiptOutcome } from '../components/ProgressReceiptView';
 import { StudyCountInput, StudyRecordForm } from '../components/StudyRecordForm';
-import type { RecordTarget } from '../components/TodayRecorder';
+export interface RecordTarget {
+  materialId: string;
+  round: number;
+  token: number;
+}
 import { Session, remaining, weekday } from '../domain/model';
 import { todayScheduleItems } from '../domain/nowSchedule';
 import { currentPlanReconciliation, currentProgressAdjustment } from '../domain/progressAdjustment';

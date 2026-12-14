@@ -371,7 +371,7 @@ export function ScheduleOrganizer({
           }}
         >
           <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-2">
-            <h2 id={listHeadingId} className="m-0 pb-0 game:pb-[2px]">
+            <h2 id={listHeadingId} className="m-0 pb-0">
               教材の優先順位
             </h2>
             {options.length > 0 && (
@@ -592,7 +592,7 @@ export function ScheduleOrganizer({
           aria-labelledby={previewHeadingId}
         >
           <div className="mb-3 flex min-h-11 items-center">
-            <h2 id={previewHeadingId} className="m-0 pb-0 game:pb-[2px]">
+            <h2 id={previewHeadingId} className="m-0 pb-0">
               {simulation.from > date ? `${shortDate(simulation.from)}からの配分` : '明日からの配分'}
             </h2>
           </div>
@@ -690,12 +690,12 @@ export function ScheduleOrganizer({
                   >
                     <div className="min-w-0 font-semibold text-ink wrap-anywhere">{item.name}</div>
                     {item.studyDays > 0 ? (
-                      <strong className="whitespace-nowrap text-[15px] text-ink tabular-nums game:font-display game:font-black game:italic">
+                      <strong className="whitespace-nowrap text-[15px] text-ink tabular-nums">
                         平均 {item.averagePerDay}
                         {item.unit}/日
                       </strong>
                     ) : item.todayOnlyCount > 0 ? (
-                      <strong className="whitespace-nowrap text-[14px] text-ink tabular-nums game:font-display game:font-black game:italic">
+                      <strong className="whitespace-nowrap text-[14px] text-ink tabular-nums">
                         {item.todayOnlyCount}
                         {item.unit}
                       </strong>
@@ -742,7 +742,7 @@ export function ScheduleOrganizer({
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-t-line pt-3 text-[13px] tabular-nums">
                   <span className="text-muted">全体の1日平均</span>
                   <div className="flex flex-wrap items-baseline gap-x-2">
-                    <strong className="text-[14px] text-ink game:font-display game:font-black game:italic">
+                    <strong className="text-[14px] text-ink">
                       {simulation.overallAverage.unit
                         ? `${simulation.overallAverage.averageCountPerDay}${simulation.overallAverage.unit}/日`
                         : `約${duration(simulation.overallAverage.averageMinutesPerDay).replace(' ', '')}`}

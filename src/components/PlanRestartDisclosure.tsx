@@ -45,10 +45,10 @@ export function PlanStatusStrip({
       </div>
       {needsReview && (
         <p
-          className="future-reconciliation my-2.5 flex flex-wrap items-center gap-2 rounded-[12px] bg-soft/60 px-3.5 py-2 text-[13px] text-ink wrap-anywhere game:rounded-none game:border-s-[3px] game:border-s-warning game:bg-transparent game:px-0 game:py-0 game:ps-3"
+          className="future-reconciliation my-2.5 flex flex-wrap items-center gap-2 rounded-[12px] bg-soft/60 px-3.5 py-2 text-[13px] text-ink wrap-anywhere"
           role="status"
         >
-          <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-warning game:hidden" />
+          <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-warning" />
           <span className="min-w-0 flex-1">{reviewReason || '再計画すると最新の予定に更新されます。'}</span>
         </p>
       )}
@@ -84,7 +84,7 @@ export function PlanRestartDisclosure({
 
   return (
     <details
-      className="future-disclosure future-restart-panel mt-6 border-t border-line pt-3 [&>summary]:min-h-11 [&>summary]:cursor-pointer [&>summary]:content-center [&>summary]:text-[13px] [&>summary]:font-medium [&>summary]:text-muted hover:[&>summary]:text-ink game:[&>summary]:text-ink"
+      className="future-disclosure future-restart-panel mt-6 border-t border-line pt-3 [&>summary]:min-h-11 [&>summary]:cursor-pointer [&>summary]:content-center [&>summary]:text-[13px] [&>summary]:font-medium [&>summary]:text-muted hover:[&>summary]:text-ink"
       open={open}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented && open) {
@@ -111,7 +111,7 @@ export function PlanRestartDisclosure({
       </summary>
       {open && (
         <section
-          className="liquid-glass mt-3 max-w-[24rem] rounded-[18px] bg-surface p-5 [box-shadow:var(--dusk-pane-shadow)] game:rounded-none game:border-2 game:border-ink game:shadow-[6px_6px_0_var(--ink)]"
+          className="liquid-glass mt-3 max-w-[24rem] rounded-[18px] bg-surface p-5 [box-shadow:var(--dusk-pane-shadow)]"
           aria-label="計画の仕切り直し"
         >
           <form

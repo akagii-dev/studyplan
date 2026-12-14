@@ -8,7 +8,7 @@ export function TimelineAllDay({ items }: { items: readonly TodayScheduleItem[] 
       {items.map((item) => (
         <li
           key={item.id}
-          className="flex min-w-0 items-baseline gap-2 rounded-[8px] border border-line bg-soft px-2.5 py-1.5 text-[12px] text-ink game:rounded-none game:border-2 game:border-ink"
+          className="flex min-w-0 items-baseline gap-2 rounded-[8px] border border-line bg-soft px-2.5 py-1.5 text-[12px] text-ink"
         >
           <span className="shrink-0 text-[11px] font-medium text-muted">終日</span>
           <span className="min-w-0 truncate font-semibold">{item.title}</span>

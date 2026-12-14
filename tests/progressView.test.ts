@@ -6,11 +6,11 @@ import { calendarDisplayQuantity, calendarQuantity, quantityTotals } from '../sr
 import { progressView } from '../src/domain/progressView';
 import { studyProgressView } from '../src/domain/studyProgress';
 import { todayStudyRows } from '../src/domain/todayProgress';
-import { Dashboard } from '../src/app/Dashboard';
-import { Future } from '../src/app/Future';
+import { ShortfallDetails } from '../src/components/common';
+import { FutureWorkspace } from '../src/fresh/FutureWorkspace';
 import { CalendarQuantityDetails } from '../src/components/CalendarQuantity';
 import { CalendarDaySummary } from '../src/components/CalendarDaySummary';
-import { TodayRecorder } from '../src/components/TodayRecorder';
+import { TodayWorkspace } from '../src/fresh/TodayWorkspace';
 import {
   adjustmentContext,
   adjustmentFixture,
@@ -132,7 +132,7 @@ for (const offset of [-1, 0, 1]) {
     const expected = offset > 0 ? '10問' : count === undefined ? '未報告 / 10問' : `${count}/10問`;
     expect(view.text).toBe(expected);
     const renders: ReactElement[] = [
-      createElement(Future, {
+      createElement(FutureWorkspace, {
         state,
         initialWeek: date,
         update: async () => {},
@@ -149,12 +149,12 @@ for (const offset of [-1, 0, 1]) {
       }),
     ];
     if (offset === 0) {
-      renders.push(createElement(TodayRecorder, { state, update: async () => {} }));
+      renders.push(createElement(TodayWorkspace, { state, update: async () => {}, navigate: () => {}, onReview: () => {}, onRecord: () => {} }));
       expect(todayStudyRows(state)[0].progress).toMatchObject({ ...view, text: (count ?? 0) > 10 ? `追加${(count ?? 0)-10}問` : count === 10 ? '完了' : `あと${10-(count ?? 0)}問`, supplement: '' });
     }
     for (const element of renders) {
       const html = renderToStaticMarkup(element);
-      expect(html).toContain(offset === 0 && (element.type === Future || element.type === TodayRecorder) ? ((count ?? 0) > 10 ? `追加${(count ?? 0)-10}問` : count === 10 ? '完了' : `あと${10-(count ?? 0)}問`) : expected);
+      expect(html).toContain(offset === 0 && (element.type === FutureWorkspace || element.type === TodayWorkspace) ? ((count ?? 0) > 10 ? `追加${(count ?? 0)-10}問` : count === 10 ? '完了' : `あと${10-(count ?? 0)}問`) : expected);
       expect(html).not.toContain('基準なし');
       expect(html).not.toContain('実績あり');
       const shortage = offset < 0 && count !== undefined && count < 10;
@@ -223,8 +223,8 @@ it.each([
     vi.setSystemTime(new Date(context.timestamp));
     try {
       for (const element of [
-        createElement(TodayRecorder, { state, update: async () => {} }),
-        createElement(Future, {
+        createElement(TodayWorkspace, { state, update: async () => {}, navigate: () => {}, onReview: () => {}, onRecord: () => {} }),
+        createElement(FutureWorkspace, {
           state,
           update: async () => {},
           initialWeek: context.date,
@@ -232,7 +232,7 @@ it.each([
           onProposal: () => {},
         }),
       ])
-        expect(renderToStaticMarkup(element)).toContain(element.type === TodayRecorder || element.type === Future ? (expected > 0 ? `あと${expected}問` : '記録済み 4問') : view.text);
+        expect(renderToStaticMarkup(element)).toContain(element.type === TodayWorkspace || element.type === FutureWorkspace ? (expected > 0 ? `あと${expected}問` : '記録済み 4問') : view.text);
       const filtered = calendarQuantity(state, context.date, context.date, 'a').totals[0];
       expect(filtered.currentRemaining).toBe(expected);
       expect(
@@ -382,7 +382,7 @@ for (const offset of [1]) {
       vi.setSystemTime(new Date(context.timestamp));
       try {
         for (const element of [
-          createElement(Future, {
+          createElement(FutureWorkspace, {
             state,
             update: async () => {},
             initialWeek: context.date,
@@ -407,7 +407,7 @@ for (const offset of [1]) {
           expect(html).not.toContain('未報告 · 今日の残り 0問');
           expect(html).not.toContain('未報告あり');
           expect(html).not.toContain('進捗を記録');
-          if (hasReport) expect(html).toContain(element.type === Future ? `記録済み ${actual}問` : `実績 ${actual}問 · 今日の残り 0問`);
+          if (hasReport) expect(html).toContain(element.type === FutureWorkspace ? `記録済み ${actual}問` : `実績 ${actual}問 · 今日の残り 0問`);
         }
       } finally {
         vi.useRealTimers();
@@ -573,10 +573,8 @@ describe('ホームの未配置表示', () => {
       ],
     };
     const html = renderToStaticMarkup(
-      createElement(Dashboard, {
+      createElement(ShortfallDetails, {
         state,
-        update: async () => {},
-        navigate: () => {},
         onReview: () => {},
       }),
     );
@@ -755,7 +753,7 @@ describe('今日の記録と今後の予定', () => {
       updatedAt: today(),
     });
     const html = renderToStaticMarkup(
-      createElement(TodayRecorder, { state, update: async () => {} }),
+      createElement(TodayWorkspace, { state, update: async () => {}, navigate: () => {}, onReview: () => {}, onRecord: () => {} }),
     );
     expect(html).toContain('問題集A');
     expect(html).toContain('追加5問');
@@ -770,7 +768,7 @@ describe('今日の記録と今後の予定', () => {
 
   it('将来の同じ教材でも固定10問と可動5問を区別し、復習を残す', () => {
     const html = renderToStaticMarkup(
-      createElement(Future, {
+      createElement(FutureWorkspace, {
         // Tomorrow's week contains tomorrow on every weekday, including Sunday.
         initialWeek: addDays(today(), 1),
         state: fixture(),
@@ -782,7 +780,7 @@ describe('今日の記録と今後の予定', () => {
     // Classes after the hook name are layout utilities.
     expect(html).toMatch(/10問<\/strong><span class="future-fixed[^"]*">固定<\/span>/);
     expect(html).toContain('5問</strong>');
-    expect(html).toContain('試験 · 復習');
+    expect(html).toContain('試験 復習');
     expect(html).not.toMatch(/15問<\/strong><span class="future-fixed[^"]*">固定<\/span>/);
   });
 
@@ -794,7 +792,7 @@ describe('今日の記録と今後の予定', () => {
       { materialId: 'b', round: 0, count: 2, minutes: 6, reason: 'Bの期限を過ぎました。' },
     ];
     const html = renderToStaticMarkup(
-      createElement(Future, {
+      createElement(FutureWorkspace, {
         // Inspect the next week, which excludes today on every weekday.
         initialWeek: addDays(today(), 7),
         state,

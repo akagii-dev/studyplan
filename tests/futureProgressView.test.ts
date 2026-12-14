@@ -2,7 +2,8 @@ import { startOfWeek } from '../src/domain/calendar';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { Future } from '../src/app/Future';
+import { FutureWorkspace } from '../src/fresh/FutureWorkspace';
+import { TodaySchedulePage } from '../src/fresh/TodaySchedulePage';
 import { Calendar } from '../src/components/Calendar';
 import { CalendarQuantityDetails } from '../src/components/CalendarQuantity';
 import { addDays, initialState, today } from '../src/domain/model';
@@ -59,7 +60,7 @@ function fixture(offset: number, count?: number) {
 }
 const future = ({ state, date }: ReturnType<typeof fixture>) =>
   renderToStaticMarkup(
-    createElement(Future, {
+    createElement(FutureWorkspace, {
       state,
       initialWeek: date,
       update: async () => {},
@@ -142,7 +143,7 @@ it('詳細カレンダーは日付選択前に常設の日一覧・可処分時�
   expect(html).not.toContain('daily-time');
   expect(html).not.toContain('capacity-panel');
   expect(html).toContain('calendar-grid');
-  const todayHtml = renderToStaticMarkup(createElement(Calendar, { ...props, todayOnly: true }));
+  const todayHtml = renderToStaticMarkup(createElement(TodaySchedulePage, { state: f.state, onRecord: () => {} }));
   expect(todayHtml).toContain('today-schedule');
   expect(todayHtml).not.toContain('daily-time');
 });
@@ -150,12 +151,12 @@ it('標準表示は今日を含む週で、前日に選んだ手動範囲は復�
   const { state } = fixture(0);
   const props = { state, update: async () => {}, onCalendar: () => {}, onProposal: () => {} };
   for (const selection of [null, { from: addDays(today(), 7), selectedOn: addDays(today(), -1) }]) {
-    const html = renderToStaticMarkup(createElement(Future, { ...props, selection }));
+    const html = renderToStaticMarkup(createElement(FutureWorkspace, { ...props, selection }));
     expect(html).toContain(`dateTime="${startOfWeek(today())}"`);
     expect(html).toContain('future-today');
   }
   const selected = addDays(today(), 7);
-  const html = renderToStaticMarkup(createElement(Future, { ...props, selection: { from: selected, selectedOn: today() } }));
+  const html = renderToStaticMarkup(createElement(FutureWorkspace, { ...props, selection: { from: selected, selectedOn: today() } }));
   expect(html).toContain(`dateTime="${startOfWeek(selected)}"`);
   expect(html).toContain('今日</button>');
 });

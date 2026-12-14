@@ -11,7 +11,11 @@ import { progressView } from '../domain/progressView';
 import { remainingWork } from '../domain/remainingWork';
 import { studyProgressView } from '../domain/studyProgress';
 import { usePlanningClock } from '../hooks/usePlanningClock';
-import type { FutureSelection } from '../app/Future';
+
+export interface FutureSelection {
+  from: string;
+  selectedOn: string;
+}
 
 function DuskRestartDisclosure({ onRestart }: { onRestart: (from: string) => Promise<void> }) {
   const { date: reference } = usePlanningClock();

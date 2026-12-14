@@ -1,5 +1,4 @@
 import { Children, ReactNode, ReactElement, cloneElement, isValidElement, useCallback, useEffect, useId, useState } from 'react';
-import { useGameUi } from '../app/uiStyle';
 import { summarizeShortfalls } from '../domain/shortfallGuidance';
 import { Toast } from './Toast';
 import { notice, noticeBody, noticeDot, noticeTitle } from './ui';
@@ -155,26 +154,16 @@ const switchOption = (active: boolean) =>
       : 'bg-transparent text-muted hover:enabled:bg-surface/60 hover:enabled:text-ink'
   }`;
 
-/** Game UI: the current view is a slanted ink plate with a signal-color shadow. */
-const switchGameOption = (active: boolean) =>
-  `min-h-11 min-w-11 max-w-full -skew-x-[10deg] rounded-none [border:0] px-3.5 py-[9px] text-[1rem] font-black whitespace-normal wrap-anywhere ${
-    active ? 'active bg-ink text-surface shadow-[3px_3px_0_var(--accent)]' : 'bg-transparent text-ink'
-  }`;
-
 export function ScheduleViewSwitch({ calendar, onSwitch }: { calendar: boolean; onSwitch: () => void }) {
-  const game = useGameUi();
-  const button = game ? switchGameOption : switchOption;
   return (
     <div
-      className={`ms-auto flex max-w-full flex-wrap whitespace-nowrap max-[600px]:ms-0 ${
-        game ? 'gap-1 p-1' : 'gap-1 rounded-pill border border-line bg-soft/75 p-1'
-      }`}
+      className="ms-auto flex max-w-full flex-wrap gap-1 rounded-pill border border-line bg-soft/75 p-1 whitespace-nowrap max-[600px]:ms-0"
       role="group"
       aria-label="予定の表示切替"
     >
       <button
         type="button"
-        className={button(!calendar)}
+        className={switchOption(!calendar)}
         data-return-focus="schedule-week"
         aria-pressed={!calendar}
         onClick={() => {
@@ -185,7 +174,7 @@ export function ScheduleViewSwitch({ calendar, onSwitch }: { calendar: boolean; 
       </button>
       <button
         type="button"
-        className={button(calendar)}
+        className={switchOption(calendar)}
         data-return-focus="schedule-calendar"
         aria-pressed={calendar}
         onClick={() => {
@@ -205,7 +194,7 @@ const seenShortfallNotices = new Set<string>();
  * Unplaced study as one short instruction in the bottom-right corner.
  * The per-material breakdown stays on the calendar (「予定を確認」).
  */
-export function ShortfallToast({ state, onReview, game = false }: { state: AppState; onReview?: () => void; game?: boolean }) {
+export function ShortfallToast({ state, onReview }: { state: AppState; onReview?: () => void }) {
   const shortfalls = state.plan?.shortfalls ?? [];
   const minutes = shortfalls.reduce((sum, item) => sum + item.minutes, 0);
   const guidance = summarizeShortfalls(shortfalls);
@@ -220,7 +209,6 @@ export function ShortfallToast({ state, onReview, game = false }: { state: AppSt
   return (
     <Toast
       tone="warning"
-      game={game}
       onDismiss={dismiss}
       action={
         onReview && (
@@ -235,7 +223,7 @@ export function ShortfallToast({ state, onReview, game = false }: { state: AppSt
   );
 }
 
-/** Unplaced study; styled in Dusk Liquid Glass in Fresh UI and ruled borderless ink in Game UI. */
+/** Unplaced study; styled in Dusk Liquid Glass. */
 export function ShortfallDetails({ state, onReview, inWeek = false }: { state: AppState; onReview?: () => void; inWeek?: boolean }) {
   const shortfalls = state.plan?.shortfalls ?? [];
   if (!shortfalls.length) return null;
@@ -245,18 +233,18 @@ export function ShortfallDetails({ state, onReview, inWeek = false }: { state: A
     <section
       className={`shortfall-summary mx-0 ${
         inWeek
-          ? 'mt-3 mb-4 rounded-[16px] liquid-glass bg-surface px-5 py-4 text-ink [box-shadow:var(--dusk-pane-shadow)] game:mb-1 game:rounded-none game:border-0 game:bg-transparent game:p-0 game:shadow-none game:text-ink'
-          : 'mt-5 mb-5 rounded-[16px] liquid-glass bg-surface px-5 py-4 text-ink [box-shadow:var(--dusk-pane-shadow)] game:mb-0 game:rounded-none game:border-0 game:border-t game:border-t-line game:bg-transparent game:px-0 game:pt-3.5 game:pb-0 game:shadow-none game:text-ink'
+          ? 'mt-3 mb-4 rounded-[16px] liquid-glass bg-surface px-5 py-4 text-ink [box-shadow:var(--dusk-pane-shadow)]'
+          : 'mt-5 mb-5 rounded-[16px] liquid-glass bg-surface px-5 py-4 text-ink [box-shadow:var(--dusk-pane-shadow)]'
       }`}
       aria-label="未配置の学習"
     >
       <div className="mb-1.5 flex items-center gap-2">
-        <span aria-hidden="true" className="inline-block size-2 shrink-0 rounded-full bg-warning game:hidden" />
+        <span aria-hidden="true" className="inline-block size-2 shrink-0 rounded-full bg-warning" />
         <h2 className={`mx-0 my-0 font-semibold text-ink ${inWeek ? 'text-[15px]' : 'text-[14px]'}`}>
           未配置 {shortfalls.length}件・{duration(minutes).replace(' ', '')}
         </h2>
       </div>
-      <p className="m-0 mb-2 text-[12px] font-medium text-warning game:hidden">{guidance}</p>
+      <p className="m-0 mb-2 text-[12px] font-medium text-warning">{guidance}</p>
       <ul className={`mx-0 mt-0 list-none p-0 ${inWeek ? 'mb-0' : 'mb-3.5'}`}>
         {shortfalls.map((item) => (
           <li

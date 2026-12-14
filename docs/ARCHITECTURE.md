@@ -35,11 +35,11 @@ UI変更時の入口。画面の文言ではなく、以下の意味を維持す
 
 | 画面 | 責務と主要操作 |
 | --- | --- |
-| 今日（Dashboard / TodayRecorder） | 今日の予定がある教材・周回を主入力行にする。予定外記録の入口を保持し、実績だけの行は履歴・進捗へ残す |
-| 今後の予定（Future） | 直近の予定、今日・過去の実績との関係。共通切替からカレンダーへ移動。日付見出しは操作を持たない |
-| カレンダー | 月・週の俯瞰、未報告・過去の不足の発見、日別詳細。歯車内のField/selectで試験・期間を選ぶ。表示設定は既存compactカードと日付詳細の見出し/閉じるスタイルを再利用。入力UIを複製しない |
+| 今日（`TodayWorkspace`） | 今日の予定がある教材・周回を主入力行にする。予定外記録の入口を保持し、実績だけの行は履歴・進捗へ残す |
+| 今後の予定（`FutureWorkspace`・現在はコメントアウトで `CalendarWorkspace` へ一本化） | 直近の予定、今日・過去の実績との関係。日付見出しは操作を持たない |
+| カレンダー（`CalendarWorkspace` / `Calendar`） | 月・週の俯瞰、未報告・過去の不足の発見、日別詳細。歯車内のField/selectで試験・期間を選ぶ。表示設定は既存compactカードと日付詳細の見出し/閉じるスタイルを再利用。入力UIを複製しない |
 | 日付詳細 | 内訳の確認。今日の記録は今日の対象入力へ、過去日は既存の過去日記録へ誘導 |
-| 記録履歴（History） | 有効な実績の履歴・訂正・取消。過去日の新規記録への入口 |
+| 記録履歴（`HistoryWorkspace`） | 有効な実績の履歴・訂正・取消。過去日の新規記録への入口 |
 | 予定外・過去日の記録（Progress） | 日付を選ぶ必要のある記録の既存補助画面。カレンダー内に再実装しない |
 
 `todayStudyRows()`は共通数量から予定枠・当初予定量・有効残量のある教材/周回だけを主入力行へ選ぶ。予定外実績は`calendarQuantity()`から除外せず、履歴・進捗・週間実績へ維持する。これは表示の選択であり、記録処理・保存・将来の調整は変更しない。今日の日付詳細が実績だけの教材・周回を指定したときは、主入力行を生成せず既存の予定外記録フォームを開いて対象とフォーカスを引き継ぐ。
@@ -85,11 +85,11 @@ LAN APIと起動手順は[配信手順](RELEASING.md#lan版のローカル配信
 
 経過済みの未消化分を手動でまとめて再配置する操作と、教材の量をそろえる操作（`futureBalance`・最小削減の探索）は廃止した。昨日以前の未消化は自動の反映（下記）で扱い、全体の組み直しは仕切り直しで行う。保存済みの旧い調整案は承認せず、破棄または通常の再計画で作り直す。
 
-未消化分の反映も `usePersistentAppState` の読込・復帰・日付更新境界から `planning.reconcilePlanning()` → `progressAdjustment.reconcilePlanning()` → `prepareAdjustment()` / `allocateProgress()` を通す。表示やselectorには副作用を置かない。実績を生成せず、意味のある配置変更だけ履歴へ残し、同じ条件の再実行では同じstateを返す。計算保留の理由とSQLiteの保存未確認は別責務とし、保存キュー・競合復旧を共用する。`Dashboard`は日付越えの`currentPlanReconciliation()`も参照し、実績登録を伴わない保留を「実績保存成功」と表示しない。`Future`と同じ保存済みの保留理由を使い、確定計画保持と確認先を知らせる。`allocateProgress()` は `activePlanWork()` で求めた当日の未消化枠を共通 `fixedOrderIssue()` で照合し、当日保持と順序を両立できなければ原計画を保つ既存の未反映経路へ戻す。`generatePlan()` の日次目安は同一試験・同一終了境界で共有し、開始境界は `taskInterval` / `canStart` の実配置制約として適用する。
+未消化分の反映も `usePersistentAppState` の読込・復帰・日付更新境界から `planning.reconcilePlanning()` → `progressAdjustment.reconcilePlanning()` → `prepareAdjustment()` / `allocateProgress()` を通す。表示やselectorには副作用を置かない。実績を生成せず、意味のある配置変更だけ履歴へ残し、同じ条件の再実行では同じstateを返す。計算保留の理由とSQLiteの保存未確認は別責務とし、保存キュー・競合復旧を共用する。`TodayWorkspace`は日付越えの`currentPlanReconciliation()`も参照し、実績登録を伴わない保留を「実績保存成功」と表示しない。`Calendar` / `PlanRestartDisclosure`と同じ保存済みの保留理由を使い、確定計画保持と確認先を知らせる。`allocateProgress()` は `activePlanWork()` で求めた当日の未消化枠を共通 `fixedOrderIssue()` で照合し、当日保持と順序を両立できなければ原計画を保つ既存の未反映経路へ戻す。`generatePlan()` の日次目安は同一試験・同一終了境界で共有し、開始境界は `taskInterval` / `canStart` の実配置制約として適用する。
 
 全体の仕切り直しは `planning.proposeRestart()` → `planner/proposal.proposeRestart()` → `planRestart.calculateRestart()` → 既存の `approve()`。開始境界と元計画・実績・設定の前提を保持し、承認時に再検証する。`remainingWork()` は教材・周回・単位別のT/C/R/A/Uと整合性を返す。UIに計算式を複製しない。`comparePlans()` の比較開始を操作日へ指定することで、新開始日より前から取り除く予定も差分に含める。計算は `PlanningContext` だけを日時の入力とし、保存・Reactへ依存しない。
 
-`TodayRecorder.save()` / `Progress.save()` → `planning.recordAndAdjust()` → `progress.recordProgress()` → `progressAdjustment.adjustAfterProgress()` → `progressAllocation.allocateProgress()` → `usePersistentAppState.update()` の保存キュー → `store.saveState()`。訂正・取消は `correctAndAdjust()` を通る。保存された操作結果を `progressReceipt.planChanges()` / `summarizePlanChanges()` → `ProgressReceiptView` が表示する。
+`TodayWorkspace.save()` / `Progress.save()` → `planning.recordAndAdjust()` → `progress.recordProgress()` → `progressAdjustment.adjustAfterProgress()` → `progressAllocation.allocateProgress()` → `usePersistentAppState.update()` の保存キュー → `store.saveState()`。訂正・取消は `correctAndAdjust()` を通る。保存された操作結果を `progressReceipt.planChanges()` / `summarizePlanChanges()` → `ProgressReceiptView` が表示する。
 
 `remaining()`は総数・初期完了・有効実績から課題の残量を決定する。`activePlanWork()`は当日以降の未消化の有効予定を決定し、比較用の過去予定と区別する。部分入力は当日を閉じない。通常調整は`adjustmentBasis`から同じ教材・周回だけを消化し、今日の残りを予約してから、既存未来枠を`generatePlan()`の保持モードへ渡す。保持予定を容量・順序制約として扱い、未配分だけを既存の均等配分へ渡す。設定変更用の全面再生成とは入口を分ける。
 
@@ -106,9 +106,9 @@ Desktopの通常保存・復元はバックアップと同じスキーマ・参�
 | ファイル                             | 責任                                                                                   |
 | ------------------------------------ | -------------------------------------------------------------------------------------- |
 | `src/app/App.tsx`                    | 画面・プロバイダーの組み立て、画面間の操作の接続                                       |
-| `src/app/AppShell.tsx`               | 上部タブ（狭幅は下部タブ）、見出し、保存状態表示、配色・文字サイズ反映と切替時トランジション抑止、入力方法に応じた画面移動時のフォーカス |
+| `src/fresh/DuskShell.tsx`            | 上部ガラスバー（狭幅は下部ドック）、見出し、保存状態表示、配色・文字サイズ・表示ダイヤル反映と切替時トランジション抑止、入力方法に応じた画面移動時のフォーカス |
 | `src/app/navigation.ts`              | ページ型とナビゲーション定義                                                           |
-| `src/app/Dashboard.tsx`              | ホームの表示（記録行最優先配置）                                                       |
+| `src/fresh/TodayWorkspace.tsx`       | ホーム（Fresh-UI Dusk）の表示（記録行最優先配置、ターム・メモ、コンパクトタイムライン） |
 | `src/hooks/usePersistentAppState.ts` | SQLite読込、保存キュー、リビジョン競合、保存失敗後の再読込、復元、保存完了を待つ書出し（終了時Googleカレンダー自動同期の連携を含む） |
 | `src/hooks/useCloseAfterSave.ts`     | サイズを含む未完了の保存を待ってウィンドウを閉じる処理                                 |
 | `src-tauri/src/window_state.rs`      | ネイティブのサイズ・最大化状態の監視、終了前保存、表示前の復元と作業領域への補正       |
@@ -128,7 +128,7 @@ SQLiteの監査履歴は完全な保存状態を残し、自動削除しない�
 
 Windowsアプリの設定から任意のGoogleカレンダー片方向同期を利用する場合も、OAuthクライアント設定・トークン・同期対象カレンダーIDおよび同期履歴はSQLite・バックアップ・`AppState`外の専用フォルダ（`{appDataDir}/google-calendar/`、初回読取時は旧 `{appDataDir}/google-tasks/client_secret.json` を読み取り専用フォールバック）に分離し、メインカレンダー（`primary`）への作成・更新・削除を禁止する。未設定・未操作時は外部通信を行わない。
 
-表示設定（`theme`・`appearance`・`uiStyle`・`textScale`）は計画条件や設定更新日時に依存しない表示専用状態として `AppState` / `backupSchema` で検証し、`backup.rs::check_commit` では旧不正データの修復中も更新を許可し、`resetSetup(..., true)` で引き継ぐ。
+表示設定（`appearance`・`textScale`・`uiContrast`・`glassOpacity`、および旧データ読込互換の`theme`・`uiStyle`）は計画条件や設定更新日時に依存しない表示専用状態として `AppState` / `backupSchema` で検証し、`backup.rs::check_commit` では旧不正データの修復中も更新を許可し、`resetSetup(..., true)` で引き継ぐ。
 
 公開デモはViteの`demo`モードのビルドだけで有効にする。`store.ts`の境界でlocalStorageへ切り替え、画面や計画計算へ保存方式の分岐を持ち込まない。GitHub Pagesの静的ファイル以外にサーバーを持たず、バックアップなどの書き出し機能はデモUIから除外する。通常ビルドとTauriビルドはこの分岐を通らない。
 

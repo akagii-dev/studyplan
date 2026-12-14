@@ -43,7 +43,7 @@ function AnimatedProgress({
   return (
     <div
       ref={ref}
-      className="mx-0 my-3 h-2 w-full overflow-hidden rounded-card bg-soft game:h-3 game:rounded-none game:[clip-path:polygon(6px_0,100%_0,calc(100%-6px)_100%,0_100%)]"
+      className="mx-0 my-3 h-2 w-full overflow-hidden rounded-card bg-soft"
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}

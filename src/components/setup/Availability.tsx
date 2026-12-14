@@ -1,7 +1,8 @@
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { AvailabilityTarget } from '../../app/SettingsHub';
 import { WindowRule, addDays, clock, today, uid } from '../../domain/model';
+
+export type AvailabilityTarget = 'study' | 'busy' | 'class' | 'exception' | 'meals';
 import { validateSettings } from '../../domain/planning';
 import { Empty, Field, Props, useDraft, weekdays } from '../common';
 import { ScheduleReview } from '../SetupImpact';

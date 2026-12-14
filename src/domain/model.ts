@@ -254,7 +254,7 @@ export interface AppState {
   settingsUpdatedAt?: string;
   theme?: 'mint' | 'sky' | 'lime';
   appearance?: 'light' | 'dark' | 'system';
-  /** Look of the app: the plain Fresh UI (default) or the game UI with its rewards. Display only. */
+  /** Legacy display field kept for reading/backup compatibility with retired Game UI saves. */
   uiStyle?: 'fresh' | 'game';
   /** Base text size: standard (14px) or large (16px). Display only. */
   textScale?: 'standard' | 'large';

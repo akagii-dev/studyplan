@@ -20,13 +20,11 @@ function toastRoot() {
 
 const tones = {
   error: {
-    fresh: 'liquid-glass rounded-[14px] bg-glass text-ink [box-shadow:var(--dusk-pane-shadow)]',
-    game: 'border-s-8 border-error-line bg-error-bg font-bold text-on-error-bg',
+    className: 'liquid-glass rounded-[14px] bg-glass text-ink [box-shadow:var(--dusk-pane-shadow)]',
     dot: 'bg-error',
   },
   warning: {
-    fresh: 'liquid-glass rounded-[14px] bg-glass text-ink [box-shadow:var(--dusk-pane-shadow)]',
-    game: 'border-s-8 border-warning-line bg-warning-bg font-bold text-ink',
+    className: 'liquid-glass rounded-[14px] bg-glass text-ink [box-shadow:var(--dusk-pane-shadow)]',
     dot: 'bg-warning',
   },
 };
@@ -37,14 +35,12 @@ const tones = {
  */
 export function Toast({
   tone,
-  game = false,
   className = '',
   children,
   action,
   onDismiss,
 }: {
   tone: 'error' | 'warning';
-  game?: boolean;
   className?: string;
   children: ReactNode;
   action?: ReactNode;
@@ -81,7 +77,7 @@ export function Toast({
         fading
           ? 'opacity-0 transition-opacity duration-[2500ms] ease-out'
           : 'opacity-100 transition-opacity duration-150 ease-out'
-      } ${spec[game ? 'game' : 'fresh']} ${className}`}
+      } ${spec.className} ${className}`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -89,7 +85,7 @@ export function Toast({
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
       }}
     >
-      {!game && <span aria-hidden="true" className={`mt-1.5 inline-block size-2 shrink-0 rounded-full ${spec.dot}`} />}
+      <span aria-hidden="true" className={`mt-1.5 inline-block size-2 shrink-0 rounded-full ${spec.dot}`} />
       <div className="grid min-w-0 flex-1 gap-1.5 [color:inherit]">
         <span className="wrap-anywhere whitespace-pre-line">{children}</span>
         {action}
@@ -97,11 +93,10 @@ export function Toast({
       <button
         type="button"
         aria-label="閉じる"
-        className="inline-flex size-7 min-h-0 shrink-0 items-center justify-center rounded-pill border-0 bg-transparent p-0 text-muted hover:enabled:bg-soft hover:enabled:text-ink game:size-auto game:min-h-8 game:rounded-none game:border game:border-current/35 game:px-2 game:py-1 game:text-[12px] game:[color:inherit]"
+        className="inline-flex size-7 min-h-0 shrink-0 items-center justify-center rounded-pill border-0 bg-transparent p-0 text-muted hover:enabled:bg-soft hover:enabled:text-ink"
         onClick={onDismiss}
       >
-        <X size={14} strokeWidth={1.75} aria-hidden="true" className="game:hidden" />
-        <span className="hidden game:inline">閉じる</span>
+        <X size={14} strokeWidth={1.75} aria-hidden="true" />
       </button>
     </div>,
     toastRoot(),

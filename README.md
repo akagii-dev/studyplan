@@ -22,7 +22,7 @@
 
 [最新版 v2.13.0](https://github.com/akagii-dev/studyplan/releases/tag/v2.13.0)のインストーラー `StudyPlan-2.13.0-setup.exe` をダウンロードして実行し、画面の案内に沿ってインストールしてください。管理者権限は不要で、スタートメニューから起動できます。Windows + Microsoft Edge WebView2 Runtimeが必要です。外部アカウントは通常不要です（Windowsデスクトップ版のカレンダー画面から任意でGoogleカレンダー専用サブカレンダーへの片方向同期も設定でき、未設定・未操作時は外部通信を行いません）。
 
-設定の「表示」では画面スタイル（Fresh-UI／ゲームUI）・表示モード（ダーク／ライト／システム）・文字サイズ（標準14px／大きめ16px）を選べ、その場で表示プレビューを確認できます。
+設定の「表示」では表示モード（ダーク／ライト／システム）・文字サイズ（標準14px／大きめ16px）・コントラスト・ガラスの不透明度を選べ、その場で表示プレビューを確認できます。
 
 データの保存先は通常 `%APPDATA%\jp.local.studyplan\studyplan.sqlite3`。開発用テストデータは別フォルダーに分離します。保存中にウィンドウを閉じた場合は、最後の入力の保存を待ってから終了します。保存に失敗した場合は終了を中止して知らせます。強制終了や電源断はこの待機の対象外です。
 
@@ -117,4 +117,4 @@ SQLiteの保存データ、`.studyplan.json` バックアップ、`.env`、実�
 
 ## 使用している書体
 
-見出しなどの表示用に [Montserrat](https://github.com/JulietaUla/Montserrat)（Copyright 2011 The Montserrat Project Authors）と [Zen Kaku Gothic New](https://github.com/googlefonts/zen-kakugothic)（Copyright 2022 The Zen Project Authors）をアプリに同梱しています。どちらも SIL Open Font License 1.1 です。
+見出しや画面表示用に [Wix Madefor Display / Wix Madefor Text](https://github.com/wix/wixmadefor/)（Copyright 2021 The Wix Madefor Project Authors、SIL Open Font License 1.1）をアプリに同梱しています。

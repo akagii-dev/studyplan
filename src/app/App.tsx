@@ -1,17 +1,16 @@
 import { clearRecordMemory, createRecordMemory, deleteRecordInput, StudyRecordMemory } from '../hooks/useStudyRecord';
-import { RecordTarget } from '../components/TodayRecorder';
+import { RecordTarget, TodayWorkspace } from '../fresh/TodayWorkspace';
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Calendar } from '../components/Calendar';
 import { CommuteSettings } from '../components/CommuteSettings';
 import { GuidedSetup } from '../components/guided-setup/GuidedSetup';
 import { Addition, beginAddition } from '../components/guided-setup/model';
 import { Meals } from '../components/Meals';
 import { NumericDraftProvider } from '../components/NumberInput';
-import { History, Progress } from '../components/Progress';
+import { Progress } from '../components/Progress';
 import { RegistrationStatus } from '../components/RegistrationStatus';
 import { Replan } from '../components/Replan';
 import { SaveRecovery, saveOverlay } from '../components/SaveRecovery';
-import { Availability } from '../components/setup/Availability';
+import { Availability, AvailabilityTarget } from '../components/setup/Availability';
 import { Exams } from '../components/setup/Exams';
 import { Buffer, Focus } from '../components/setup/Focus';
 import { Materials } from '../components/setup/Materials';
@@ -24,19 +23,12 @@ import { currentPlanReconciliation, currentProgressAdjustment } from '../domain/
 import { requirePlanningInputs } from '../domain/setupIssues';
 import { usePersistentAppState } from '../hooks/usePersistentAppState';
 import { runBusyTask, useBusyTask } from '../hooks/busyTask';
-import { AppShell } from './AppShell';
-import { Dashboard } from './Dashboard';
-// 週間予定（復活時はコメント解除）:
-// import { Future, type FutureSelection } from './Future';
-import { AvailabilityTarget, SettingsHub } from './SettingsHub';
 import { Page, pageNames } from './navigation';
-import { UiStyleProvider } from './uiStyle';
 import { Warning } from '../components/common';
 import { DuskShell } from '../fresh/DuskShell';
-import { TodayWorkspace } from '../fresh/TodayWorkspace';
 import { TodaySchedulePage } from '../fresh/TodaySchedulePage';
 // 週間予定（復活時はコメント解除）:
-// import { FutureWorkspace } from '../fresh/FutureWorkspace';
+// import { FutureWorkspace, type FutureSelection } from '../fresh/FutureWorkspace';
 import { CalendarWorkspace } from '../fresh/CalendarWorkspace';
 import { HistoryWorkspace } from '../fresh/HistoryWorkspace';
 import { SettingsWorkspace } from '../fresh/SettingsWorkspace';
@@ -102,7 +94,7 @@ function CloseSyncErrorDialog({
     <dialog
       ref={dialogRef}
       aria-label="終了時の同期に失敗しました"
-      className="fixed inset-0 m-auto w-[min(30rem,calc(100vw-32px))] rounded-card border-0 bg-surface p-0 text-ink [box-shadow:var(--shadow-dialog)] backdrop:bg-backdrop game:rounded-none game:border-2 game:border-ink game:shadow-[8px_8px_0_var(--ink)]"
+      className="fixed inset-0 m-auto w-[min(30rem,calc(100vw-32px))] rounded-card border-0 bg-surface p-0 text-ink [box-shadow:var(--shadow-dialog)] backdrop:bg-backdrop"
       onCancel={(event) => {
         event.preventDefault();
         onDismiss();
@@ -199,7 +191,7 @@ export default function App() {
     const selector = settingsInputTarget === 'exam' || settingsInputTarget === 'material'
       ? `[data-settings-edit="${settingsInputTarget}"]`
       : '.guided-setup input:not([type="hidden"]), .guided-setup select';
-    // AppShell moves focus to the heading first; the requested input wins in the same frame.
+    // DuskShell moves focus to the heading first; the requested input wins in the same frame.
     const frame = requestAnimationFrame(() => {
       const target = document.querySelector<HTMLElement>(selector);
       target?.focus({ preventScroll: true });
@@ -363,19 +355,16 @@ export default function App() {
   const numericScope = ['setup', 'addExam', 'addMaterial'].includes(page)
     ? `${page}/${guided?.step ?? 'exam.name'}/${guided?.roundIndex ?? 0}/${guided?.material?.id ?? ''}/${guided?.exam?.id ?? ''}`
     : `${page}/${(state.draft.material as { id?: string })?.id ?? ''}/${(state.draft.exam as { id?: string })?.id ?? ''}`;
-  const isGame = state.uiStyle === 'game';
-  const Shell = isGame ? AppShell : DuskShell;
-  const subpageHeading = !isGame && !['dashboard', 'today', 'future', 'calendar', 'history', 'settings'].includes(page) && (
+  const subpageHeading = !['dashboard', 'today', 'future', 'calendar', 'history', 'settings'].includes(page) && (
     <h1 tabIndex={-1} className="mb-6">
       {pageNames[page]}
     </h1>
   );
-  const wrapSubpage = (content: ReactNode) =>
-    isGame ? content : (
-      <div className="dusk-pane liquid-glass rounded-[22px] bg-surface p-7 [box-shadow:var(--dusk-pane-shadow)] max-[520px]:p-5">
-        {content}
-      </div>
-    );
+  const wrapSubpage = (content: ReactNode) => (
+    <div className="dusk-pane liquid-glass rounded-[22px] bg-surface p-7 [box-shadow:var(--dusk-pane-shadow)] max-[520px]:p-5">
+      {content}
+    </div>
+  );
   return (
     <>
       {recovery && !closing && !restoring && (
@@ -419,8 +408,7 @@ export default function App() {
           onDismiss={dismissCloseSyncError}
         />
       )}
-        <UiStyleProvider style={isGame ? 'game' : 'fresh'} update={update}>
-        <Shell
+        <DuskShell
           {...props}
           page={page}
           setPage={setPage}
@@ -454,12 +442,12 @@ export default function App() {
           {['dashboard', 'today', 'future', 'calendar', 'replan'].includes(page) &&
             stalePlan(state.plan, state.settings) && (
               <section
-                className="stale-plan-notice my-3 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-soft/65 px-4 py-2.5 text-[13px] text-ink game:rounded-none game:border-s-[4px] game:border-s-warning game:bg-warning-bg"
+                className="stale-plan-notice my-3 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-soft/65 px-4 py-2.5 text-[13px] text-ink"
                 aria-label="変更が計画に未反映です"
                 role="status"
               >
                 <span className="flex min-w-0 items-center gap-2 font-medium">
-                  <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-warning game:hidden" />
+                  <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-warning" />
                   <span>変更が計画に未反映です</span>
                 </span>
                 {page !== 'replan' && (
@@ -473,63 +461,35 @@ export default function App() {
           <NumericDraftProvider key={reloadEpoch} state={state} update={update} scope={numericScope}>
             {page === 'dashboard' && (
               <div className={pageFade}>
-                {isGame ? (
-                  <Dashboard {...props} navigate={setPage} onReview={reviewAdjustment} recordTarget={recordTarget} onRecord={onRecord} />
-                ) : (
-                  <TodayWorkspace {...props} navigate={setPage} onReview={reviewAdjustment} recordTarget={recordTarget} onRecord={onRecord} />
-                )}
+                <TodayWorkspace {...props} navigate={setPage} onReview={reviewAdjustment} recordTarget={recordTarget} onRecord={onRecord} />
               </div>
             )}{' '}
             {/* 週間予定（復活時はコメント解除）:
             {page === 'future' && (
               <div className={pageFade}>
-                {isGame ? (
-                  <Future {...props} onRestart={restartPlan} adjustmentNotice={!!reconciliationNotice && reconciliation?.status === 'applied' && !saving && !error && !recovery} selection={futureSelection} onWeekChange={(from) => setFutureSelection({ from, selectedOn: today() })} onCalendar={(date, revealDay = !!date) => { if (revealDay || !calendarVisited.current) setCalendarDate(date ?? today()); calendarVisited.current = true; if (revealDay) { setCalendarView('month'); setCalendarFilter('all'); } setCalendarRevealDay(revealDay); setPage('calendar'); }} onProposal={() => setPage('replan')} />
-                ) : (
-                  <FutureWorkspace {...props} onRestart={restartPlan} adjustmentNotice={!!reconciliationNotice && reconciliation?.status === 'applied' && !saving && !error && !recovery} selection={futureSelection} onWeekChange={(from) => setFutureSelection({ from, selectedOn: today() })} onCalendar={(date, revealDay = !!date) => { if (revealDay || !calendarVisited.current) setCalendarDate(date ?? today()); calendarVisited.current = true; if (revealDay) { setCalendarView('month'); setCalendarFilter('all'); } setCalendarRevealDay(revealDay); setPage('calendar'); }} onProposal={() => setPage('replan')} />
-                )}
+                <FutureWorkspace {...props} onRestart={restartPlan} adjustmentNotice={!!reconciliationNotice && reconciliation?.status === 'applied' && !saving && !error && !recovery} selection={futureSelection} onWeekChange={(from) => setFutureSelection({ from, selectedOn: today() })} onCalendar={(date, revealDay = !!date) => { if (revealDay || !calendarVisited.current) setCalendarDate(date ?? today()); calendarVisited.current = true; if (revealDay) { setCalendarView('month'); setCalendarFilter('all'); } setCalendarRevealDay(revealDay); setPage('calendar'); }} onProposal={() => setPage('replan')} />
               </div>
             )}
             */}
             {(page === 'settings' || originStack.current.some((entry) => entry.page === 'settings')) && (
               <div hidden={page !== 'settings'} className={page === 'settings' ? pageFade : undefined}>
-                {isGame ? (
-                  <SettingsHub
-                    {...props}
-                    navigate={(destination) =>
-                      destination === 'availability' ? openAvailability('study') : setPage(destination)
-                    }
-                    addExam={() => {
-                      setSettingsInputTarget('addExam');
-                      addItem('addExam');
-                    }}
-                    addMaterial={() => {
-                      setSettingsInputTarget('addMaterial');
-                      addItem('addMaterial');
-                    }}
-                    editItem={editSettingItem}
-                    openAvailability={openAvailability}
-                    generate={generate}
-                  />
-                ) : (
-                  <SettingsWorkspace
-                    {...props}
-                    navigate={(destination) =>
-                      destination === 'availability' ? openAvailability('study') : setPage(destination)
-                    }
-                    addExam={() => {
-                      setSettingsInputTarget('addExam');
-                      addItem('addExam');
-                    }}
-                    addMaterial={() => {
-                      setSettingsInputTarget('addMaterial');
-                      addItem('addMaterial');
-                    }}
-                    editItem={editSettingItem}
-                    openAvailability={openAvailability}
-                    generate={generate}
-                  />
-                )}
+                <SettingsWorkspace
+                  {...props}
+                  navigate={(destination) =>
+                    destination === 'availability' ? openAvailability('study') : setPage(destination)
+                  }
+                  addExam={() => {
+                    setSettingsInputTarget('addExam');
+                    addItem('addExam');
+                  }}
+                  addMaterial={() => {
+                    setSettingsInputTarget('addMaterial');
+                    addItem('addMaterial');
+                  }}
+                  editItem={editSettingItem}
+                  openAvailability={openAvailability}
+                  generate={generate}
+                />
               </div>
             )}
             {page === 'setup' &&
@@ -599,68 +559,33 @@ export default function App() {
               )}{' '}
             {page === 'today' && (
               <div className={pageFade}>
-                {isGame ? (
-                  <Calendar
-                    {...props}
-                    todayOnly
-                    initialDate={today()}
-                    onRecord={onRecord}
-                    onReplan={() => setPage('replan')}
-                  />
-                ) : (
-                  <TodaySchedulePage state={state} onRecord={onRecord} />
-                )}
+                <TodaySchedulePage state={state} onRecord={onRecord} />
               </div>
             )}
             {(page === 'future' || page === 'calendar') && (
               <div className={pageFade}>
-                {isGame ? (
-                  <Calendar
-                    {...props}
-                    onRestart={restartPlan}
-                    adjustmentNotice={
-                      !!reconciliationNotice &&
-                      reconciliation?.status === 'applied' &&
-                      !saving &&
-                      !error &&
-                      !recovery
-                    }
-                    onProposal={() => setPage('replan')}
-                    initialDate={calendarDate}
-                    initialView={calendarView}
-                    onViewChange={setCalendarView}
-                    initialFilter={calendarFilter}
-                    onFilterChange={setCalendarFilter}
-                    revealDay={calendarRevealDay}
-                    onDetailChange={setCalendarRevealDay}
-                    onDateChange={setCalendarDate}
-                    onRecord={onRecord}
-                    onReplan={() => setPage('replan')}
-                  />
-                ) : (
-                  <CalendarWorkspace
-                    {...props}
-                    onRestart={restartPlan}
-                    adjustmentNotice={
-                      !!reconciliationNotice &&
-                      reconciliation?.status === 'applied' &&
-                      !saving &&
-                      !error &&
-                      !recovery
-                    }
-                    onProposal={() => setPage('replan')}
-                    initialDate={calendarDate}
-                    initialView={calendarView}
-                    onViewChange={setCalendarView}
-                    initialFilter={calendarFilter}
-                    onFilterChange={setCalendarFilter}
-                    revealDay={calendarRevealDay}
-                    onDetailChange={setCalendarRevealDay}
-                    onDateChange={setCalendarDate}
-                    onRecord={onRecord}
-                    onReplan={() => setPage('replan')}
-                  />
-                )}
+                <CalendarWorkspace
+                  {...props}
+                  onRestart={restartPlan}
+                  adjustmentNotice={
+                    !!reconciliationNotice &&
+                    reconciliation?.status === 'applied' &&
+                    !saving &&
+                    !error &&
+                    !recovery
+                  }
+                  onProposal={() => setPage('replan')}
+                  initialDate={calendarDate}
+                  initialView={calendarView}
+                  onViewChange={setCalendarView}
+                  initialFilter={calendarFilter}
+                  onFilterChange={setCalendarFilter}
+                  revealDay={calendarRevealDay}
+                  onDetailChange={setCalendarRevealDay}
+                  onDateChange={setCalendarDate}
+                  onRecord={onRecord}
+                  onReplan={() => setPage('replan')}
+                />
               </div>
             )}{' '}
             {page === 'commute' &&
@@ -675,19 +600,11 @@ export default function App() {
               )}{' '}
             {page === 'history' && (
               <div className={pageFade}>
-                {isGame ? (
-                  <History
-                    {...props}
-                    onReplan={replanOrFuture}
-                    onRecordPast={() => setPage('progress')}
-                  />
-                ) : (
-                  <HistoryWorkspace
-                    {...props}
-                    onReplan={replanOrFuture}
-                    onRecordPast={() => setPage('progress')}
-                  />
-                )}
+                <HistoryWorkspace
+                  {...props}
+                  onReplan={replanOrFuture}
+                  onRecordPast={() => setPage('progress')}
+                />
               </div>
             )}{' '}
             {page === 'backup' &&
@@ -717,8 +634,7 @@ export default function App() {
             )}
           </NumericDraftProvider>
           </StudyRecordMemory.Provider>
-        </Shell>
-        </UiStyleProvider>
+        </DuskShell>
         <BusyIndicator />
     </>
   );

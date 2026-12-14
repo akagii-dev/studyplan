@@ -16,7 +16,7 @@ export const wizardOptions =
 
 /** The box that repeats the answers before they are saved (borderless recessed well in Dusk). */
 export const answerSummary =
-  'mb-[22px] rounded-control bg-soft px-6 py-[21px] game:rounded-none game:border game:border-line [&_.row]:px-0 [&_.row]:py-[9px] [&_.row]:text-[13px] [&_h3]:text-[17px] [&_input]:max-w-[155px] [&_input]:p-[7px] [&_p]:mx-0 [&_p]:my-2 [&_p]:text-[13px]';
+  'mb-[22px] rounded-control bg-soft px-6 py-[21px] [&_.row]:px-0 [&_.row]:py-[9px] [&_.row]:text-[13px] [&_h3]:text-[17px] [&_input]:max-w-[155px] [&_input]:p-[7px] [&_p]:mx-0 [&_p]:my-2 [&_p]:text-[13px]';
 
 /** One guided question: title, answer and footer stacked to fill the card. */
 export const questionCard =
@@ -57,7 +57,7 @@ export const statusBox = `rounded-card border border-line bg-surface p-[1.2rem] 
 export const timetableGrid =
   'timetable mx-0 mt-[15px] mb-[25px] grid items-center text-center @max-[680px]:overflow-x-auto [&>b]:text-[12px] [&>b]:font-medium [&>b]:text-muted [&>div:first-child]:text-[12px] [&>div:first-child]:text-muted';
 export const timetableRow =
-  'timetable-row contents [&>button]:h-[45px] [&>button]:rounded-control [&>button]:bg-surface [&>button]:text-muted [&>button.class-selected]:border-2 [&>button.class-selected]:border-[var(--busy-border)] [&>button.class-selected]:bg-[var(--busy-bg)] [&>button.class-selected]:text-[var(--busy-ink)] [&>button.class-selected_small]:block [&>button.class-selected_small]:text-[12px] [&>button.class-selected_small]:text-[var(--busy-muted)] [&>button:hover:enabled]:border-ink [&>button:hover:enabled]:bg-soft game:[&>button.class-selected]:border-ink game:[&>button.class-selected]:bg-accent game:[&>button.class-selected]:text-on-accent game:[&>button.class-selected]:shadow-[2px_2px_0_var(--ink)] game:[&>button.class-selected_small]:text-on-accent/90 game:[&>button.class-selected:hover:enabled]:bg-accent-hover game:[&>button.class-selected:hover:enabled]:text-on-accent [&>label]:flex [&>label]:items-center [&>label]:gap-2 [&>label]:text-[12px] [&>label]:whitespace-nowrap [&>label_input]:px-1.5 [&>label_input]:py-[7px]';
+  'timetable-row contents [&>button]:h-[45px] [&>button]:rounded-control [&>button]:bg-surface [&>button]:text-muted [&>button.class-selected]:border-2 [&>button.class-selected]:border-[var(--busy-border)] [&>button.class-selected]:bg-[var(--busy-bg)] [&>button.class-selected]:text-[var(--busy-ink)] [&>button.class-selected_small]:block [&>button.class-selected_small]:text-[12px] [&>button.class-selected_small]:text-[var(--busy-muted)] [&>button:hover:enabled]:border-ink [&>button:hover:enabled]:bg-soft [&>label]:flex [&>label]:items-center [&>label]:gap-2 [&>label]:text-[12px] [&>label]:whitespace-nowrap [&>label_input]:px-1.5 [&>label_input]:py-[7px]';
 
 /** Tinted exam background surfaces for calendar items using `--exam-color` while preserving strong contrast. */
 export const examSurface =
@@ -67,13 +67,13 @@ export const examSurfaceHover =
 
 /** A calm Dusk notice: pane surface, small status dot, ink title and the fixing action at the end. */
 export const notice =
-  'liquid-glass flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[16px] bg-surface px-4 py-3 text-[13px] text-ink wrap-anywhere [box-shadow:var(--dusk-pane-shadow)] game:rounded-none game:border-2 game:border-warning-line game:bg-warning-bg game:text-warning game:shadow-[6px_6px_0_var(--accent)]';
+  'liquid-glass flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[16px] bg-surface px-4 py-3 text-[13px] text-ink wrap-anywhere [box-shadow:var(--dusk-pane-shadow)]';
 
 /** The notice title with its status dot; pair with `noticeDot` and a tone color such as `bg-warning`. */
 export const noticeTitle =
-  'm-0 flex min-w-0 flex-1 basis-[16rem] items-center gap-2.5 text-[14px] font-semibold text-ink game:[color:inherit]';
-export const noticeDot = 'inline-block size-2 shrink-0 rounded-full game:hidden';
+  'm-0 flex min-w-0 flex-1 basis-[16rem] items-center gap-2.5 text-[14px] font-semibold text-ink';
+export const noticeDot = 'inline-block size-2 shrink-0 rounded-full';
 
 /** Detail under a notice title: full width when it holds text, otherwise the actions sit at the end. */
 export const noticeBody =
-  'flex min-w-0 flex-wrap items-center gap-2 text-muted has-[:is(p,ul,ol,b,small,div)]:basis-full [&_li]:text-[13px] [&_p]:m-0 [&_p]:text-[13px] [&_p]:[color:inherit] game:[color:inherit]';
+  'flex min-w-0 flex-wrap items-center gap-2 text-muted has-[:is(p,ul,ol,b,small,div)]:basis-full [&_li]:text-[13px] [&_p]:m-0 [&_p]:text-[13px] [&_p]:[color:inherit]';

@@ -24,8 +24,7 @@ import {
 } from '../domain/setupIssues';
 import { demoMode } from '../runtime';
 import { Page } from '../app/navigation';
-import type { AvailabilityTarget } from '../app/SettingsHub';
-import { useUiSwitch } from '../app/uiStyle';
+import type { AvailabilityTarget } from '../components/setup/Availability';
 
 const rowClass = (error = false) =>
   `grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3.5 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-2 ${
@@ -49,7 +48,6 @@ export function SettingsWorkspace({
   openAvailability: (target: AvailabilityTarget, windowId?: string) => void;
   generate: () => void;
 }) {
-  const ui = useUiSwitch();
   const [attempted, setAttempted] = useState(false);
   const savedContrast = clampUiContrast(state.uiContrast);
   const savedGlass = clampGlassOpacity(state.glassOpacity);
@@ -463,20 +461,7 @@ export function SettingsWorkspace({
 
           <section className="mt-7 border-t border-line pt-6" aria-label="表示">
             <h2 className="mb-4 text-[18px]">表示</h2>
-            <div className="grid grid-cols-3 gap-4 max-[680px]:grid-cols-1 [&_label]:grid [&_label]:gap-1.5 [&_label]:text-[13px] [&_label]:font-medium [&_label]:text-muted">
-              <label>
-                画面のスタイル
-                <select
-                  data-ui-style-select="true"
-                  value={ui.game ? 'game' : 'fresh'}
-                  onChange={(event) =>
-                    void ui.switchUi(event.target.value as 'fresh' | 'game').catch(() => {})
-                  }
-                >
-                  <option value="fresh">Fresh-UI（Dusk）</option>
-                  <option value="game">ゲームUI</option>
-                </select>
-              </label>
+            <div className="grid grid-cols-2 gap-4 max-[680px]:grid-cols-1 [&_label]:grid [&_label]:gap-1.5 [&_label]:text-[13px] [&_label]:font-medium [&_label]:text-muted">
               <label>
                 表示モード
                 <select

@@ -8,7 +8,7 @@ import { remainingWork } from '../src/domain/remainingWork';
 import { progressView } from '../src/domain/progressView';
 import { recordAndAdjust, reconcilePlanning } from '../src/domain/progressAdjustment';
 import { sundayUnlocks, weekProgress } from '../src/domain/screenTime';
-import { Future } from '../src/app/Future';
+import { FutureWorkspace } from '../src/fresh/FutureWorkspace';
 import { Calendar } from '../src/components/Calendar';
 import { adjustmentContext, adjustmentFixture, adjustmentReport, legacyRestartFixture } from './fixtures/adjustment';
 
@@ -37,7 +37,7 @@ it('旧形式から仕切り直すと過去予定は通常表示から外れ、�
   vi.useFakeTimers();
   vi.setSystemTime(new Date(context.timestamp));
   try {
-    const future = renderToStaticMarkup(createElement(Future, { state, update: async()=>{}, initialWeek: addDays(unreported,-6), onCalendar:()=>{}, onProposal:()=>{} }));
+    const future = renderToStaticMarkup(createElement(FutureWorkspace, { state, update: async()=>{}, initialWeek: addDays(unreported,-6), onCalendar:()=>{}, onProposal:()=>{} }));
     expect(future).not.toContain('class="future-day"');
     {
       const html = renderToStaticMarkup(createElement(Calendar, {

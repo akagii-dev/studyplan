@@ -272,36 +272,3 @@ test('Googleカレンダー同期ダイアログは設定→同期→確認を�
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
 });
-
-test('ゲームUI（ライト／ダーク）でもGoogleカレンダー同期ダイアログがコントラストと操作性を保つ', async ({
-  page,
-}) => {
-  const state = progressContractFixture();
-  state.uiStyle = 'game';
-  await seedDesktopCalendarMock(page, state, { hasClientSecret: true, hasToken: true });
-
-  await page.getByRole('button', { name: 'Googleカレンダー', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Googleカレンダー同期' });
-  await expect(dialog).toBeVisible();
-
-  await dialog.getByRole('button', { name: '今すぐ同期', exact: true }).click();
-  await expect(dialog.getByRole('status')).toContainText('同期しました');
-  await dialog.locator('summary', { hasText: '同期する予定を確認' }).click();
-  await dialog.locator('summary', { hasText: '詳細設定・アカウント' }).click();
-  await expect(dialog.locator('button.primary')).toHaveCount(1);
-
-  for (const appearance of ['light', 'dark']) {
-    await page.evaluate((mode) => {
-      document.documentElement.dataset.appearance = mode;
-    }, appearance);
-    await page.waitForTimeout(100);
-    expect(
-      (
-        await new AxeBuilder({ page })
-          .include('dialog')
-          .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-          .analyze()
-      ).violations,
-    ).toEqual([]);
-  }
-});

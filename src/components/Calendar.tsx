@@ -1,4 +1,3 @@
-import { useGameUi } from '../app/uiStyle';
 import { progressView } from '../domain/progressView';
 import { useState, useEffect, useLayoutEffect, useRef, useId, type CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight, CalendarDays, RefreshCw, Settings } from 'lucide-react';
@@ -14,12 +13,10 @@ import {
 import { datesBetween } from '../domain/planner/intervals';
 import { blockingEvents, overlapsBusy } from '../domain/planAudit';
 import { moveCalendarDate, startOfWeek, shortDayLabel } from '../domain/calendar';
-import { todayScheduleItems } from '../domain/nowSchedule';
 import { usePlanningClock } from '../hooks/usePlanningClock';
 import { CalendarQuantityDetails } from './CalendarQuantity';
 import { calendarDisplayQuantity, materialUnit } from '../domain/calendarQuantity';
 import { CalendarDaySummary } from './CalendarDaySummary';
-import { TodayTimeline } from './TodayTimeline';
 import { Empty, Field, Props, duration, weekdays, /* ScheduleViewSwitch, */ ProgressValue, Warning } from './common';
 import { PlanRestartDisclosure, PlanStatusStrip } from './PlanRestartDisclosure';
 import { StudyCoverageNotice } from './SetupImpact';
@@ -44,7 +41,6 @@ export function Calendar({
   onRestart,
   adjustmentNotice = false,
   onProposal,
-  todayOnly = false,
   initialDate = today(),
   onDateChange,
   revealDay = false,
@@ -60,7 +56,6 @@ export function Calendar({
   onRestart?: (from: string) => Promise<void>;
   adjustmentNotice?: boolean;
   onProposal?: () => void;
-  todayOnly?: boolean;
   initialDate?: string;
   onDateChange?: (date: string) => void;
   revealDay?: boolean;
@@ -70,8 +65,7 @@ export function Calendar({
   initialFilter?: string;
   onFilterChange?: (filter: string) => void;
 }) {
-  const game = useGameUi();
-  const { date: clockDate, minute } = usePlanningClock();
+  const { date: clockDate } = usePlanningClock();
   const [view, setView] = useState<'month' | 'week'>(initialView === 'week' ? 'week' : 'month');
   useEffect(() => {
     onViewChange?.(view);
@@ -194,13 +188,12 @@ export function Calendar({
     const overlaps = overlapsBusy(state.settings, s);
     // With the planned time shown, the quantity ("未報告 · 6問" etc.) sits right under it.
     const quantityUnderTime = level === 'detailed' && s.kind === 'study' && !!progress;
-    const frameClass = game
-      ? 'border-2 border-ink shadow-[4px_4px_0_var(--ink)]'
-      : 'rounded-card border border-[color-mix(in_srgb,var(--exam-color,var(--accent))_28%,var(--border))]';
+    const frameClass =
+      'rounded-card border border-[color-mix(in_srgb,var(--exam-color,var(--accent))_28%,var(--border))]';
     return (
       <div
         key={s.id}
-        className={`session-detail density-${level} ${todayOnly ? 'my-[18px]' : 'my-[15px]'} ${examSurface} ${frameClass} px-[11px] py-2.5`}
+        className={`session-detail density-${level} my-[15px] ${examSurface} ${frameClass} px-[11px] py-2.5`}
         style={{ '--exam-color': e?.color } as CSSProperties}
       >
         {level !== 'compact' && (
@@ -278,7 +271,7 @@ export function Calendar({
       x.session ? (
         detail(x.session, level)
       ) : (
-        <div className={`busy-event rounded-card bg-[var(--busy-bg)] text-[12px] text-[var(--busy-ink)] ${todayOnly ? 'my-[18px] p-2' : 'mb-4 p-3'}`} key={x.id}>
+        <div className="busy-event mb-4 rounded-card bg-[var(--busy-bg)] p-3 text-[12px] text-[var(--busy-ink)]" key={x.id}>
           <b>
             {x.busy!.kind === 'class'
               ? '授業：' + (x.busy!.name.trim() || '大学の授業')
@@ -293,51 +286,12 @@ export function Calendar({
         </div>
       ),
     );
-  if (todayOnly) {
-    const date = clockDate;
-    const study = all.filter((x) => x.date === date);
-    const todayItems = todayScheduleItems(state, date);
-
-    return (
-      <>
-        <section className="card today-schedule game:max-w-[900px]" aria-label="今日の予定一覧">
-          <h2>
-            {date}（{weekdays[weekday(date)]}）
-          </h2>
-          <p className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
-            <span>勉強 {study.reduce((n, x) => n + x.count, 0)}問</span>
-            <span>{duration(study.reduce((n, x) => n + x.end - x.start, 0))}</span>
-            <span>大学の授業 {blockingEvents(state.settings, date).filter((x) => x.kind === 'class').length}件</span>
-          </p>
-          {todayItems.length ? (
-            <div className="mt-4">
-              <TodayTimeline state={state} date={date} minute={minute} onRecord={onRecord} />
-            </div>
-          ) : (
-            <Empty>今日の勉強・大学の予定はありません。</Empty>
-          )}
-          <h3 className="mt-6">今日の学習実績</h3>
-          {state.records
-            .filter((r) => !r.cancelled && r.date === date)
-            .map((r) => (
-              <p key={r.id}>
-                {state.settings.materials.find((m) => m.id === r.materialId)?.name} · {r.round + 1}
-                周目：＋{r.count}問
-              </p>
-            ))}
-          {!state.records.some((r) => !r.cancelled && r.date === date) && (
-            <p className="hint">まだ報告はありません。</p>
-          )}
-        </section>
-      </>
-    );
-  }
   const closeDay = () => {
     setShowDay(false);
     calendarRef.current?.querySelector<HTMLButtonElement>('.date-number[aria-pressed="true"]')?.focus({ preventScroll: true });
   };
   const selectedDayPanel = showDay && (
-    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-[22px] border-0 bg-surface p-4 [box-shadow:var(--dusk-pane-shadow),var(--shadow-dialog)] bottom-20 right-4 z-30 h-max max-h-[min(48dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))] liquid-glass game:rounded-none game:border-2 game:border-ink game:bg-surface" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
+    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-[22px] border-0 bg-surface p-4 [box-shadow:var(--dusk-pane-shadow),var(--shadow-dialog)] bottom-20 right-4 z-30 h-max max-h-[min(48dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))] liquid-glass" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
       <div className={panelHeading}>
       <button
         className={panelClose}
@@ -367,7 +321,7 @@ export function Calendar({
   );
   return (
     <>
-      <div className={`calendar-toolbar schedule-toolbar m-0 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 [&>*]:min-w-0 ${game ? 'mb-1 max-w-[900px]' : 'mb-5 border-b border-line pb-3.5'}`}>
+      <div className="calendar-toolbar schedule-toolbar m-0 mb-5 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-line pb-3.5 [&>*]:min-w-0">
         <div className="calendar-period flex flex-wrap items-center gap-1">
           <button type="button" aria-label="前の期間" className={`${periodButton} px-2.5 py-[7px] text-[12px]`} onClick={() => jump(-1)}>
             <ChevronLeft size={20} strokeWidth={1.75} aria-hidden />
@@ -379,10 +333,9 @@ export function Calendar({
             <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </button>
           <div className="calendar-today-actions flex flex-wrap items-center gap-1.5">
-            <button type="button" className={`future-today ${game ? `${periodButton} px-3.5 py-2.5 text-[.875rem] font-display font-black italic` : 'min-h-11 rounded-pill border border-control bg-transparent px-4 py-2 text-[14px] font-medium text-ink'}`}
-              aria-label={game ? '今日' : undefined}
+            <button type="button" className="future-today min-h-11 rounded-pill border border-control bg-transparent px-4 py-2 text-[14px] font-medium text-ink"
               onClick={() => { setShowDay(false); setSelected(today()); }}>
-              {game ? <span lang="en">TODAY</span> : '今日'}
+              今日
             </button>
             <button type="button" ref={settingsButtonRef} className={`calendar-settings-toggle ${periodButton} px-2.5 py-[7px] text-[12px]`}
               aria-label="カレンダーの表示設定" aria-haspopup="dialog"
@@ -399,15 +352,11 @@ export function Calendar({
               }}>
               <Settings size={20} strokeWidth={1.75} aria-hidden />
             </button>
-            {desktopGoogleCalendarAvailable() && !todayOnly && (
+            {desktopGoogleCalendarAvailable() && (
               <button
                 ref={syncButtonRef}
                 type="button"
-                className={`calendar-gcal-toggle ${
-                  game
-                    ? `${periodButton} px-2.5 py-[7px] text-[0.8125rem]`
-                    : 'min-h-11 rounded-pill border border-control bg-transparent px-4 py-2 text-[14px] font-medium text-ink'
-                } inline-flex items-center gap-1.5 whitespace-nowrap`}
+                className="calendar-gcal-toggle inline-flex min-h-11 items-center gap-1.5 rounded-pill border border-control bg-transparent px-4 py-2 text-[14px] font-medium whitespace-nowrap text-ink"
                 aria-haspopup="dialog"
                 aria-expanded={syncOpen}
                 onClick={() => {
@@ -430,8 +379,8 @@ export function Calendar({
           </button>
         )}
       </div>
-      {!todayOnly && <PlanStatusStrip state={state} adjustmentNotice={adjustmentNotice} />}
-      {syncOpen && desktopGoogleCalendarAvailable() && !todayOnly && (
+      <PlanStatusStrip state={state} adjustmentNotice={adjustmentNotice} />
+      {syncOpen && desktopGoogleCalendarAvailable() && (
         <GoogleCalendarSync
           state={state}
           onClose={(restoreFocus) => {
@@ -442,7 +391,7 @@ export function Calendar({
       )}
       {settingsOpen && (
         <div ref={settingsPanelRef} id={settingsId} role="dialog" aria-labelledby={settingsId + '-title'}
-          className="card compact calendar-display-settings fixed m-0 overflow-auto overscroll-contain rounded-[22px] border-0 bg-surface p-4 [box-shadow:var(--dusk-pane-shadow),var(--shadow-popover)] z-30 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))] liquid-glass game:rounded-none game:border-2 game:border-ink game:bg-surface" style={settingsPosition}
+          className="card compact calendar-display-settings fixed m-0 overflow-auto overscroll-contain rounded-[22px] border-0 bg-surface p-4 [box-shadow:var(--dusk-pane-shadow),var(--shadow-popover)] z-30 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))] liquid-glass" style={settingsPosition}
           onKeyDown={event => {
             if (event.key === 'Tab') {
               const controls = settingsPanelRef.current?.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button, select');
@@ -509,11 +458,11 @@ export function Calendar({
       <div className="calendar-only-layout grid min-w-0 gap-5" ref={calendarRef} onFocusCapture={(event) => { if (showDay && !detailRef.current?.contains(event.target)) setShowDay(false); }}>
         {selectedDayPanel}
         <div
-          className={`calendar-grid ${view} density-${density} mb-[23px] overflow-hidden bg-surface ${game ? 'border-2 border-ink shadow-[8px_8px_0_var(--ink)]' : 'liquid-glass rounded-[22px] [box-shadow:var(--dusk-pane-shadow)]'}`}
+          className={`calendar-grid ${view} density-${density} liquid-glass mb-[23px] overflow-hidden rounded-[22px] bg-surface [box-shadow:var(--dusk-pane-shadow)]`}
         >
-          <div className={`calendar-head grid grid-cols-[repeat(7,minmax(0,1fr))] @max-[680px]:hidden ${game ? 'bg-band text-on-band' : 'border-b border-line bg-transparent'}`}>
+          <div className="calendar-head grid grid-cols-[repeat(7,minmax(0,1fr))] border-b border-line bg-transparent @max-[680px]:hidden">
             {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-              <span key={d} className={`text-center @max-[430px]:py-2 ${game ? 'py-2.5 font-display text-[13px] font-black italic text-on-band' : 'py-2.5 text-[12px] font-medium text-muted'}`}>{weekdays[d]}</span>
+              <span key={d} className="py-2.5 text-center text-[12px] font-medium text-muted @max-[430px]:py-2">{weekdays[d]}</span>
             ))}
           </div>
           <div className="calendar-body grid gap-px @max-[680px]:gap-3">
@@ -524,7 +473,7 @@ export function Calendar({
                   {days.filter(d => d >= week && d <= addDays(week, 6)).map((d) => (
                     <div
                       key={d}
-                      className={`day ${d === today() ? 'today' : ''} ${d === selected ? 'chosen shadow-[inset_0_0_0_2px_var(--accent)]' : ''} ${view === 'month' && d.slice(0, 7) !== selected.slice(0, 7) ? 'muted-day' : ''} min-w-0 cursor-pointer ${game ? 'bg-surface' : view === 'month' && d.slice(0, 7) !== selected.slice(0, 7) ? 'bg-soft/35' : 'bg-transparent'} px-[5px] py-[7px] outline-1 outline-line @max-[680px]:px-2 @max-[680px]:py-1.5`}
+                      className={`day ${d === today() ? 'today' : ''} ${d === selected ? 'chosen shadow-[inset_0_0_0_2px_var(--accent)]' : ''} ${view === 'month' && d.slice(0, 7) !== selected.slice(0, 7) ? 'muted-day bg-soft/35' : 'bg-transparent'} min-w-0 cursor-pointer px-[5px] py-[7px] outline-1 outline-line @max-[680px]:px-2 @max-[680px]:py-1.5`}
                       onClick={() => selectDay(d)}
                     >
                       <button
@@ -532,7 +481,7 @@ export function Calendar({
                         aria-label={`${d}を表示`}
                         aria-pressed={d === selected}
                       >
-                        {d === today() ? <span className={`today-date-badge mx-auto grid place-items-center bg-accent text-on-accent ${game ? 'h-[2rem] min-w-[2.5rem] -skew-x-[12deg] px-1.5 font-display font-black italic shadow-[2px_2px_0_var(--ink)]' : 'size-[2rem] rounded-full'}`}>{Number(d.slice(8))}</span> : shortDayLabel(d)}
+                        {d === today() ? <span className="today-date-badge mx-auto grid size-[2rem] place-items-center rounded-full bg-accent text-on-accent">{Number(d.slice(8))}</span> : shortDayLabel(d)}
                       </button>
                         <CalendarDaySummary
                           state={state}
@@ -550,7 +499,7 @@ export function Calendar({
           </div>
         </div>
       </div>
-      {!todayOnly && onRestart && !state.proposal && <PlanRestartDisclosure onRestart={onRestart} />}
+      {onRestart && !state.proposal && <PlanRestartDisclosure onRestart={onRestart} />}
     </>
   );
 }

@@ -140,47 +140,6 @@ test('配分・組み替えで同時並行数・ドラッグ並び替え・常�
   ).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 
-  // Switch to Game UI and re-enter organizer to verify Game UI theme & accessibility
-  await nav(page, '設定');
-  await page.getByLabel('画面のスタイル').selectOption('game');
-  await expect(page.getByRole('status', { name: '表示を切り替えています' })).toBeHidden();
-  await expect(page.locator('html')).toHaveAttribute('data-ui', 'game');
-  await page.getByRole('button', { name: '配分・組み替え', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: '配分・組み替え' })).toBeVisible();
-
-  await page.getByRole('button', { name: '配分の設定', exact: true }).click();
-  await page.getByLabel('進め方', { exact: true }).selectOption('2');
-  await page.keyboard.press('Escape');
-  const gameList = page.getByRole('region', { name: '教材の優先順位' });
-  await gameList
-    .locator('li[data-material-id="partial"]')
-    .dragTo(gameList.locator('li[data-material-id]').first(), {
-      sourcePosition: { x: 24, y: 20 },
-      targetPosition: { x: 24, y: 6 },
-    });
-  await expect
-    .poll(() =>
-      gameList
-        .locator('li[data-material-id]')
-        .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.materialId)[0]),
-    )
-    .toBe('partial');
-  await gameList
-    .locator('li[data-material-id="zero"]')
-    .getByLabel('常に並行', { exact: true })
-    .check();
-
-  await settleAnimations(page);
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .include('main')
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-
   // Acknowledge unreported past sessions and apply atomically
   await page.getByLabel('未報告は記録を保留したまま、現在の残数を今後の枠へ再配置する', { exact: true }).check();
   await page.getByRole('button', { name: 'この配分で更新', exact: true }).click();

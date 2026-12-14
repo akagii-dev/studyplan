@@ -32,7 +32,7 @@ export function installThemeTransitionGuard(root: HTMLElement = document.documen
   });
   observer.observe(root, {
     attributes: true,
-    attributeFilter: ['data-appearance', 'data-text-scale', 'data-ui', 'data-theme', 'style'],
+    attributeFilter: ['data-appearance', 'data-text-scale', 'data-theme', 'style'],
   });
   return () => {
     observer.disconnect();

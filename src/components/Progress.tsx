@@ -1,20 +1,15 @@
-import { NumberInput } from './NumberInput';
-import { materialUnit } from '../domain/calendarQuantity';
 import { useState } from 'react';
-import { Progress as ProgressRecord } from '../domain/model';
-import { correctAndAdjust } from '../domain/planning';
 import { currentProgressAdjustment } from '../domain/progressAdjustment';
-import { latestReceipt, progressReceipts } from '../domain/progressReceipt';
+import { latestReceipt } from '../domain/progressReceipt';
 import {
   ProgressReceiptView,
   receiptDetailLabel,
   receiptLabel,
-  receiptOutcome,
 } from './ProgressReceiptView';
 import { StudyRecordForm, type StudyRecordFields } from './StudyRecordForm';
 import { useRecordInput, useStudyRecord } from '../hooks/useStudyRecord';
 import { usePlanningClock } from '../hooks/usePlanningClock';
-import { Empty, Props } from './common';
+import { Props } from './common';
 import { split } from './ui';
 export function Progress({ state, update, onHistory, onReplan }: Props & { onHistory?: () => void; onReplan?: () => void }) {
   const { date: reference } = usePlanningClock();
@@ -62,169 +57,4 @@ export function Progress({ state, update, onHistory, onReplan }: Props & { onHis
       </div>
     </div>}
   </section></div>;
-}
-export function History({
-  state,
-  update,
-  onReplan,
-  onRecordPast,
-}: Props & { onReplan?: () => void; onRecordPast?: () => void }) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const [count, setCount] = useState('');
-  const [error, err] = useState('');
-  const [cancelId, setCancelId] = useState<string | null>(null);
-  const [resultMessage, setResultMessage] = useState('');
-  const [savedReceiptId, setSavedReceiptId] = useState<string | null>(null);
-  const activeRecords = state.records.filter((record) => !record.cancelled);
-  const receipts = progressReceipts(state);
-  async function change(r: ProgressRecord, cancelled: boolean) {
-    setResultMessage('');
-    setSavedReceiptId(null);
-    err('');
-    try {
-      let receiptId: string | null = null;
-      await update((s) => {
-        const next = correctAndAdjust(s, r.id, cancelled ? r.count : Number(count), cancelled);
-        receiptId = latestReceipt(next, r.id)?.id ?? null;
-        return next;
-      });
-      setEditing(null);
-      setCancelId(null);
-      err('');
-      setSavedReceiptId(receiptId);
-      setResultMessage(cancelled ? '記録を取り消しました。' : '記録を訂正しました。');
-    } catch (e) {
-      err(String(e));
-    }
-  }
-  return (
-    <section className="card game:max-w-[960px]">
-      <div className="row mb-4">
-        <h2>これまでの記録</h2>
-        <button onClick={onRecordPast}>過去日の学習を記録</button>
-      </div>
-      {resultMessage && (
-        <div className="history-result" role="status">
-          <p>
-            {resultMessage}{' '}
-            {receipts.find((receipt) => receipt.id === savedReceiptId) &&
-              receiptOutcome(receipts.find((receipt) => receipt.id === savedReceiptId)!)}
-          </p>
-          {receipts.find((receipt) => receipt.id === savedReceiptId) && (
-            <details>
-              <summary>
-                {receiptDetailLabel(receipts.find((receipt) => receipt.id === savedReceiptId)!)}
-              </summary>
-              <ProgressReceiptView
-                state={state}
-                receipt={receipts.find((receipt) => receipt.id === savedReceiptId)!}
-              />
-            </details>
-          )}
-        </div>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {['review', 'failed'].includes(currentProgressAdjustment(state)?.status ?? '') && (
-        <div className="note">
-          {currentProgressAdjustment(state)?.status === 'failed'
-            ? '記録は保存済みです。予定調整に失敗しました。'
-            : '記録済み・予定の確認が必要です。'}
-          <button onClick={onReplan}>
-            {currentProgressAdjustment(state)?.status === 'failed'
-              ? '今後の予定を確認'
-              : '計画全体を見直す'}
-          </button>
-        </div>
-      )}
-      {!activeRecords.length ? (
-        <Empty>有効な記録はありません。0問の報告も記録するとここに残ります。</Empty>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>記録日</th>
-              <th>教材 / 周回</th>
-              <th>追加完了数</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...activeRecords].reverse().map((r) => (
-              <tr key={r.id} className="transition-colors hover:bg-soft/45">
-                <td className="tabular-nums">
-                  {r.date}
-                  <small className="block">{r.updatedAt !== r.createdAt ? '訂正あり' : ''}</small>
-                </td>
-                <td>
-                  {state.settings.materials.find((m) => m.id === r.materialId)?.name}
-                  <small className="block">{r.round + 1}周目</small>
-                </td>
-                <td className="tabular-nums">
-                  {editing === r.id ? (
-                    <NumberInput
-                      fieldKey={`correction-${r.id}`}
-                      aria-label="訂正後の問題数"
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={count}
-                      onChange={(e) => setCount(e.target.value)}
-                    />
-                  ) : (
-                    <b>
-                      ＋{r.count}
-                      {materialUnit(
-                        state.settings.materials.find((m) => m.id === r.materialId)?.unit,
-                      )}
-                    </b>
-                  )}
-                </td>
-                <td>
-                  {editing === r.id ? (
-                    <div className="actions">
-                      <button
-                        data-submit
-                        className="primary small"
-                        disabled={count === ''}
-                        onClick={() => change(r, false)}
-                      >
-                        訂正を保存
-                      </button>
-                      <button onClick={() => setEditing(null)}>やめる</button>
-                    </div>
-                  ) : cancelId === r.id ? (
-                    <div className="actions">
-                      <span>取り消しますか？</span>
-                      <button className="text-danger" onClick={() => change(r, true)}>
-                        取消を確定
-                      </button>
-                      <button onClick={() => setCancelId(null)}>やめる</button>
-                    </div>
-                  ) : (
-                    <div className="actions">
-                      <button
-                        onClick={() => {
-                          setEditing(r.id);
-                          setCount(String(r.count));
-                        }}
-                      >
-                        訂正
-                      </button>
-                      <button className="text-danger" onClick={() => setCancelId(r.id)}>
-                        取消
-                      </button>
-                    </div>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
-  );
 }

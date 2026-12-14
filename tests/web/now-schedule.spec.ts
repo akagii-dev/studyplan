@@ -175,29 +175,6 @@ test('Dusk（ダーク／ライト）とゲームUIでタイムラインおよ�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
     true,
   );
-
-  // Verify Game UI multi-select buttons use high-contrast accent fill and pass Axe checks.
-  await page.locator('nav').getByRole('button', { name: '設定', exact: true }).click();
-  await page.getByLabel('画面のスタイル').selectOption('game');
-  await expect(page.locator('html')).toHaveAttribute('data-ui', 'game');
-  await expect(page.getByLabel('カラーテーマ')).toHaveCount(0);
-  await page.getByRole('button', { name: '時間枠を設定', exact: true }).click();
-  const selectedDay = page.locator('.choices button.selected').first();
-  await expect(selectedDay).toBeVisible();
-  const gameChoiceColors = await selectedDay.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return { bg: style.backgroundColor, color: style.color };
-  });
-  expect(gameChoiceColors.bg).not.toBe(gameChoiceColors.color);
-  await settleVisuals(page);
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .include('main')
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
 });
 
 test('明暗を切り替えた直後でも、操作部品の背景と文字が旧テーマの色のまま残らない', async ({ page }) => {

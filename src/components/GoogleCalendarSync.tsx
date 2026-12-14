@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useGameUi } from '../app/uiStyle';
 import {
   GoogleCalendarStatus,
   authenticateGoogleCalendar,
@@ -59,13 +58,6 @@ const segmentFresh = (active: boolean) =>
       : 'bg-transparent text-muted hover:enabled:bg-surface/60 hover:enabled:text-ink'
   }`;
 
-const segmentGame = (active: boolean) =>
-  `min-h-11 min-w-11 max-w-full -skew-x-[10deg] rounded-none [border:0] px-3.5 py-2 text-[0.9375rem] font-black whitespace-nowrap ${
-    active
-      ? 'bg-ink text-surface shadow-[3px_3px_0_var(--accent)]'
-      : 'bg-transparent text-ink'
-  }`;
-
 export function GoogleCalendarSync({
   state,
   onClose,
@@ -74,7 +66,6 @@ export function GoogleCalendarSync({
   onClose: (restoreFocus: boolean) => void;
 }) {
   const { date, minute } = usePlanningClock();
-  const game = useGameUi();
   const titleId = useId();
   const periodLabelId = useId();
   const syncOnCloseId = useId();
@@ -305,8 +296,6 @@ export function GoogleCalendarSync({
     </details>
   );
 
-  const segmentBtn = game ? segmentGame : segmentFresh;
-
   const requestClose = (restoreFocus: boolean) => {
     if (busy) return;
     if (dialogRef.current?.open) dialogRef.current.close();
@@ -318,7 +307,7 @@ export function GoogleCalendarSync({
       ref={dialogRef}
       aria-labelledby={titleId}
       aria-busy={busy}
-      className="fixed inset-0 m-auto max-h-[min(85dvh,calc(100dvh-32px))] w-[min(36rem,calc(100vw-32px))] overflow-auto overscroll-contain liquid-glass rounded-[22px] border-0 bg-surface p-0 text-ink [box-shadow:var(--dusk-pane-shadow),var(--shadow-dialog)] backdrop:bg-backdrop game:rounded-none game:border-2 game:border-ink game:shadow-[8px_8px_0_var(--ink)]"
+      className="fixed inset-0 m-auto max-h-[min(85dvh,calc(100dvh-32px))] w-[min(36rem,calc(100vw-32px))] overflow-auto overscroll-contain liquid-glass rounded-[22px] border-0 bg-surface p-0 text-ink [box-shadow:var(--dusk-pane-shadow),var(--shadow-dialog)] backdrop:bg-backdrop"
       onCancel={(event) => {
         event.preventDefault();
         requestClose(true);
@@ -360,7 +349,7 @@ export function GoogleCalendarSync({
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <h2
               id={titleId}
-              className="m-0 border-0 pb-0 text-[1.25rem] leading-[1.4] font-bold game:font-display game:font-black game:italic"
+              className="m-0 border-0 pb-0 text-[1.25rem] leading-[1.4] font-bold"
             >
               Googleカレンダー同期
             </h2>
@@ -368,8 +357,8 @@ export function GoogleCalendarSync({
               <span
                 className={
                   isReady
-                    ? 'inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 text-[0.75rem] font-semibold text-accent game:rounded-none game:bg-ink game:px-2 game:font-display game:font-black game:italic game:text-surface'
-                    : 'inline-flex items-center rounded-full bg-soft px-2.5 py-0.5 text-[0.75rem] font-medium text-muted game:rounded-none game:border game:border-ink game:bg-surface game:text-ink'
+                    ? 'inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 text-[0.75rem] font-semibold text-accent'
+                    : 'inline-flex items-center rounded-full bg-soft px-2.5 py-0.5 text-[0.75rem] font-medium text-muted'
                 }
               >
                 {isReady ? resolvedCalendarSummary : '未接続'}
@@ -396,14 +385,14 @@ export function GoogleCalendarSync({
         {status === null && pending === 'load' ? (
           <section
             aria-label="読み込み中"
-            className="grid gap-3 rounded-card bg-soft p-5 game:rounded-none game:border-2 game:border-ink game:bg-surface"
+            className="grid gap-3 rounded-card bg-soft p-5"
           >
             <div className="h-4 w-28 rounded-control bg-line/70 motion-safe:animate-pulse" />
             <div className="h-11 w-full rounded-control bg-line/70 motion-safe:animate-pulse" />
             <div className="h-11 w-36 rounded-control bg-line/70 motion-safe:animate-pulse" />
           </section>
         ) : status === null ? (
-          <section className="grid justify-items-start gap-3 rounded-card bg-soft p-5 game:rounded-none game:border-2 game:border-ink game:bg-surface">
+          <section className="grid justify-items-start gap-3 rounded-card bg-soft p-5">
             <p className="m-0 text-[0.9375rem] text-ink">
               同期状態を取得できませんでした。もう一度お試しください。
             </p>
@@ -420,7 +409,7 @@ export function GoogleCalendarSync({
           <>
             <section
               aria-label="初期設定とログイン"
-              className="grid gap-4 rounded-card bg-soft p-5 game:rounded-none game:border-2 game:border-ink game:bg-surface"
+              className="grid gap-4 rounded-card bg-soft p-5"
             >
               <p className="m-0 text-[0.9375rem] text-ink">
                 {!status.hasClientSecret
@@ -492,7 +481,7 @@ export function GoogleCalendarSync({
           <>
             <section
               aria-label="同期の実行"
-              className="grid gap-4 rounded-card bg-soft p-5 game:rounded-none game:border-2 game:border-ink game:bg-surface"
+              className="grid gap-4 rounded-card bg-soft p-5"
             >
               <div className="grid gap-1.5">
                 <span
@@ -504,17 +493,13 @@ export function GoogleCalendarSync({
                 <div
                   role="group"
                   aria-labelledby={periodLabelId}
-                  className={`flex max-w-full flex-wrap ${
-                    game
-                      ? 'gap-1 p-1'
-                      : 'w-fit gap-1 rounded-pill border border-line bg-page p-1'
-                  }`}
+                  className="flex w-fit max-w-full flex-wrap gap-1 rounded-pill border border-line bg-page p-1"
                 >
                   {ALLOWED_SYNC_DAYS.map((option) => (
                     <button
                       key={option}
                       type="button"
-                      className={segmentBtn(days === option)}
+                      className={segmentFresh(days === option)}
                       aria-pressed={days === option}
                       disabled={busy}
                       onClick={() => {
@@ -572,7 +557,7 @@ export function GoogleCalendarSync({
                   </p>
                 ) : (
                   report && (
-                    <div className="grid gap-2.5 rounded-control border border-accent/25 bg-accent-soft px-4 py-3 text-ink game:rounded-none game:border-2 game:border-ink game:bg-surface">
+                    <div className="grid gap-2.5 rounded-control border border-accent/25 bg-accent-soft px-4 py-3 text-ink">
                       <p className="m-0 text-[0.875rem] font-semibold text-accent">
                         同期しました
                       </p>
@@ -640,19 +625,11 @@ export function GoogleCalendarSync({
                             <strong className="text-[0.9375rem] font-semibold text-ink">
                               {shortDayLabel(day.date)}
                             </strong>
-                            {isToday &&
-                              (game ? (
-                                <span className="-skew-x-[12deg] bg-accent px-2 text-[0.75rem] font-display font-black italic text-on-accent">
-                                  <span aria-hidden="true" lang="en">
-                                    TODAY
-                                  </span>
-                                  <span className="sr-only">今日</span>
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[0.75rem] font-semibold text-accent">
-                                  今日
-                                </span>
-                              ))}
+                            {isToday && (
+                              <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[0.75rem] font-semibold text-accent">
+                                今日
+                              </span>
+                            )}
                           </div>
                           <span className="text-[0.8125rem] text-muted">
                             {day.taskCount}枠 / {formatDurationJa(day.scheduledMinutes)}

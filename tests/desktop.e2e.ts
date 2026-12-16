@@ -1,5 +1,6 @@
 
 import { test, expect, chromium, Browser, Page } from '@playwright/test';
+import { nativeTestEnv } from './nativeTestEnv';
 import { spawn, execFile, ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmdirSync } from 'node:fs';
@@ -58,7 +59,7 @@ async function launch(readyHeading = '今日') {
       ...process.env,
       STUDYPLAN_TEST_DATA_DIR: dataDir,
       WEBVIEW2_USER_DATA_FOLDER: webviewDir,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9223',
+      ...nativeTestEnv(9223),
     },
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],

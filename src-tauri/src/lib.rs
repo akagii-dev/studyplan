@@ -126,14 +126,47 @@ fn apply_windows_titlebar_theme(window: &tauri::Window, appearance: &str) {
 }
 #[cfg(not(windows))]
 fn apply_windows_titlebar_theme(_window: &tauri::Window, _appearance: &str) {}
-#[tauri::command]
-fn set_window_appearance(window: tauri::Window, appearance: String) -> Result<(), String> {
-    let theme = match appearance.as_str() {
+/// Native theme for an appearance preference; `None` follows the OS ("system").
+fn window_theme(appearance: &str) -> Option<tauri::Theme> {
+    match appearance {
         "dark" => Some(tauri::Theme::Dark),
         "light" => Some(tauri::Theme::Light),
         _ => None,
-    };
-    window.set_theme(theme).map_err(|e| e.to_string())?;
+    }
+}
+/// Appearance to open the window with: the saved preference, or the app default (dark) when unsaved.
+fn startup_appearance(saved: Option<String>) -> String {
+    saved.unwrap_or_else(|| "dark".into())
+}
+/// Debug-only: native E2E keeps the window off-screen, unfocused and off the taskbar,
+/// so a run neither covers the user's screen nor picks up their mouse and keyboard.
+#[cfg(debug_assertions)]
+fn test_background() -> bool {
+    std::env::var_os("STUDYPLAN_TEST_BACKGROUND").is_some()
+}
+#[cfg(not(debug_assertions))]
+fn test_background() -> bool {
+    false
+}
+fn move_offscreen(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    // A maximized window always fills its monitor; leave it where the OS put it.
+    if window.is_maximized()? {
+        return Ok(());
+    }
+    let width = i32::try_from(window.outer_size()?.width).unwrap_or(i32::MAX / 2);
+    let left = window
+        .available_monitors()?
+        .iter()
+        .map(|monitor| monitor.position().x)
+        .min()
+        .unwrap_or(0);
+    window.set_position(tauri::PhysicalPosition::new(left - width - 100, 0))
+}
+#[tauri::command]
+fn set_window_appearance(window: tauri::Window, appearance: String) -> Result<(), String> {
+    window
+        .set_theme(window_theme(&appearance))
+        .map_err(|e| e.to_string())?;
     apply_windows_titlebar_theme(&window, &appearance);
     Ok(())
 }
@@ -233,13 +266,26 @@ pub fn run() {
                 gcal_dir,
                 legacy_secret_dir,
             ));
-            app.manage(Database::new(dir.map(|dir| dir.join("studyplan.sqlite3"))));
-            if let Some(window) = app.get_webview_window("main") {
+            let database = Database::new(dir.map(|dir| dir.join("studyplan.sqlite3")));
+            // Open the window in the saved light/dark so the WebView's prefers-color-scheme matches it
+            // from the first paint (set_theme after creation does not reach the WebView reliably).
+            let appearance =
+                startup_appearance(database.with(|conn| db::appearance(conn)).ok().flatten());
+            app.manage(database);
+            if let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main") {
+                let background = test_background();
+                let window = tauri::WebviewWindowBuilder::from_config(app, config)?
+                    .theme(window_theme(&appearance))
+                    .focused(!background)
+                    .skip_taskbar(background)
+                    .build()?;
                 if let Err(error) = window_state::initialize(&window.as_ref().window()) {
                     eprintln!("Window restore: {error}");
                 }
-                let _ = window.set_theme(Some(tauri::Theme::Dark));
-                apply_windows_titlebar_theme(&window.as_ref().window(), "dark");
+                if background {
+                    move_offscreen(&window)?;
+                }
+                apply_windows_titlebar_theme(&window.as_ref().window(), &appearance);
                 window.show()?;
             }
             Ok(())
@@ -290,4 +336,17 @@ pub fn run() {
                 let _ = tauri::async_runtime::block_on(app.state::<lan_host::LanHost>().stop());
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn startup_window_theme_follows_saved_appearance_and_defaults_to_dark() {
+        let theme = |saved: Option<&str>| window_theme(&startup_appearance(saved.map(Into::into)));
+        assert_eq!(theme(None), Some(tauri::Theme::Dark));
+        assert_eq!(theme(Some("light")), Some(tauri::Theme::Light));
+        assert_eq!(theme(Some("dark")), Some(tauri::Theme::Dark));
+        assert_eq!(theme(Some("system")), None);
+    }
 }

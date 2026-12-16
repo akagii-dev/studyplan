@@ -6,7 +6,7 @@
 
 - `pnpm verify`：lint・型検査・単体テスト・通常ビルド。
 - `pnpm verify:ui`：デモをビルドし、隔離ブラウザーで画面横断テストとカレンダー部品テストを行う（Windowsでは`PLAYWRIGHT_CHANNEL=msedge`）。SQLiteや保存ダイアログの実機試験の代わりにはならない。
-- `pnpm test:ui`：Windows/Tauriの実機テスト。専用SQLite（`.test-data/`）だけを使う。
+- `pnpm test:ui`：Windows/Tauriの実機テスト。専用SQLite（`.test-data/`）だけを使う。既定はウィンドウを画面外で動かすバックグラウンド実行（表示するときは`STUDYPLAN_TEST_FOREGROUND=1`）。
 
 ## まだ確認できていないこと
 

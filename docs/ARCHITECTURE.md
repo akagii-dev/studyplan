@@ -51,7 +51,7 @@ UI変更時の入口。画面の文言ではなく、以下の意味を維持す
 
 - `pnpm verify`：既存のlint・型検査・単体テスト・通常ビルド。表示画面からの旧実績集計関数の利用、カレンダーへの記録処理の持込みもlintで検出する。
 - `pnpm verify:ui`：デモをビルドし、隔離ブラウザーの画面横断テストを実行する。SQLite・保存ダイアログの実機試験の代用ではない。初回は `pnpm exec playwright install chromium`。Windowsで既存Edgeを使う場合のみ `$env:PLAYWRIGHT_CHANNEL='msedge'`。
-- `pnpm test:ui`：既存のWindows/Tauri実機テスト。保存・読込・ネイティブ導線を変更した場合に追加実行する。専用SQLite以外を使用しない。
+- `pnpm test:ui`：既存のWindows/Tauri実機テスト。保存・読込・ネイティブ導線を変更した場合に追加実行する。専用SQLite以外を使用しない。既定ではテスト用ウィンドウを画面外・非アクティブ・タスクバー非表示で動かし（debug版の `STUDYPLAN_TEST_BACKGROUND`）、画面を覆わず利用者の操作も拾わない。ウィンドウを見ながら実行するときは `STUDYPLAN_TEST_FOREGROUND=1`。最大化を確かめる試験だけは一時的に画面へ表示される。
 
 `tests/fixtures/progressContract.ts` を単体テストと `tests/web/progress.spec.ts` が共有する。期待値はselectorの出力から作らず、未報告・0・一部・完了・超過・取消を固定する。
 横断テストは今日→今後の予定→カレンダー内容→日付詳細→履歴を同じデータで巡回し、訂正・取消・再読込、安全な記録導線、狭幅、文字間隔、axeを確認する。

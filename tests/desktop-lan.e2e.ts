@@ -6,6 +6,7 @@ import {
   type Page,
   type APIRequestContext,
 } from '@playwright/test';
+import { nativeTestEnv } from './nativeTestEnv';
 import AxeBuilder from '@axe-core/playwright';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
@@ -72,7 +73,7 @@ async function launch() {
       STUDYPLAN_LAN_TEST_ADDRESS: '127.0.0.1',
       STUDYPLAN_LAN_TEST_PORT: '4186',
       WEBVIEW2_USER_DATA_FOLDER: webview,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9225',
+      ...nativeTestEnv(9225),
     },
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],

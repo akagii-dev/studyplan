@@ -40,3 +40,11 @@ export function syncDesktopWindowAppearance(appearance: 'dark' | 'light' | 'syst
   if (!isTauriDesktop()) return;
   void invoke('set_window_appearance', { appearance }).catch(() => {});
 }
+
+/** Until the saved state loads, show the native window's light/dark (Rust opens it in the saved preference). */
+export function applyStartupDesktopAppearance() {
+  if (!isTauriDesktop()) return;
+  document.documentElement.dataset.appearance = window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
+}

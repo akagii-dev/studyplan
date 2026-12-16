@@ -45,6 +45,17 @@ pub fn load(db: &Connection) -> Result<Option<Envelope>, String> {
     })
     .transpose()
 }
+/// The saved light/dark preference, read without parsing the whole state.
+pub fn appearance(db: &Connection) -> Result<Option<String>, String> {
+    db.query_row(
+        "SELECT json_extract(data,'$.appearance') FROM state WHERE id=1",
+        [],
+        |row| row.get::<_, Option<String>>(0),
+    )
+    .optional()
+    .map(Option::flatten)
+    .map_err(|e| e.to_string())
+}
 pub fn revision(db: &Connection) -> Result<i64, String> {
     db.query_row("SELECT revision FROM state WHERE id=1", [], |row| {
         row.get(0)

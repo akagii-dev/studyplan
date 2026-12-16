@@ -1,4 +1,4 @@
-import { GripVertical } from 'lucide-react';
+import { Check, GripVertical } from 'lucide-react';
 import {
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
@@ -20,8 +20,11 @@ import { subtractIntervals } from '../domain/planner/intervals';
 import {
   MIN_EXCEPTION_MINUTES,
   SNAP_MINUTES,
+  SessionMoveMode,
+  TodayScheduleEditResult,
   addTodayException,
   moveTodaySession,
+  moveTodaySessions,
   snapMinutes,
   studyWindowsForDate,
   updateTodayException,
@@ -36,14 +39,24 @@ const MIN_VISUAL_MINUTES = Math.ceil((MIN_BLOCK_HEIGHT + 2) / PX_PER_MIN);
 const TOP_PAD = 10;
 const BOTTOM_PAD = 14;
 const PREVIEW_ID = '__draft_exception__';
+const SWAP_PREVIEW_DWELL_MS = 110;
+const SWAP_TRANSITION_BASE_DELAY_MS = 70;
+const SWAP_TRANSITION_STAGGER_MS = 50;
+const SWAP_TRANSITION_MAX_DELAY_MS = 320;
+
+const snapDeltaMinutes = (delta: number) => Math.round(delta / SNAP_MINUTES) * SNAP_MINUTES;
+const roundStart = (n: number) => Math.round(n * 100) / 100;
 
 export interface DuskTimelineEdit {
-  selectedId?: string | null;
+  selectedIds: readonly string[];
   draftException?: { id?: string; name: string; start: number; end: number } | null;
-  onMoveSession: (sessionId: string, targetStart: number) => void;
+  draftUnplanned?: { title: string; color: string; start: number; end: number } | null;
+  onMoveSession: (sessionId: string, targetStart: number, mode?: SessionMoveMode) => void;
+  onMoveSessions: (sessionIds: readonly string[], deltaMinutes: number) => void;
   onUpdateException: (exceptionId: string, patch: { start: number; end: number }) => void;
   onCreateRange: (start: number, end: number) => void;
-  onSelectItem: (item: TodayScheduleItem) => void;
+  onSelectItem: (item: TodayScheduleItem, options?: { toggle?: boolean }) => void;
+  onClearSelection: () => void;
 }
 
 type DragState =
@@ -52,9 +65,24 @@ type DragState =
       sessionId: string;
       pointerId: number;
       startY: number;
+      currentY: number;
       initialStart: number;
       currentStart: number;
       duration: number;
+      moved: boolean;
+    }
+  | {
+      kind: 'move-sessions';
+      sessionIds: string[];
+      anchorSessionId: string;
+      pointerId: number;
+      startY: number;
+      currentY: number;
+      initialStarts: Record<string, number>;
+      anchorDuration: number;
+      minDelta: number;
+      maxDelta: number;
+      deltaMinutes: number;
       moved: boolean;
     }
   | {
@@ -125,6 +153,13 @@ export function DuskTimeline({
   const gridRef = useRef<HTMLDivElement>(null);
   const didInitialScroll = useRef(false);
   const suppressClickRef = useRef(false);
+  const anchorStartRef = useRef<number | null>(null);
+  const recentlyDroppedIdsRef = useRef<Set<string>>(new Set());
+  const prevItemStartsRef = useRef<Map<string, number>>(new Map());
+  const lastDelayMapRef = useRef<{ sig: string; delays: Map<string, number> }>({
+    sig: '',
+    delays: new Map(),
+  });
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
   dragRef.current = drag;
@@ -139,11 +174,14 @@ export function DuskTimeline({
     [edit, state.settings, date],
   );
 
-  const previewResult = useMemo(() => {
+  const rawPreviewResult = useMemo(() => {
     if (!edit) return null;
     if (drag?.moved) {
       if (drag.kind === 'move-session') {
-        return moveTodaySession(state, date, drag.sessionId, drag.currentStart);
+        return moveTodaySession(state, date, drag.sessionId, drag.currentStart, { mode: 'swap' });
+      }
+      if (drag.kind === 'move-sessions') {
+        return moveTodaySessions(state, date, drag.sessionIds, drag.deltaMinutes);
       }
       if (drag.kind === 'move-exception' || drag.kind === 'resize-exception') {
         return updateTodayException(state, date, drag.exceptionId, {
@@ -184,6 +222,33 @@ export function DuskTimeline({
     return null;
   }, [edit, drag, state, date]);
 
+  const rawPreviewRef = useRef<TodayScheduleEditResult | null>(rawPreviewResult);
+  rawPreviewRef.current = rawPreviewResult;
+
+  const isDelayedSessionDrag =
+    !!drag?.moved && (drag.kind === 'move-session' || drag.kind === 'move-sessions');
+  const rawPreviewSignature = useMemo(() => {
+    if (!rawPreviewResult) return '';
+    if (rawPreviewResult.error) return `err:${rawPreviewResult.error}`;
+    if (!rawPreviewResult.changed) return 'noop';
+    return rawPreviewResult.moves.map((m) => `${m.id}:${m.toStart}:${m.toEnd}`).join('|');
+  }, [rawPreviewResult]);
+
+  const [delayedPreview, setDelayedPreview] = useState<TodayScheduleEditResult | null>(null);
+
+  useEffect(() => {
+    if (!isDelayedSessionDrag) {
+      setDelayedPreview(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDelayedPreview(rawPreviewRef.current);
+    }, SWAP_PREVIEW_DWELL_MS);
+    return () => window.clearTimeout(timer);
+  }, [isDelayedSessionDrag, rawPreviewSignature]);
+
+  const previewResult = isDelayedSessionDrag ? delayedPreview : rawPreviewResult;
+
   const effectiveItems = useMemo(
     () =>
       previewResult && previewResult.state !== state
@@ -192,10 +257,73 @@ export function DuskTimeline({
     [previewResult, state, date, baseItems],
   );
 
+  const activeDraggedIds = useMemo(() => {
+    if (!drag?.moved) return new Set<string>();
+    if (drag.kind === 'move-session') return new Set([drag.sessionId]);
+    if (drag.kind === 'move-sessions') return new Set(drag.sessionIds);
+    return new Set<string>();
+  }, [drag]);
+
+  if (drag?.moved) {
+    if (drag.kind === 'move-session') {
+      anchorStartRef.current = drag.initialStart;
+    } else if (drag.kind === 'move-sessions') {
+      anchorStartRef.current = drag.initialStarts[drag.anchorSessionId] ?? null;
+    }
+  }
+
+  const itemsSig = useMemo(
+    () => effectiveItems.map((item) => `${item.id}:${roundStart(item.start)}:${roundStart(item.end)}`).join('|'),
+    [effectiveItems],
+  );
+
+  let delayMap = lastDelayMapRef.current.delays;
+  if (itemsSig !== lastDelayMapRef.current.sig) {
+    const nextDelays = new Map<string, number>();
+    if (prevItemStartsRef.current.size > 0) {
+      const movedEntries = effectiveItems.flatMap((item) => {
+        if (activeDraggedIds.has(item.id) || recentlyDroppedIdsRef.current.has(item.id)) return [];
+        const prevStart = prevItemStartsRef.current.get(item.id);
+        if (prevStart === undefined || Math.abs(item.start - prevStart) <= 0.01) return [];
+        return [{ id: item.id, prevStart }];
+      });
+      if (movedEntries.length > 0) {
+        const anchor =
+          anchorStartRef.current ?? Math.min(...movedEntries.map((m) => m.prevStart));
+        movedEntries.sort(
+          (a, b) =>
+            Math.abs(a.prevStart - anchor) - Math.abs(b.prevStart - anchor) ||
+            a.prevStart - b.prevStart,
+        );
+        movedEntries.forEach((entry, rank) => {
+          nextDelays.set(
+            entry.id,
+            Math.min(
+              SWAP_TRANSITION_MAX_DELAY_MS,
+              SWAP_TRANSITION_BASE_DELAY_MS + rank * SWAP_TRANSITION_STAGGER_MS,
+            ),
+          );
+        });
+      }
+    }
+    lastDelayMapRef.current = { sig: itemsSig, delays: nextDelays };
+    delayMap = nextDelays;
+  }
+
+  useEffect(() => {
+    prevItemStartsRef.current = new Map(effectiveItems.map((item) => [item.id, item.start]));
+    if (!drag) {
+      recentlyDroppedIdsRef.current.clear();
+    }
+  }, [effectiveItems, drag]);
+
   const movedIds = useMemo(() => {
     const ids = new Set((previewResult?.moves ?? []).map((m) => m.id));
     if (drag?.moved) {
       if (drag.kind === 'move-session') ids.add(drag.sessionId);
+      if (drag.kind === 'move-sessions') {
+        for (const id of drag.sessionIds) ids.add(id);
+      }
       if (drag.kind === 'move-exception' || drag.kind === 'resize-exception') {
         ids.add(drag.exceptionId);
       }
@@ -282,7 +410,19 @@ export function DuskTimeline({
           maxStart,
           Math.max(0, snapMinutes(current.initialStart + deltaMinutes)),
         );
-        updateDrag({ ...current, moved, currentStart: nextStart });
+        updateDrag({ ...current, moved, currentY: event.clientY, currentStart: nextStart });
+      } else if (current.kind === 'move-sessions') {
+        const snappedDelta = snapDeltaMinutes(deltaMinutes);
+        const clampedDelta = Math.max(
+          current.minDelta,
+          Math.min(current.maxDelta, snappedDelta),
+        );
+        updateDrag({
+          ...current,
+          moved,
+          currentY: event.clientY,
+          deltaMinutes: clampedDelta,
+        });
       } else if (current.kind === 'move-exception') {
         const dur = current.initialEnd - current.initialStart;
         const maxStart = Math.max(0, 1440 - dur);
@@ -324,8 +464,16 @@ export function DuskTimeline({
       }, 0);
 
       if (current.kind === 'move-session') {
+        anchorStartRef.current = current.initialStart;
+        recentlyDroppedIdsRef.current = new Set([current.sessionId]);
         if (Math.abs(current.currentStart - current.initialStart) > 0.01) {
-          activeEdit.onMoveSession(current.sessionId, current.currentStart);
+          activeEdit.onMoveSession(current.sessionId, current.currentStart, 'swap');
+        }
+      } else if (current.kind === 'move-sessions') {
+        anchorStartRef.current = current.initialStarts[current.anchorSessionId] ?? null;
+        recentlyDroppedIdsRef.current = new Set(current.sessionIds);
+        if (Math.abs(current.deltaMinutes) > 0.01) {
+          activeEdit.onMoveSessions(current.sessionIds, current.deltaMinutes);
         }
       } else if (current.kind === 'move-exception' || current.kind === 'resize-exception') {
         if (
@@ -367,6 +515,19 @@ export function DuskTimeline({
     };
   }, [!!drag, startHour, endHour]);
 
+  useEffect(() => {
+    if (!edit || edit.selectedIds.length === 0 || drag) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const target = event.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      event.preventDefault();
+      editRef.current?.onClearSelection();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [!!edit, edit?.selectedIds.length, !!drag]);
+
   const handleGridPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     suppressClickRef.current = false;
     if (!edit) return;
@@ -399,6 +560,10 @@ export function DuskTimeline({
     const step = event.shiftKey ? SNAP_MINUTES : 15;
     const delta = event.key === 'ArrowUp' ? -step : step;
     if (item.session) {
+      if (edit.selectedIds.includes(item.session.id) && edit.selectedIds.length >= 2) {
+        edit.onMoveSessions(edit.selectedIds, delta);
+        return;
+      }
       const dur = item.end - item.start;
       const maxStart = Math.max(0, 1440 - Math.ceil(dur));
       const nextStart = Math.max(
@@ -406,7 +571,7 @@ export function DuskTimeline({
         Math.min(maxStart, snapMinutes(item.start + delta, SNAP_MINUTES)),
       );
       if (Math.abs(nextStart - item.start) > 0.01) {
-        edit.onMoveSession(item.session.id, nextStart);
+        edit.onMoveSession(item.session.id, nextStart, 'push');
       }
     } else if (item.exception) {
       const dur = item.end - item.start;
@@ -428,11 +593,48 @@ export function DuskTimeline({
   const createLo = showCreateOverlay ? Math.min(drag.anchorMinute, drag.currentMinute) : 0;
   const createHi = showCreateOverlay ? Math.max(drag.anchorMinute, drag.currentMinute) : 0;
 
+  const selectedIdSet = new Set(edit?.selectedIds ?? []);
+  const singleSelectedId = edit && edit.selectedIds.length === 1 ? edit.selectedIds[0] : null;
+  const isMultiSessionSelected = !!edit && edit.selectedIds.length >= 2;
+  const multiDragDyBounds = (() => {
+    if (!drag || drag.kind !== 'move-sessions' || !drag.moved) return { minDy: 0, maxDy: 0 };
+    const starts = Object.values(drag.initialStarts);
+    const minInitial = Math.min(...starts);
+    const maxInitialEnd = Math.max(
+      ...baseItems
+        .filter((b) => drag.sessionIds.includes(b.id))
+        .map((b) => b.end),
+    );
+    return {
+      minDy: (startHour * 60 - minInitial) * PX_PER_MIN,
+      maxDy: (endHour * 60 - maxInitialEnd) * PX_PER_MIN,
+    };
+  })();
+
+  const errorBannerPos = (() => {
+    if (!rawPreviewResult?.error || !drag?.moved) return null;
+    if (drag.kind === 'move-session') {
+      return {
+        start: drag.currentStart,
+        duration: drag.duration,
+      };
+    }
+    if (drag.kind === 'move-sessions') {
+      const anchorInit = drag.initialStarts[drag.anchorSessionId];
+      if (anchorInit === undefined) return null;
+      return {
+        start: Math.max(0, Math.min(1440 - drag.anchorDuration, anchorInit + drag.deltaMinutes)),
+        duration: drag.anchorDuration,
+      };
+    }
+    return null;
+  })();
+
   return (
     <>
       <TimelineAllDay
         items={allDay}
-        selectedId={edit?.selectedId}
+        selectedId={singleSelectedId}
         onSelectItem={edit?.onSelectItem}
       />
       <div
@@ -506,18 +708,64 @@ export function DuskTimeline({
               </div>
             )}
 
-            {drag?.kind === 'move-session' && drag.moved && previewResult?.error && (
+            {errorBannerPos && (
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute right-0 left-0 z-20 rounded-[8px] border-2 border-dashed border-error bg-soft/75 px-2 py-1 text-[11px] font-medium text-error"
                 style={{
-                  top: TOP_PAD + (drag.currentStart - startHour * 60) * PX_PER_MIN,
-                  height: Math.max(MIN_BLOCK_HEIGHT, drag.duration * PX_PER_MIN - 2),
+                  top: TOP_PAD + (errorBannerPos.start - startHour * 60) * PX_PER_MIN,
+                  height: Math.max(MIN_BLOCK_HEIGHT, errorBannerPos.duration * PX_PER_MIN - 2),
                 }}
               >
-                {clock(drag.currentStart)}（ここには移動できません）
+                {clock(errorBannerPos.start)}（ここには移動できません）
               </div>
             )}
+
+            {!drag?.moved &&
+              edit?.draftUnplanned &&
+              edit.draftUnplanned.start < edit.draftUnplanned.end && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-0 left-0 z-10 overflow-hidden rounded-[8px] border-2 border-dashed bg-surface/90 px-2.5 py-1 text-[11px] font-medium text-ink"
+                  style={{
+                    top: TOP_PAD + (edit.draftUnplanned.start - startHour * 60) * PX_PER_MIN,
+                    height: Math.max(
+                      MIN_BLOCK_HEIGHT,
+                      (edit.draftUnplanned.end - edit.draftUnplanned.start) * PX_PER_MIN - 2,
+                    ),
+                    borderColor: edit.draftUnplanned.color,
+                  }}
+                >
+                  <span className="block truncate font-semibold">{edit.draftUnplanned.title}</span>
+                  <span className="block tabular-nums">
+                    {clock(edit.draftUnplanned.start)}–{clock(edit.draftUnplanned.end)}（追加予定）
+                  </span>
+                </div>
+              )}
+
+            {activeDraggedIds.size > 0 &&
+              previewResult &&
+              !previewResult.error &&
+              previewResult.changed &&
+              laidOut
+                .filter(({ item }) => activeDraggedIds.has(item.id))
+                .map(({ item, column, columns }) => (
+                  <div
+                    key={`drop-slot-${item.id}`}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute z-10 overflow-hidden rounded-[8px] border-2 border-dashed border-accent/70 bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-ink motion-safe:transition-[top,height] motion-safe:duration-[220ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{
+                      top: TOP_PAD + (item.start - startHour * 60) * PX_PER_MIN,
+                      height: Math.max(MIN_BLOCK_HEIGHT, (item.end - item.start) * PX_PER_MIN - 2),
+                      left: `${(column / columns) * 100}%`,
+                      width: `calc(${100 / columns}% - 3px)`,
+                    }}
+                  >
+                    <span className="tabular-nums">
+                      {clock(item.start)}–{clock(item.end)}
+                    </span>
+                  </div>
+                ))}
 
             {laidOut.map(({ item, column, columns }) => {
               const bg = itemColor(item);
@@ -528,39 +776,79 @@ export function DuskTimeline({
                       JSON.stringify([item.session.materialId, item.session.round]),
                     )
                   : false;
-              const top = TOP_PAD + (item.start - startHour * 60) * PX_PER_MIN;
+              const isActivelyDragged = activeDraggedIds.has(item.id);
+              const baseTop = TOP_PAD + (item.start - startHour * 60) * PX_PER_MIN;
+              let top = baseTop;
+              let left = `${(column / columns) * 100}%`;
+              let width = `calc(${100 / columns}% - 3px)`;
+              if (isActivelyDragged && drag?.moved) {
+                if (drag.kind === 'move-session') {
+                  const rawDy = drag.currentY - drag.startY;
+                  const initialTop = TOP_PAD + (drag.initialStart - startHour * 60) * PX_PER_MIN;
+                  const minTop = TOP_PAD;
+                  const maxTop =
+                    TOP_PAD + (endHour * 60 - startHour * 60 - drag.duration) * PX_PER_MIN;
+                  top = Math.max(minTop, Math.min(maxTop, initialTop + rawDy));
+                  left = '0%';
+                  width = 'calc(100% - 3px)';
+                } else if (drag.kind === 'move-sessions') {
+                  const initStart = drag.initialStarts[item.id] ?? item.start;
+                  const initialTop = TOP_PAD + (initStart - startHour * 60) * PX_PER_MIN;
+                  const clampedDy = Math.max(
+                    multiDragDyBounds.minDy,
+                    Math.min(multiDragDyBounds.maxDy, drag.currentY - drag.startY),
+                  );
+                  top = initialTop + clampedDy;
+                  left = '0%';
+                  width = 'calc(100% - 3px)';
+                }
+              }
               const height = Math.max(MIN_BLOCK_HEIGHT, (item.end - item.start) * PX_PER_MIN - 2);
               const compact = height < 36;
               const tall = height >= 56;
               const timeRange = `${clock(item.start)}–${clock(item.end)}`;
               const displayTitle = isComplete ? `✓ ${item.title}` : item.title;
+              const transitionDelayMs = !isActivelyDragged ? (delayMap.get(item.id) ?? 0) : 0;
               const style = {
                 top,
                 height,
-                left: `${(column / columns) * 100}%`,
-                width: `calc(${100 / columns}% - 3px)`,
+                left,
+                width,
                 backgroundColor: bg,
                 color: fg,
+                ...(edit && !isActivelyDragged && transitionDelayMs > 0
+                  ? { transitionDelay: `${transitionDelayMs}ms` }
+                  : {}),
               };
 
               const isPreview = item.id === PREVIEW_ID;
               const isEditableSession = !!edit && !!item.session;
-              const isEditableException = !!edit && item.kind === 'exception' && !!item.exception && !isPreview;
+              const isEditableException =
+                !!edit && item.kind === 'exception' && !!item.exception && !isPreview;
               const isEditable = isEditableSession || isEditableException;
-              const isSelected = !!edit && edit.selectedId === item.id;
+              const isSelected = !!edit && selectedIdSet.has(item.id);
+              const showMultiCheck = isMultiSessionSelected && isSelected && !!item.session;
               const isMoved = movedIds.has(item.id);
               const hasDragError =
-                drag?.kind === 'move-session' &&
-                drag.moved &&
-                drag.sessionId === item.session?.id &&
-                !!previewResult?.error;
+                !!rawPreviewResult?.error &&
+                drag?.moved &&
+                ((drag.kind === 'move-session' && drag.sessionId === item.session?.id) ||
+                  (drag.kind === 'move-sessions' &&
+                    !!item.session &&
+                    drag.sessionIds.includes(item.session.id)));
+
+              const gripOrCheck = isEditable ? (
+                showMultiCheck ? (
+                  <Check size={12} strokeWidth={2.5} aria-hidden="true" className="shrink-0" />
+                ) : (
+                  <GripVertical size={12} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+                )
+              ) : null;
 
               const inner = compact ? (
                 <div className="flex h-full min-w-0 items-center justify-between gap-1.5 overflow-hidden px-2">
                   <span className="flex min-w-0 items-center gap-1">
-                    {isEditable && (
-                      <GripVertical size={12} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-                    )}
+                    {gripOrCheck}
                     <span
                       className={`min-w-0 truncate text-[12px] leading-none font-semibold${
                         isComplete ? ' line-through' : ''
@@ -576,9 +864,7 @@ export function DuskTimeline({
               ) : tall ? (
                 <div className="flex h-full min-w-0 flex-col justify-start overflow-hidden px-2.5 py-1 leading-tight">
                   <span className="flex min-w-0 items-center gap-1">
-                    {isEditable && (
-                      <GripVertical size={12} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-                    )}
+                    {gripOrCheck}
                     <span
                       className={`truncate text-[12px] font-semibold${isComplete ? ' line-through' : ''}`}
                     >
@@ -591,9 +877,7 @@ export function DuskTimeline({
               ) : (
                 <div className="flex h-full min-w-0 flex-col justify-start overflow-hidden px-2.5 py-1 leading-tight">
                   <span className="flex min-w-0 items-center gap-1">
-                    {isEditable && (
-                      <GripVertical size={12} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-                    )}
+                    {gripOrCheck}
                     <span
                       className={`truncate text-[12px] font-semibold${isComplete ? ' line-through' : ''}`}
                     >
@@ -613,11 +897,43 @@ export function DuskTimeline({
                   if (event.button !== 0) return;
                   event.stopPropagation();
                   if (item.session) {
+                    if (
+                      edit.selectedIds.includes(item.session.id) &&
+                      edit.selectedIds.length >= 2
+                    ) {
+                      const selectedSessions = baseItems.filter(
+                        (b) => !!b.session && edit.selectedIds.includes(b.session.id),
+                      );
+                      const initialStarts: Record<string, number> = {};
+                      for (const sItem of selectedSessions) {
+                        initialStarts[sItem.session!.id] = sItem.start;
+                      }
+                      const starts = selectedSessions.map((sItem) => sItem.start);
+                      const ends = selectedSessions.map((sItem) => sItem.end);
+                      const nextDrag: DragState = {
+                        kind: 'move-sessions',
+                        sessionIds: selectedSessions.map((sItem) => sItem.session!.id),
+                        anchorSessionId: item.session.id,
+                        pointerId: event.pointerId,
+                        startY: event.clientY,
+                        currentY: event.clientY,
+                        initialStarts,
+                        anchorDuration: item.end - item.start,
+                        minDelta: -Math.min(...starts),
+                        maxDelta: 1440 - Math.max(...ends),
+                        deltaMinutes: 0,
+                        moved: false,
+                      };
+                      dragRef.current = nextDrag;
+                      setDrag(nextDrag);
+                      return;
+                    }
                     const nextDrag: DragState = {
                       kind: 'move-session',
                       sessionId: item.session.id,
                       pointerId: event.pointerId,
                       startY: event.clientY,
+                      currentY: event.clientY,
                       initialStart: item.start,
                       currentStart: item.start,
                       duration: item.end - item.start,
@@ -666,9 +982,14 @@ export function DuskTimeline({
 
                 const ringClass = hasDragError
                   ? 'ring-2 ring-error'
-                  : isSelected || isMoved
-                    ? 'ring-2 ring-accent'
-                    : '';
+                  : isSelected && isMultiSessionSelected
+                    ? 'ring-2 ring-accent ring-offset-1 ring-offset-surface'
+                    : isSelected || isMoved
+                      ? 'ring-2 ring-accent'
+                      : '';
+                const motionClass = isActivelyDragged
+                  ? 'z-30 shadow-lg opacity-95 transition-none'
+                  : 'motion-safe:transition-[top,left,width,height,box-shadow] motion-safe:duration-[320ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]';
 
                 return (
                   <div
@@ -676,7 +997,7 @@ export function DuskTimeline({
                     data-item-id={item.id}
                     data-item-kind={item.kind}
                     style={style}
-                    className={`today-timeline-item absolute overflow-hidden rounded-[8px] ${ringClass}`}
+                    className={`today-timeline-item absolute overflow-hidden rounded-[8px] ${motionClass} ${ringClass}`}
                   >
                     <button
                       type="button"
@@ -688,12 +1009,12 @@ export function DuskTimeline({
                       aria-pressed={isSelected}
                       onPointerDown={startBodyDrag}
                       onKeyDown={(event) => handleBlockKeyDown(event, item)}
-                      onClick={() => {
+                      onClick={(event) => {
                         if (suppressClickRef.current) {
                           suppressClickRef.current = false;
                           return;
                         }
-                        edit.onSelectItem(item);
+                        edit.onSelectItem(item, { toggle: event.ctrlKey || event.metaKey });
                       }}
                       className="block size-full min-h-0 touch-none cursor-grab rounded-[8px] border-0 bg-transparent p-0 text-left text-inherit transition-[filter] hover:brightness-95 active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent dark:hover:brightness-110"
                     >
@@ -740,8 +1061,10 @@ export function DuskTimeline({
                   data-item-kind={item.kind}
                   style={style}
                   className={`today-timeline-item absolute block overflow-hidden rounded-[8px] p-0 text-left${
-                    isPreview ? ' ring-2 ring-accent opacity-90' : ''
-                  }`}
+                    edit
+                      ? ' motion-safe:transition-[top,left,width,height,box-shadow] motion-safe:duration-[320ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]'
+                      : ''
+                  }${isPreview ? ' ring-2 ring-accent opacity-90' : ''}`}
                 >
                   {inner}
                 </div>

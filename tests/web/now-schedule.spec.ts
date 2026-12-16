@@ -1,7 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { contractDay, progressContractFixture } from '../fixtures/progressContract';
-import type { AppState } from '../../src/domain/model';
+import { contractDay, contractFuture, progressContractFixture } from '../fixtures/progressContract';
+import { initialState, type AppState } from '../../src/domain/model';
+import { PLAN_CALCULATION_VERSION } from '../../src/domain/sessionPolicy';
+import { createProgressBaseline } from '../../src/domain/progressReflection';
 
 function scheduleFixture(): AppState {
   const state = progressContractFixture();
@@ -360,4 +362,304 @@ test('Issue #15の簡潔な警告・右下トーストの段階的フェード�
     .first()
     .evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(dayBg).toBe('rgba(0, 0, 0, 0)');
+});
+
+function parallelSwapFixture(): AppState {
+  const state = initialState();
+  state.settings.block = 50;
+  state.settings.rest = 10;
+  state.settings.parallelMaterials = 3;
+  state.settings.exams = [
+    {
+      id: 'exam',
+      name: '並列試験',
+      start: contractDay,
+      target: '2026-09-30',
+      priority: 2,
+      color: '#0b8043',
+      reviewDays: 0,
+    },
+  ];
+  state.settings.materials = [
+    { id: 'ma', examId: 'exam', name: '教材A', total: 20, order: 1, rounds: [{ completed: 0, minutes: 5 }] },
+    { id: 'mb', examId: 'exam', name: '教材B', total: 20, order: 2, rounds: [{ completed: 0, minutes: 5 }] },
+    { id: 'mc', examId: 'exam', name: '教材C', total: 20, order: 3, rounds: [{ completed: 0, minutes: 5 }] },
+  ];
+  state.settings.windows = [
+    {
+      id: 'study',
+      name: '学習枠',
+      kind: 'study',
+      from: contractDay,
+      to: '2026-09-30',
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      start: 540,
+      end: 1200,
+    },
+  ];
+  state.settings.meals = { lunch: { start: 720, duration: 45 } };
+  const sessions = [
+    { id: 'sa', date: contractDay, materialId: 'ma', examId: 'exam', round: 0, count: 10, kind: 'study' as const, fixed: false, start: 540, end: 590 },
+    { id: 'sb', date: contractDay, materialId: 'mb', examId: 'exam', round: 0, count: 10, kind: 'study' as const, fixed: false, start: 600, end: 650 },
+    { id: 'sc', date: contractDay, materialId: 'mc', examId: 'exam', round: 0, count: 10, kind: 'study' as const, fixed: false, start: 660, end: 710 },
+  ];
+  state.plan = {
+    id: 'swap-plan',
+    from: contractDay,
+    createdAt: `${contractDay}T00:00:00+09:00`,
+    approvedAt: `${contractDay}T00:00:00+09:00`,
+    calculationVersion: PLAN_CALCULATION_VERSION,
+    settingsSnapshot: structuredClone(state.settings),
+    capacities: [],
+    conflicts: [],
+    shortfalls: [],
+    sessions,
+  };
+  state.plan.progressBaseline = createProgressBaseline(state.plan, [], contractDay, 0);
+  state.plan.adjustmentBasis = { date: contractDay, records: {}, sessions: structuredClone(sessions) };
+  return state;
+}
+
+function unplannedOffsetE2EFixture(): AppState {
+  const state = initialState();
+  state.settings.block = 50;
+  state.settings.rest = 10;
+  state.settings.parallelMaterials = 3;
+  state.settings.exams = [
+    {
+      id: 'exam',
+      name: '総合試験',
+      start: contractDay,
+      target: '2026-09-30',
+      priority: 2,
+      color: '#0b8043',
+      reviewDays: 0,
+    },
+  ];
+  state.settings.materials = [
+    { id: 'planned', examId: 'exam', name: '民法', total: 30, order: 1, rounds: [{ completed: 0, minutes: 3 }] },
+    { id: 'outside', examId: 'exam', name: '判例百選', total: 20, order: 2, outsideTerms: true, rounds: [{ completed: 0, minutes: 5 }] },
+  ];
+  state.settings.windows = [
+    {
+      id: 'study',
+      name: '学習枠',
+      kind: 'study',
+      from: contractDay,
+      to: '2026-09-30',
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      start: 540,
+      end: 1200,
+    },
+  ];
+  const sessions = [
+    { id: 'today-planned', date: contractDay, materialId: 'planned', examId: 'exam', round: 0, count: 10, kind: 'study' as const, fixed: false, start: 540, end: 570 },
+    { id: 'next-planned-1', date: contractFuture, materialId: 'planned', examId: 'exam', round: 0, count: 10, kind: 'study' as const, fixed: false, start: 540, end: 570 },
+    { id: 'next-planned-2', date: contractFuture, materialId: 'planned', examId: 'exam', round: 0, count: 10, kind: 'study' as const, fixed: false, start: 600, end: 630 },
+    { id: 'next-outside-1', date: contractFuture, materialId: 'outside', examId: 'exam', round: 0, count: 10, kind: 'study' as const, fixed: false, start: 660, end: 710 },
+    { id: 'next-outside-2', date: contractFuture, materialId: 'outside', examId: 'exam', round: 0, count: 10, kind: 'study' as const, fixed: false, start: 720, end: 770 },
+  ];
+  state.plan = {
+    id: 'unplanned-offset-plan',
+    from: contractDay,
+    createdAt: `${contractDay}T00:00:00+09:00`,
+    approvedAt: `${contractDay}T00:00:00+09:00`,
+    calculationVersion: PLAN_CALCULATION_VERSION,
+    settingsSnapshot: structuredClone(state.settings),
+    capacities: [],
+    conflicts: [],
+    shortfalls: [],
+    sessions,
+  };
+  state.plan.progressBaseline = createProgressBaseline(state.plan, [], contractDay, 0);
+  state.plan.adjustmentBasis = { date: contractDay, records: {}, sessions: structuredClone(sessions) };
+  return state;
+}
+
+async function seedCustom(page: Page, state: AppState, expectedRows: number) {
+  await page.clock.install({ time: new Date(`${contractDay}T08:30:00+09:00`) });
+  await page.addInitScript((data) => {
+    if (!localStorage.getItem('studyplan-demo-state-v1')) {
+      localStorage.setItem('studyplan-demo-state-v1', JSON.stringify({ revision: 1, data }));
+    }
+  }, state);
+  await page.goto('./');
+  await expect(page.locator('.daily-record-row')).toHaveCount(expectedRows);
+}
+
+test('今日のスケジュールで上から下への順次スワップ・アニメーション遅延・Ctrl複数選択一括シフトを守る', async ({
+  page,
+}) => {
+  await seedCustom(page, parallelSwapFixture(), 3);
+  await page.getByRole('button', { name: '今日のスケジュール', exact: true }).click();
+  const timeline = page.locator('.today-schedule .today-timeline');
+  await expect(timeline).toBeVisible();
+
+  const blockA = timeline.locator('[data-item-id="sa"] button');
+  const blockBWrap = timeline.locator('[data-item-id="sb"]');
+  const blockB = blockBWrap.locator('button');
+  const blockC = timeline.locator('[data-item-id="sc"] button');
+
+  // (a) 1段下スワップ (A 09:00 -> B 10:00 = +60m = 48px) で全体が押し下がらず [B, A, C] になり、相手要素へ遅延付きアニメーションが設定される
+  await blockA.scrollIntoViewIfNeeded();
+  const boxA1 = (await blockA.boundingBox())!;
+  await page.mouse.move(boxA1.x + boxA1.width / 2, boxA1.y + boxA1.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(boxA1.x + boxA1.width / 2, boxA1.y + boxA1.height / 2 + 48, { steps: 10 });
+  await page.mouse.up();
+
+  await expect(blockB).toHaveAttribute('aria-label', /09:00–09:50/);
+  await expect(blockA).toHaveAttribute('aria-label', /10:00–10:50/);
+  await expect(blockC).toHaveAttribute('aria-label', /11:00–11:50/);
+  const timing = await blockBWrap.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      maxDuration: Math.max(...cs.transitionDuration.split(',').map((s) => parseFloat(s))),
+      maxDelay: Math.max(...cs.transitionDelay.split(',').map((s) => parseFloat(s))),
+    };
+  });
+  expect(timing.maxDuration).toBeGreaterThan(0);
+  expect(timing.maxDelay).toBeGreaterThan(0);
+
+  // (b) 2段下スワップ (B 09:00 -> C 11:00 = +120m = 96px) で [A, C, B] となりリロード後も保持される
+  await settleVisuals(page);
+  const boxB2 = (await blockB.boundingBox())!;
+  await page.mouse.move(boxB2.x + boxB2.width / 2, boxB2.y + boxB2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(boxB2.x + boxB2.width / 2, boxB2.y + boxB2.height / 2 + 96, { steps: 10 });
+  await page.mouse.up();
+
+  await expect(blockA).toHaveAttribute('aria-label', /09:00–09:50/);
+  await expect(blockC).toHaveAttribute('aria-label', /10:00–10:50/);
+  await expect(blockB).toHaveAttribute('aria-label', /11:00–11:50/);
+
+  await page.reload();
+  await expect(timeline).toBeVisible();
+  await expect(blockA).toHaveAttribute('aria-label', /09:00–09:50/);
+  await expect(blockC).toHaveAttribute('aria-label', /10:00–10:50/);
+  await expect(blockB).toHaveAttribute('aria-label', /11:00–11:50/);
+
+  // (c) Ctrl+クリックで A と C を複数選択 -> 2件まとめて +60分 ドラッグで未選択 B が昼食(12:00-12:45)後に玉突きされる
+  await blockA.click({ modifiers: ['Control'] });
+  await blockC.click({ modifiers: ['Control'] });
+  await expect(blockA).toHaveAttribute('aria-pressed', 'true');
+  await expect(blockC).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: '2件の予定を選択中' })).toBeVisible();
+
+  await settleVisuals(page);
+  const boxA3 = (await blockA.boundingBox())!;
+  await page.mouse.move(boxA3.x + boxA3.width / 2, boxA3.y + boxA3.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(boxA3.x + boxA3.width / 2, boxA3.y + boxA3.height / 2 + 48, { steps: 10 });
+  await page.mouse.up();
+
+  await expect(blockA).toHaveAttribute('aria-label', /10:00–10:50/);
+  await expect(blockC).toHaveAttribute('aria-label', /11:00–11:50/);
+  await expect(blockB).toHaveAttribute('aria-label', /12:45–13:35/);
+
+  // インスペクタの +15分 ボタンで2件まとめてさらに +15分シフト -> 元に戻す -> Escape で選択解除
+  await page.getByRole('button', { name: '+15分', exact: true }).click();
+  await expect(blockA).toHaveAttribute('aria-label', /10:15–11:05/);
+  await expect(blockC).toHaveAttribute('aria-label', /12:45–13:35/);
+  await expect(blockB).toHaveAttribute('aria-label', /13:45–14:35/);
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await expect(blockA).toHaveAttribute('aria-label', /10:00–10:50/);
+
+  // 複数選択状態を再構築して dark/light WCAG 2.2 AA と横スクロールなしを確認し、Escape で解除
+  await blockA.click({ modifiers: ['Control'] });
+  await blockC.click({ modifiers: ['Control'] });
+  await expect(page.getByRole('heading', { name: '2件の予定を選択中' })).toBeVisible();
+  for (const appearance of ['dark', 'light'] as const) {
+    await page.evaluate((mode) => {
+      document.documentElement.dataset.appearance = mode;
+    }, appearance);
+    await settleVisuals(page);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('main')
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
+      true,
+    );
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: '2件の予定を選択中' })).toHaveCount(0);
+});
+
+test('予定外の学習の記録と予定追加の双方で他教材を一部相殺し、タイムライン短縮と翌日以降繰越が連動する', async ({
+  page,
+}) => {
+  await seedCustom(page, unplannedOffsetE2EFixture(), 1);
+
+  // (a) 今日画面の「予定外の学習を記録」で 判例百選 3問(15分) を記録しつつ 民法を 3問(9分) 一部相殺
+  await page.locator('.outside-record > summary').click();
+  const form = page.locator('.outside-record .study-record-form');
+  await form.getByLabel('教材', { exact: true }).selectOption('outside');
+  await form.getByRole('textbox', { name: '今回解いた問題数' }).fill('3');
+  await expect(form).toContainText('今日の予定を一部相殺（任意）');
+  await form.getByRole('textbox', { name: '民法 1周目の相殺数（問）' }).fill('3');
+  await expect(form).toContainText('今日 10→7問（3問を明日以降へ繰越）');
+  await form.getByRole('button', { name: '記録する', exact: true }).click();
+
+  await expect(page.locator('.daily-record-saved')).toContainText('3問を記録しました（他教材 3問 を一部相殺し明日以降へ繰越）');
+  await expect(page.locator('.daily-record-row').filter({ hasText: '民法' })).toContainText('あと7問');
+  await expect(
+    page.locator('.dashboard-timeline').getByRole('button', { name: /民法 09:00–09:21/ }),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator('.daily-record-row').filter({ hasText: '民法' })).toContainText('あと7問');
+  const futureCountAfterRecord = await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem('studyplan-demo-state-v1')!).data;
+    return raw.plan.sessions
+      .filter((s: { date: string; materialId: string }) => s.date > '2026-09-24' && s.materialId === 'planned')
+      .reduce((n: number, s: { count: number }) => n + s.count, 0);
+  });
+  expect(futureCountAfterRecord).toBe(23);
+
+  // (b) 今日のスケジュールで「予定外の学習を追加」（時間指定 10分 = 2問）+ 上限クリックで民法を3問(9分)相殺 -> タイムライン反映＆元に戻す
+  await page.getByRole('button', { name: '今日のスケジュール', exact: true }).click();
+  await page.getByRole('button', { name: '予定外の学習を追加', exact: true }).click();
+  await page.getByLabel('教材', { exact: true }).selectOption('outside');
+  await page.getByRole('button', { name: '時間で指定', exact: true }).click();
+  await page.getByLabel('学習時間（分）', { exact: true }).fill('10');
+  await page.getByLabel('開始時刻', { exact: true }).fill('10:00');
+  await page.getByRole('button', { name: '上限（3問）', exact: true }).click();
+
+  for (const appearance of ['dark', 'light'] as const) {
+    await page.evaluate((mode) => {
+      document.documentElement.dataset.appearance = mode;
+    }, appearance);
+    await settleVisuals(page);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('main')
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
+      true,
+    );
+  }
+
+  await page.getByRole('button', { name: '追加して調整', exact: true }).click();
+  const scheduleTimeline = page.locator('.today-schedule .today-timeline');
+  await expect(scheduleTimeline.locator('[data-item-id="today-planned"] button')).toHaveAttribute(
+    'aria-label',
+    /09:00–09:12/,
+  );
+  await expect(scheduleTimeline.getByRole('button', { name: /判例百選 10:00–10:10/ })).toBeVisible();
+
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await expect(scheduleTimeline.locator('[data-item-id="today-planned"] button')).toHaveAttribute(
+    'aria-label',
+    /09:00–09:21/,
+  );
+  await expect(scheduleTimeline.getByRole('button', { name: /判例百選/ })).toHaveCount(0);
 });

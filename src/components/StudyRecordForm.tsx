@@ -1,5 +1,5 @@
 import { useConfirmedRecordRetry } from '../hooks/useStudyRecord';
-import { useEffect, useRef, type ComponentPropsWithRef } from 'react';
+import { useEffect, useRef, type ComponentPropsWithRef, type ReactNode } from 'react';
 import { completed, remaining, type AppState, parseNumberInput } from '../domain/model';
 import { materialUnit } from '../domain/calendarQuantity';
 import { studyInputLabel } from '../domain/studyProgress';
@@ -23,7 +23,18 @@ export interface StudyRecordFields {
   text: string;
 }
 
-export function StudyRecordForm({ state, value, onChange, onSubmit, reference, fixedDate = false, busy = false, error = '' }: {
+export function StudyRecordForm({
+  state,
+  value,
+  onChange,
+  onSubmit,
+  reference,
+  fixedDate = false,
+  busy = false,
+  error = '',
+  submitDisabled = false,
+  footer,
+}: {
   state: AppState;
   value: StudyRecordFields;
   onChange: (value: StudyRecordFields) => void;
@@ -32,6 +43,8 @@ export function StudyRecordForm({ state, value, onChange, onSubmit, reference, f
   fixedDate?: boolean;
   busy?: boolean;
   error?: string;
+  submitDisabled?: boolean;
+  footer?: ReactNode;
 }) {
   const material = state.settings.materials.find((item) => item.id === value.materialId);
   const unit = materialUnit(material?.unit);
@@ -81,7 +94,8 @@ export function StudyRecordForm({ state, value, onChange, onSubmit, reference, f
         onChange={(event) => onChange({ ...value, text: event.target.value })} />
     </label>
     <p>今回の追加分を記録します。0{unit}も報告済みになります。</p>
+    {footer}
     {error && <p className="error" role="alert">{error}</p>}
-    <button data-submit className="primary" type="submit" disabled={!valid || busy}>{busy ? '保存中…' : '記録する'}</button>
+    <button data-submit className="primary" type="submit" disabled={!valid || busy || submitDisabled}>{busy ? '保存中…' : '記録する'}</button>
   </form>;
 }

@@ -1,19 +1,27 @@
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Plus, Trash2, Undo2, X } from 'lucide-react';
 import { Empty, Props, duration } from '../components/common';
+import { PartialOffsetPicker } from '../components/PartialOffsetPicker';
 import { choices, deleteConfirm } from '../components/ui';
 import { materialUnit } from '../domain/calendarQuantity';
-import { AppState, Exception, Session, clock, uid, weekday } from '../domain/model';
+import { AppState, Exception, Session, clock, remaining, uid, weekday } from '../domain/model';
 import { TodayScheduleItem, todayScheduleItems } from '../domain/nowSchedule';
 import { blockingEvents, stalePlan } from '../domain/planAudit';
 import { displayPlanSessions } from '../domain/planDisplay';
+import { addTodayUnplannedStudy } from '../domain/planning';
+import { todayStudyRows } from '../domain/todayProgress';
 import {
   SNAP_MINUTES,
+  SessionMoveMode,
   TodayScheduleEditResult,
   addTodayException,
   deleteTodayException,
+  evaluatePartialOffsets,
   moveTodaySession,
+  moveTodaySessions,
+  offsetMinutesTenths,
   snapMinutes,
+  todayOffsetTargets,
   updateTodayException,
 } from '../domain/todayScheduleEdit';
 import { usePlanningClock } from '../hooks/usePlanningClock';
@@ -33,12 +41,24 @@ type InspectorMode =
       startText: string;
       endText: string;
     }
-  | { kind: 'session'; sessionId: string };
+  | { kind: 'sessions'; sessionIds: string[] }
+  | {
+      kind: 'unplanned-form';
+      materialId: string;
+      round: number;
+      inputMode: 'count' | 'minutes';
+      countText: string;
+      minutesText: string;
+      startText: string;
+      offsets: Record<string, string>;
+    };
 
 interface UndoSnapshot {
   exceptions: Exception[];
   plan: AppState['plan'];
   settingsUpdatedAt?: string;
+  studyDayBaselines: AppState['studyDayBaselines'];
+  history: AppState['history'];
   recordsRef: AppState['records'];
 }
 
@@ -82,6 +102,10 @@ export function TodaySchedulePage({
   const startId = useId();
   const endId = useId();
   const sessionStartId = useId();
+  const unplannedMaterialId = useId();
+  const unplannedRoundId = useId();
+  const unplannedAmountId = useId();
+  const unplannedStartId = useId();
 
   useEffect(() => {
     setUndoStack([]);
@@ -142,17 +166,126 @@ export function TodaySchedulePage({
     [state.settings.exceptions, date],
   );
 
-  const selectedSession = useMemo(() => {
-    if (inspector.kind !== 'session') return null;
-    return study.find((s) => s.id === inspector.sessionId) ?? null;
+  const selectedSessions = useMemo(() => {
+    if (inspector.kind !== 'sessions') return [];
+    const idSet = new Set(inspector.sessionIds);
+    return study
+      .filter((s) => idSet.has(s.id))
+      .sort((a, b) => a.start - b.start || a.end - b.end || a.id.localeCompare(b.id));
   }, [inspector, study]);
 
-  const selectedId =
-    inspector.kind === 'session'
-      ? inspector.sessionId
-      : inspector.kind === 'exception-form'
-        ? inspector.editingId
+  const selectedSession = selectedSessions.length === 1 ? selectedSessions[0] : null;
+
+  const selectedIds = useMemo(
+    () =>
+      inspector.kind === 'sessions'
+        ? selectedSessions.map((s) => s.id)
+        : inspector.kind === 'exception-form' && inspector.editingId
+          ? [inspector.editingId]
+          : [],
+    [inspector, selectedSessions],
+  );
+
+  const isStale = stalePlan(state.plan, state.settings);
+
+  const todayRows = useMemo(() => todayStudyRows(state, date, false), [state, date]);
+
+  const unplannedInfo = useMemo(() => {
+    if (inspector.kind !== 'unplanned-form') return null;
+    const material =
+      state.settings.materials.find((m) => m.id === inspector.materialId) ??
+      state.settings.materials[0];
+    if (!material) return null;
+    const round = material.rounds[inspector.round] ? inspector.round : 0;
+    const unit = materialUnit(material.unit);
+    const unitMinutes =
+      state.plan?.settingsSnapshot?.materials.find((m) => m.id === material.id)?.rounds[round]
+        ?.minutes ??
+      material.rounds[round]?.minutes ??
+      0;
+    const rem = remaining(state, material.id, round);
+    const ownRow = todayRows.find((r) => r.materialId === material.id && r.round === round);
+    const ownSessionCount = study
+      .filter((s) => s.kind === 'study' && s.materialId === material.id && s.round === round)
+      .reduce((sum, s) => sum + s.count, 0);
+    const ownLeft = ownRow ? Math.max(0, ownRow.progress.left ?? 0) : ownSessionCount;
+    const maxAddable = Math.max(0, rem - ownLeft);
+
+    let effectiveCount = 0;
+    let amountError = '';
+    if (maxAddable <= 0) {
+      amountError = '今日未消化分以外に追加できる残量がありません。';
+    } else if (inspector.inputMode === 'count') {
+      const trimmed = inspector.countText.trim();
+      if (!/^\d+$/.test(trimmed)) {
+        amountError = '1以上の整数を入力してください。';
+      } else {
+        const parsed = Number(trimmed);
+        if (parsed < 1 || parsed > maxAddable) {
+          amountError = `1〜${maxAddable}${unit}の範囲で入力してください。`;
+        } else {
+          effectiveCount = parsed;
+        }
+      }
+    } else {
+      const trimmed = inspector.minutesText.trim();
+      if (!/^\d+(?:\.\d+)?$/.test(trimmed)) {
+        amountError = '1以上の時間（分）を入力してください。';
+      } else {
+        const mins = Number(trimmed);
+        if (!Number.isFinite(mins) || mins <= 0 || unitMinutes <= 0) {
+          amountError = '1以上の時間（分）を入力してください。';
+        } else {
+          effectiveCount = Math.max(1, Math.min(maxAddable, Math.round(mins / unitMinutes)));
+        }
+      }
+    }
+
+    const startMinute = parseClockInput(inspector.startText);
+    const budgetTenths = offsetMinutesTenths(effectiveCount, unitMinutes);
+    const offsetTargets = todayOffsetTargets(state, date, { materialId: material.id, round });
+    const offsetEvaluation = evaluatePartialOffsets(
+      offsetTargets,
+      budgetTenths,
+      inspector.offsets,
+    );
+
+    const examColor =
+      state.settings.exams.find((e) => e.id === material.examId)?.color ?? 'var(--accent)';
+    const valid =
+      !amountError &&
+      effectiveCount > 0 &&
+      startMinute !== null &&
+      !offsetEvaluation.error;
+
+    const draftUnplanned =
+      valid && unitMinutes > 0
+        ? {
+            title: `${material.name}（${round + 1}周目・${effectiveCount}${unit}）`,
+            color: examColor,
+            start: startMinute!,
+            end: Math.min(
+              1440,
+              Math.round((startMinute! + Math.max(1, effectiveCount * unitMinutes)) * 100) / 100,
+            ),
+          }
         : null;
+
+    return {
+      material,
+      round,
+      unit,
+      unitMinutes,
+      maxAddable,
+      effectiveCount,
+      startMinute,
+      amountError,
+      offsetTargets,
+      offsetEvaluation,
+      valid,
+      draftUnplanned,
+    };
+  }, [inspector, state, date, study, todayRows]);
 
   const formTimes = useMemo(() => {
     if (inspector.kind !== 'exception-form') return null;
@@ -222,14 +355,50 @@ export function TodaySchedulePage({
     });
   };
 
-  async function runEdit(
-    compute: (current: AppState) => TodayScheduleEditResult,
-    options?: { emptyActionMessage?: string },
+  const openNewUnplannedForm = () => {
+    let chosenMaterial = state.settings.materials[0];
+    let chosenRound = 0;
+    outer: for (const m of state.settings.materials) {
+      for (let r = 0; r < m.rounds.length; r++) {
+        const rem = remaining(state, m.id, r);
+        const ownRow = todayRows.find((row) => row.materialId === m.id && row.round === r);
+        const ownSessionCount = study
+          .filter((s) => s.kind === 'study' && s.materialId === m.id && s.round === r)
+          .reduce((sum, s) => sum + s.count, 0);
+        const ownLeft = ownRow ? Math.max(0, ownRow.progress.left ?? 0) : ownSessionCount;
+        if (rem - ownLeft > 0) {
+          chosenMaterial = m;
+          chosenRound = r;
+          break outer;
+        }
+      }
+    }
+    const defaultStart = snapMinutes(Math.min(1320, Math.max(540, minute)));
+    setConfirmDeleteId(null);
+    setErrorMsg('');
+    setInspector({
+      kind: 'unplanned-form',
+      materialId: chosenMaterial?.id ?? '',
+      round: chosenRound,
+      inputMode: 'count',
+      countText: '1',
+      minutesText: '30',
+      startText: clock(defaultStart),
+      offsets: {},
+    });
+  };
+
+  async function runEdit<R extends TodayScheduleEditResult>(
+    compute: (current: AppState) => R,
+    options?: {
+      emptyActionMessage?: string;
+      successMessage?: (result: R) => string;
+    },
   ): Promise<boolean> {
     if (!update || busy) return false;
     setBusy(true);
     setErrorMsg('');
-    let result: TodayScheduleEditResult | null = null;
+    let result: R | null = null;
     let snapshot: UndoSnapshot | null = null;
     try {
       await update((current) => {
@@ -240,11 +409,13 @@ export function TodaySchedulePage({
           exceptions: structuredClone(current.settings.exceptions),
           plan: structuredClone(current.plan),
           settingsUpdatedAt: current.settingsUpdatedAt,
+          studyDayBaselines: structuredClone(current.studyDayBaselines),
+          history: structuredClone(current.history),
           recordsRef: current.records,
         };
         return res.state;
       });
-      const done = result as TodayScheduleEditResult | null;
+      const done = result as R | null;
       if (done?.error) {
         setErrorMsg(done.error);
         return false;
@@ -254,7 +425,9 @@ export function TodaySchedulePage({
         const movedCount = done.moves.length;
         const unplacedCount = done.unplacedIds.length;
         const outsideCount = done.outsideStudyWindowIds.length;
-        if (unplacedCount > 0 || outsideCount > 0 || movedCount > 0 || options?.emptyActionMessage) {
+        if (options?.successMessage) {
+          setNotice({ message: options.successMessage(done), unplacedCount, outsideCount });
+        } else if (unplacedCount > 0 || outsideCount > 0 || movedCount > 0 || options?.emptyActionMessage) {
           const message =
             movedCount > 0
               ? `予定をずらしました（${movedCount}件移動）`
@@ -274,8 +447,43 @@ export function TodaySchedulePage({
     }
   }
 
-  const handleMoveSession = (sessionId: string, targetStart: number) => {
-    void runEdit((current) => moveTodaySession(current, date, sessionId, targetStart));
+  const handleMoveSession = (
+    sessionId: string,
+    targetStart: number,
+    mode: SessionMoveMode = 'swap',
+  ) => {
+    void runEdit((current) => moveTodaySession(current, date, sessionId, targetStart, { mode }));
+  };
+
+  const handleMoveSessions = (sessionIds: readonly string[], deltaMinutes: number) => {
+    void runEdit((current) => moveTodaySessions(current, date, sessionIds, deltaMinutes));
+  };
+
+  const handleSaveUnplannedForm = async (event: FormEvent) => {
+    event.preventDefault();
+    if (inspector.kind !== 'unplanned-form' || !unplannedInfo?.valid) return;
+    const { material, round, effectiveCount, startMinute, offsetEvaluation } = unplannedInfo;
+    const summaryLabel = offsetEvaluation.summaryLabel;
+    const ok = await runEdit(
+      (current) =>
+        addTodayUnplannedStudy(current, date, {
+          materialId: material.id,
+          round,
+          count: effectiveCount,
+          start: startMinute!,
+          offsets: offsetEvaluation.activeOffsets,
+        }),
+      {
+        successMessage: (res) =>
+          res.offsetTotalCount > 0
+            ? `予定外の学習を追加しました（他教材 ${summaryLabel || `${res.offsetTotalCount}件`} を相殺し明日以降へ繰越）`
+            : '予定外の学習を追加しました',
+      },
+    );
+    if (ok) {
+      setInspector({ kind: 'idle' });
+      setConfirmDeleteId(null);
+    }
   };
 
   const handleUpdateException = (exceptionId: string, patch: { start: number; end: number }) => {
@@ -342,6 +550,10 @@ export function TodaySchedulePage({
           ...(target.settingsUpdatedAt !== undefined
             ? { settingsUpdatedAt: target.settingsUpdatedAt }
             : {}),
+          studyDayBaselines: target.studyDayBaselines
+            ? structuredClone(target.studyDayBaselines)
+            : undefined,
+          history: structuredClone(target.history),
           plan: target.plan ? structuredClone(target.plan) : null,
           proposal: null,
         };
@@ -358,24 +570,42 @@ export function TodaySchedulePage({
 
   const timelineEdit: DuskTimelineEdit | undefined = editable
     ? {
-        selectedId,
+        selectedIds,
         draftException,
+        draftUnplanned: unplannedInfo?.draftUnplanned ?? null,
         onMoveSession: handleMoveSession,
+        onMoveSessions: handleMoveSessions,
         onUpdateException: handleUpdateException,
         onCreateRange: (start, end) => openNewExceptionForm(start, end),
-        onSelectItem: (item: TodayScheduleItem) => {
+        onSelectItem: (item: TodayScheduleItem, options?: { toggle?: boolean }) => {
           setConfirmDeleteId(null);
           setErrorMsg('');
           if (item.session) {
-            setInspector({ kind: 'session', sessionId: item.session.id });
+            const sessionId = item.session.id;
+            if (options?.toggle) {
+              setInspector((prev) => {
+                if (prev.kind === 'sessions') {
+                  const exists = prev.sessionIds.includes(sessionId);
+                  const next = exists
+                    ? prev.sessionIds.filter((id) => id !== sessionId)
+                    : [...prev.sessionIds, sessionId];
+                  return next.length > 0 ? { kind: 'sessions', sessionIds: next } : { kind: 'idle' };
+                }
+                return { kind: 'sessions', sessionIds: [sessionId] };
+              });
+            } else {
+              setInspector({ kind: 'sessions', sessionIds: [sessionId] });
+            }
           } else if (item.exception) {
             openEditExceptionForm(item.exception);
           }
         },
+        onClearSelection: () => {
+          setConfirmDeleteId(null);
+          setInspector({ kind: 'idle' });
+        },
       }
     : undefined;
-
-  const isStale = stalePlan(state.plan, state.settings);
 
   return (
     <div className="today-schedule">
@@ -695,7 +925,295 @@ export function TodaySchedulePage({
                     </div>
                   )}
                 </form>
-              ) : inspector.kind === 'session' && selectedSession ? (
+              ) : inspector.kind === 'unplanned-form' && unplannedInfo ? (
+                <form className="grid gap-3.5" onSubmit={(e) => void handleSaveUnplannedForm(e)}>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="m-0 text-[16px]">予定外の学習を追加</h2>
+                    <button
+                      type="button"
+                      aria-label="追加を閉じる"
+                      onClick={() => {
+                        setInspector({ kind: 'idle' });
+                        setConfirmDeleteId(null);
+                      }}
+                      className="min-h-9 min-w-9 rounded-control border-0 bg-transparent p-1.5 text-muted hover:text-ink"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid gap-1">
+                      <label htmlFor={unplannedMaterialId} className="text-[13px] font-medium text-muted">
+                        教材
+                      </label>
+                      <select
+                        id={unplannedMaterialId}
+                        disabled={busy}
+                        value={unplannedInfo.material.id}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setInspector((prev) =>
+                            prev.kind === 'unplanned-form'
+                              ? { ...prev, materialId: nextId, round: 0, offsets: {} }
+                              : prev,
+                          );
+                        }}
+                      >
+                        {state.settings.materials.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid gap-1">
+                      <label htmlFor={unplannedRoundId} className="text-[13px] font-medium text-muted">
+                        周回
+                      </label>
+                      <select
+                        id={unplannedRoundId}
+                        disabled={busy}
+                        value={unplannedInfo.round}
+                        onChange={(e) => {
+                          const nextRound = Number(e.target.value);
+                          setInspector((prev) =>
+                            prev.kind === 'unplanned-form'
+                              ? { ...prev, round: nextRound, offsets: {} }
+                              : prev,
+                          );
+                        }}
+                      >
+                        {unplannedInfo.material.rounds.map((_, r) => (
+                          <option key={r} value={r}>
+                            {r + 1}周目
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <p className="m-0 text-[12px] text-muted tabular-nums">
+                    追加可能残量 {unplannedInfo.maxAddable}
+                    {unplannedInfo.unit}（1{unplannedInfo.unit}あたり {unplannedInfo.unitMinutes}分）
+                  </p>
+
+                  <div className={choices}>
+                    <button
+                      type="button"
+                      className={inspector.inputMode === 'count' ? 'selected' : ''}
+                      aria-pressed={inspector.inputMode === 'count'}
+                      disabled={busy}
+                      onClick={() =>
+                        setInspector((prev) =>
+                          prev.kind === 'unplanned-form'
+                            ? {
+                                ...prev,
+                                inputMode: 'count',
+                                countText: String(
+                                  Math.max(1, Math.min(unplannedInfo.maxAddable || 1, unplannedInfo.effectiveCount || 1)),
+                                ),
+                              }
+                            : prev,
+                        )
+                      }
+                    >
+                      量で指定
+                    </button>
+                    <button
+                      type="button"
+                      className={inspector.inputMode === 'minutes' ? 'selected' : ''}
+                      aria-pressed={inspector.inputMode === 'minutes'}
+                      disabled={busy}
+                      onClick={() =>
+                        setInspector((prev) =>
+                          prev.kind === 'unplanned-form'
+                            ? {
+                                ...prev,
+                                inputMode: 'minutes',
+                                minutesText: String(
+                                  Math.max(
+                                    5,
+                                    Math.round(
+                                      (unplannedInfo.effectiveCount || 1) * unplannedInfo.unitMinutes,
+                                    ),
+                                  ),
+                                ),
+                              }
+                            : prev,
+                        )
+                      }
+                    >
+                      時間で指定
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="grid gap-1.5">
+                      <label htmlFor={unplannedAmountId} className="text-[13px] font-medium text-muted">
+                        {inspector.inputMode === 'count'
+                          ? `追加する量（${unplannedInfo.unit}）`
+                          : '学習時間（分）'}
+                      </label>
+                      <input
+                        id={unplannedAmountId}
+                        type="text"
+                        inputMode="numeric"
+                        value={
+                          inspector.inputMode === 'count'
+                            ? inspector.countText
+                            : inspector.minutesText
+                        }
+                        disabled={busy || unplannedInfo.maxAddable <= 0}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setInspector((prev) =>
+                            prev.kind === 'unplanned-form'
+                              ? prev.inputMode === 'count'
+                                ? { ...prev, countText: val }
+                                : { ...prev, minutesText: val }
+                              : prev,
+                          );
+                        }}
+                      />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <label htmlFor={unplannedStartId} className="text-[13px] font-medium text-muted">
+                        開始時刻
+                      </label>
+                      <input
+                        id={unplannedStartId}
+                        type="time"
+                        value={inspector.startText}
+                        disabled={busy}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setInspector((prev) =>
+                            prev.kind === 'unplanned-form' ? { ...prev, startText: val } : prev,
+                          );
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {unplannedInfo.amountError ? (
+                    <p className="m-0 text-[13px] text-error" role="alert">
+                      {unplannedInfo.amountError}
+                    </p>
+                  ) : (
+                    <p className="m-0 text-[12px] text-muted tabular-nums">
+                      追加予定: {unplannedInfo.effectiveCount}
+                      {unplannedInfo.unit}（約
+                      {Math.round(unplannedInfo.effectiveCount * unplannedInfo.unitMinutes * 10) / 10}
+                      分）
+                    </p>
+                  )}
+
+                  {unplannedInfo.offsetTargets.length > 0 && unplannedInfo.effectiveCount > 0 && (
+                    <PartialOffsetPicker
+                      evaluation={unplannedInfo.offsetEvaluation}
+                      busy={busy}
+                      onChange={(k, v) =>
+                        setInspector((prev) =>
+                          prev.kind === 'unplanned-form'
+                            ? { ...prev, offsets: { ...prev.offsets, [k]: v } }
+                            : prev,
+                        )
+                      }
+                    />
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="submit"
+                      className="primary min-h-10 px-4 py-1.5 text-[13px]"
+                      disabled={busy || !unplannedInfo.valid}
+                    >
+                      追加して調整
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setInspector({ kind: 'idle' });
+                        setConfirmDeleteId(null);
+                      }}
+                      className="min-h-10 px-4 py-1.5 text-[13px]"
+                    >
+                      キャンセル
+                    </button>
+                  </div>
+                </form>
+              ) : inspector.kind === 'sessions' && selectedSessions.length >= 2 ? (
+                <div className="grid gap-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="m-0 text-[16px] tabular-nums">
+                      {selectedSessions.length}件の予定を選択中
+                    </h2>
+                    <button
+                      type="button"
+                      aria-label="選択を解除"
+                      onClick={() => setInspector({ kind: 'idle' })}
+                      className="min-h-9 min-w-9 rounded-control border-0 bg-transparent p-1.5 text-muted hover:text-ink"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <p className="m-0 text-[12px] text-muted">
+                    ドラッグまたは下のボタンでまとめてずらせます。
+                  </p>
+                  <ul className="m-0 grid max-h-44 list-none gap-1.5 overflow-y-auto p-0">
+                    {selectedSessions.map((session) => {
+                      const examColor =
+                        state.settings.exams.find((e) => e.id === session.examId)?.color ??
+                        'var(--accent)';
+                      const label =
+                        session.kind === 'review'
+                          ? `${state.settings.exams.find((e) => e.id === session.examId)?.name ?? '試験'} 復習`
+                          : (state.settings.materials.find((m) => m.id === session.materialId)
+                              ?.name ?? session.materialId);
+                      return (
+                        <li
+                          key={session.id}
+                          className="flex items-center justify-between gap-2 rounded-[10px] bg-soft/65 px-3 py-1.5 text-[13px]"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className="inline-block size-2 shrink-0 rounded-full"
+                              style={{ background: examColor }}
+                            />
+                            <span className="truncate font-medium text-ink">{label}</span>
+                          </span>
+                          <span className="shrink-0 text-[12px] text-muted tabular-nums">
+                            {clock(session.start)}–{clock(session.end)}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {([-30, -15, 15, 30] as const).map((delta) => (
+                      <button
+                        key={delta}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleMoveSessions(selectedIds, delta)}
+                        className="min-h-10 px-3 py-1.5 text-[13px] tabular-nums"
+                      >
+                        {delta > 0 ? `+${delta}分` : `${delta}分`}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setInspector({ kind: 'idle' })}
+                      className="ms-auto min-h-10 px-3.5 py-1.5 text-[13px]"
+                    >
+                      選択を解除
+                    </button>
+                  </div>
+                </div>
+              ) : inspector.kind === 'sessions' && selectedSession ? (
                 <div className="grid gap-3.5">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -747,7 +1265,7 @@ export function TodaySchedulePage({
                       onChange={(e) => {
                         const next = parseClockInput(e.target.value);
                         if (next !== null && Math.abs(next - selectedSession.start) > 0.01) {
-                          handleMoveSession(selectedSession.id, next);
+                          handleMoveSession(selectedSession.id, next, 'push');
                         }
                       }}
                     />
@@ -761,6 +1279,7 @@ export function TodaySchedulePage({
                         handleMoveSession(
                           selectedSession.id,
                           Math.max(0, snapMinutes(selectedSession.start - 15, SNAP_MINUTES)),
+                          'push',
                         )
                       }
                       className="min-h-10 px-3.5 py-1.5 text-[13px] tabular-nums"
@@ -779,6 +1298,7 @@ export function TodaySchedulePage({
                         handleMoveSession(
                           selectedSession.id,
                           Math.min(maxStart, snapMinutes(selectedSession.start + 15, SNAP_MINUTES)),
+                          'push',
                         );
                       }}
                       className="min-h-10 px-3.5 py-1.5 text-[13px] tabular-nums"
@@ -807,15 +1327,28 @@ export function TodaySchedulePage({
                 <div className="grid gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="m-0 text-[16px]">勉強できない時間</h2>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => openNewExceptionForm()}
-                      className="primary min-h-10 px-3.5 py-1.5 text-[13px]"
-                    >
-                      <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
-                      勉強できない時間を追加
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {state.plan && !state.proposal && !isStale && state.settings.materials.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={openNewUnplannedForm}
+                          className="min-h-10 px-3.5 py-1.5 text-[13px]"
+                        >
+                          <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
+                          予定外の学習を追加
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => openNewExceptionForm()}
+                        className="primary min-h-10 px-3.5 py-1.5 text-[13px]"
+                      >
+                        <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
+                        勉強できない時間を追加
+                      </button>
+                    </div>
                   </div>
 
                   {todayExceptions.length > 0 ? (
@@ -888,6 +1421,9 @@ export function TodaySchedulePage({
                       今日の勉強できない時間は登録されていません。
                     </p>
                   )}
+                  <p className="m-0 border-t border-line pt-3 text-[12px] text-muted">
+                    ドラッグで順序を入れ替え、Ctrl+クリックで複数選択してまとめてずらせます。
+                  </p>
                 </div>
               )}
             </section>

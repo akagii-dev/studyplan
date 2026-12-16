@@ -3,16 +3,21 @@ import { AppState, Plan, initialState } from '../src/domain/model';
 import { stalePlan } from '../src/domain/planAudit';
 import { capacityForDate } from '../src/domain/planner/capacity';
 import { createProgressBaseline } from '../src/domain/progressReflection';
+import { assertRemainingBalance } from '../src/domain/remainingAllocation';
 import { remainingWork } from '../src/domain/remainingWork';
 import { PLAN_CALCULATION_VERSION } from '../src/domain/sessionPolicy';
 import {
   addTodayException,
+  addTodayUnplannedStudy,
   deleteTodayException,
   moveTodaySession,
+  moveTodaySessions,
+  recordUnplannedWithOffsets,
   updateTodayException,
 } from '../src/domain/todayScheduleEdit';
 
 const DAY = '2030-10-07';
+const DAY_NEXT = '2030-10-08';
 
 function scheduleEditFixture(): AppState {
   const state = initialState();
@@ -290,5 +295,358 @@ describe('当日スケジュールのドラッグ編集・勉強できない時�
     const removed = deleteTodayException(resized.state, DAY, 'ex-a');
     expect(removed.changed).toBe(true);
     expect(removed.state.settings.exceptions).toEqual([]);
+  });
+
+  function parallelFixture(opts?: { differentDurations?: boolean }): AppState {
+    const state = initialState();
+    state.settings.block = 50;
+    state.settings.rest = 10;
+    state.settings.buffer = 0.2;
+    state.settings.parallelMaterials = 4;
+    state.settings.exams = [
+      {
+        id: 'exam1',
+        name: '試験A',
+        start: DAY,
+        target: '2030-10-20',
+        priority: 2,
+        color: '#0b8043',
+        reviewDays: 0,
+      },
+    ];
+    state.settings.materials = ['a', 'b', 'c', 'd'].map((id, i) => ({
+      id,
+      examId: 'exam1',
+      name: `教材${id.toUpperCase()}`,
+      total: 10,
+      order: i + 1,
+      rounds: [{ completed: 0, minutes: opts?.differentDurations && i === 0 ? 3 : 5 }],
+    }));
+    state.settings.windows = [
+      {
+        id: 'study-win',
+        name: '学習枠',
+        kind: 'study',
+        from: DAY,
+        to: '2030-10-20',
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+        start: 540,
+        end: 1020,
+      },
+    ];
+    state.settings.meals = {
+      lunch: { start: 720, duration: 45 },
+    };
+    const sessions = opts?.differentDurations
+      ? [
+          { id: 'sa', date: DAY, start: 540, end: 570, examId: 'exam1', materialId: 'a', round: 0, count: 10, fixed: false, kind: 'study' as const },
+          { id: 'sb', date: DAY, start: 580, end: 630, examId: 'exam1', materialId: 'b', round: 0, count: 10, fixed: false, kind: 'study' as const },
+          { id: 'sc', date: DAY, start: 640, end: 690, examId: 'exam1', materialId: 'c', round: 0, count: 10, fixed: false, kind: 'study' as const },
+          { id: 'sd', date: DAY, start: 780, end: 830, examId: 'exam1', materialId: 'd', round: 0, count: 10, fixed: false, kind: 'study' as const },
+        ]
+      : [
+          { id: 'sa', date: DAY, start: 540, end: 590, examId: 'exam1', materialId: 'a', round: 0, count: 10, fixed: false, kind: 'study' as const },
+          { id: 'sb', date: DAY, start: 600, end: 650, examId: 'exam1', materialId: 'b', round: 0, count: 10, fixed: false, kind: 'study' as const },
+          { id: 'sc', date: DAY, start: 660, end: 710, examId: 'exam1', materialId: 'c', round: 0, count: 10, fixed: false, kind: 'study' as const },
+          { id: 'sd', date: DAY, start: 780, end: 830, examId: 'exam1', materialId: 'd', round: 0, count: 10, fixed: false, kind: 'study' as const },
+        ];
+    const plan: Plan = {
+      id: 'parallel-plan',
+      from: DAY,
+      createdAt: `${DAY}T00:00:00+09:00`,
+      approvedAt: `${DAY}T00:00:00+09:00`,
+      calculationVersion: PLAN_CALCULATION_VERSION,
+      settingsSnapshot: structuredClone(state.settings),
+      sessions,
+      capacities: [capacityForDate(state.settings, DAY)],
+      shortfalls: [],
+      conflicts: [],
+    };
+    plan.progressBaseline = createProgressBaseline(plan, [], DAY, 0);
+    plan.adjustmentBasis = { date: DAY, records: {}, sessions: structuredClone(sessions) };
+    state.plan = plan;
+    return state;
+  }
+
+  it('デフォルトの移動は上から下・下から上とも他予定を押し下げず順々にスワップし、空き枠は単独移動し異長でも整合する', () => {
+    const base = parallelFixture();
+    const mapOf = (s: AppState) => new Map(s.plan!.sessions.map((x) => [x.id, x]));
+
+    // 1段下スワップ: A (09:00) -> B (10:00)
+    const swap1 = moveTodaySession(base, DAY, 'sa', 600);
+    expect(swap1.error).toBeUndefined();
+    expect(swap1.changed).toBe(true);
+    expect(mapOf(swap1.state).get('sb')).toMatchObject({ start: 540, end: 590 });
+    expect(mapOf(swap1.state).get('sa')).toMatchObject({ start: 600, end: 650 });
+    expect(mapOf(swap1.state).get('sc')).toMatchObject({ start: 660, end: 710 });
+    expect(mapOf(swap1.state).get('sd')).toMatchObject({ start: 780, end: 830 });
+
+    // 2段下スワップ: A (09:00) -> C (11:00)
+    const swap2 = moveTodaySession(base, DAY, 'sa', 660);
+    expect(mapOf(swap2.state).get('sb')).toMatchObject({ start: 540, end: 590 });
+    expect(mapOf(swap2.state).get('sc')).toMatchObject({ start: 600, end: 650 });
+    expect(mapOf(swap2.state).get('sa')).toMatchObject({ start: 660, end: 710 });
+    expect(mapOf(swap2.state).get('sd')).toMatchObject({ start: 780, end: 830 });
+
+    // 上方向スワップ: C (11:00) -> A (09:00)
+    const swapUp = moveTodaySession(base, DAY, 'sc', 540);
+    expect(mapOf(swapUp.state).get('sc')).toMatchObject({ start: 540, end: 590 });
+    expect(mapOf(swapUp.state).get('sa')).toMatchObject({ start: 600, end: 650 });
+    expect(mapOf(swapUp.state).get('sb')).toMatchObject({ start: 660, end: 710 });
+
+    // 昼食越しスワップ: A (09:00) -> D (13:00)
+    const swapLunch = moveTodaySession(base, DAY, 'sa', 780);
+    expect(mapOf(swapLunch.state).get('sb')).toMatchObject({ start: 540, end: 590 });
+    expect(mapOf(swapLunch.state).get('sc')).toMatchObject({ start: 600, end: 650 });
+    expect(mapOf(swapLunch.state).get('sd')).toMatchObject({ start: 660, end: 710 });
+    expect(mapOf(swapLunch.state).get('sa')).toMatchObject({ start: 780, end: 830 });
+
+    // 中央未達の微小移動 (09:15): changed: false
+    const tiny = moveTodaySession(base, DAY, 'sa', 555);
+    expect(tiny.changed).toBe(false);
+
+    // 空き時間帯への単独移動 (A -> 14:00)
+    const solo = moveTodaySession(base, DAY, 'sa', 840);
+    expect(solo.changed).toBe(true);
+    expect(mapOf(solo.state).get('sa')).toMatchObject({ start: 840, end: 890 });
+    expect(mapOf(solo.state).get('sb')).toMatchObject({ start: 600, end: 650 });
+    expect(mapOf(solo.state).get('sc')).toMatchObject({ start: 660, end: 710 });
+
+    // 異長ブロック (30分 と 50分) のスワップ + progressBaseline/adjustmentBasis/remainingWork 整合
+    const diffBase = parallelFixture({ differentDurations: true });
+    const diffSwap = moveTodaySession(diffBase, DAY, 'sa', 580);
+    expect(diffSwap.changed).toBe(true);
+    expect(mapOf(diffSwap.state).get('sb')).toMatchObject({ start: 540, end: 590 });
+    expect(mapOf(diffSwap.state).get('sa')).toMatchObject({ start: 600, end: 630 });
+    expect(mapOf(diffSwap.state).get('sc')).toMatchObject({ start: 640, end: 690 });
+    expect(diffSwap.state.plan!.progressBaseline!.sessions.sa.end).toBe(630);
+    expect(diffSwap.state.plan!.adjustmentBasis!.sessions.find((x) => x.id === 'sb')).toMatchObject({
+      start: 540,
+      end: 590,
+    });
+    const work = remainingWork(diffSwap.state, DAY, 0);
+    expect(work.every((row) => !row.needsReview && row.unavailable.length === 0)).toBe(true);
+  });
+
+  it('複数選択したセッションを一括シフトし、昼食回避・未選択予定の玉突き・先行制約拒否を正しく処理する', () => {
+    const base = parallelFixture();
+    const mapOf = (s: AppState) => new Map(s.plan!.sessions.map((x) => [x.id, x]));
+
+    // [A, B] を +60分 -> A:10:00-10:50, B:11:00-11:50, 未選択 C は昼食(12:00-12:45)後の 12:45-13:35, D は 13:45-14:35
+    const groupForward = moveTodaySessions(base, DAY, ['sa', 'sb'], 60);
+    expect(groupForward.error).toBeUndefined();
+    expect(groupForward.changed).toBe(true);
+    expect(mapOf(groupForward.state).get('sa')).toMatchObject({ start: 600, end: 650 });
+    expect(mapOf(groupForward.state).get('sb')).toMatchObject({ start: 660, end: 710 });
+    expect(mapOf(groupForward.state).get('sc')).toMatchObject({ start: 765, end: 815 });
+    expect(mapOf(groupForward.state).get('sd')).toMatchObject({ start: 825, end: 875 });
+    expect(groupForward.state.plan!.progressBaseline!.sessions.sc.end).toBe(815);
+    expect(
+      remainingWork(groupForward.state, DAY, 0).every(
+        (row) => !row.needsReview && row.unavailable.length === 0,
+      ),
+    ).toBe(true);
+
+    // [B, C] を +120分 -> 昼食をまたいで 12:45-13:35 / 13:45-14:35, D は 14:45-15:35
+    const crossLunch = moveTodaySessions(base, DAY, ['sb', 'sc'], 120);
+    expect(crossLunch.error).toBeUndefined();
+    expect(mapOf(crossLunch.state).get('sb')).toMatchObject({ start: 765, end: 815 });
+    expect(mapOf(crossLunch.state).get('sc')).toMatchObject({ start: 825, end: 875 });
+    expect(mapOf(crossLunch.state).get('sd')).toMatchObject({ start: 885, end: 935 });
+
+    // 非連続選択 [A, C] を +30分 -> 重複せず、未選択 B も空きに配置される
+    const nonContiguous = moveTodaySessions(base, DAY, ['sa', 'sc'], 30);
+    expect(nonContiguous.error).toBeUndefined();
+    const sorted = [...nonContiguous.state.plan!.sessions].sort((x, y) => x.start - y.start);
+    for (let i = 1; i < sorted.length; i++) {
+      expect(sorted[i].start).toBeGreaterThanOrEqual(sorted[i - 1].end);
+    }
+
+    // 先行制約違反の負シフトは拒否され元状態を保持する
+    const strictBase = scheduleEditFixture();
+    const denied = moveTodaySessions(strictBase, DAY, ['s2'], -60);
+    expect(denied.changed).toBe(false);
+    expect(denied.error).toContain('先行');
+    expect(denied.state).toBe(strictBase);
+  });
+
+  function unplannedOffsetFixture(): AppState {
+    const state = initialState();
+    state.settings.block = 50;
+    state.settings.rest = 10;
+    state.settings.buffer = 0.2;
+    state.settings.parallelMaterials = 4;
+    state.settings.exams = [
+      {
+        id: 'exam1',
+        name: '法律試験',
+        start: DAY,
+        target: '2030-10-20',
+        priority: 2,
+        color: '#0b8043',
+        reviewDays: 0,
+      },
+    ];
+    state.settings.materials = [
+      { id: 'm2', examId: 'exam1', name: '憲法問題集', total: 20, order: 1, rounds: [{ completed: 0, minutes: 3 }] },
+      { id: 'm3', examId: 'exam1', name: '行政法百選', total: 10, order: 2, rounds: [{ completed: 0, minutes: 5 }] },
+    ];
+    state.settings.windows = [
+      {
+        id: 'study-win',
+        name: '学習枠',
+        kind: 'study',
+        from: DAY,
+        to: '2030-10-20',
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+        start: 540,
+        end: 1020,
+      },
+    ];
+    const sessions = [
+      { id: 's-m2-today', date: DAY, start: 540, end: 570, examId: 'exam1', materialId: 'm2', round: 0, count: 10, fixed: false, kind: 'study' as const },
+      { id: 's-m2-next', date: DAY_NEXT, start: 540, end: 570, examId: 'exam1', materialId: 'm2', round: 0, count: 10, fixed: false, kind: 'study' as const },
+      { id: 's-m3-next', date: DAY_NEXT, start: 600, end: 650, examId: 'exam1', materialId: 'm3', round: 0, count: 10, fixed: false, kind: 'study' as const },
+    ];
+    const plan: Plan = {
+      id: 'offset-plan',
+      from: DAY,
+      createdAt: `${DAY}T00:00:00+09:00`,
+      approvedAt: `${DAY}T00:00:00+09:00`,
+      calculationVersion: PLAN_CALCULATION_VERSION,
+      settingsSnapshot: structuredClone(state.settings),
+      sessions,
+      capacities: [capacityForDate(state.settings, DAY), capacityForDate(state.settings, DAY_NEXT)],
+      shortfalls: [],
+      conflicts: [],
+    };
+    plan.progressBaseline = createProgressBaseline(plan, [], DAY, 0);
+    plan.adjustmentBasis = { date: DAY, records: {}, sessions: structuredClone(sessions) };
+    state.plan = plan;
+    return state;
+  }
+
+  it('予定外の学習追加および予定外記録で他教材を一部相殺し、当日枠短縮と翌日以降の繰越・残量整合を保つ', () => {
+    const ctx = { timestamp: `${DAY}T08:00:00+09:00`, date: DAY, minute: 480, idPrefix: 'unp1' };
+    const base = unplannedOffsetFixture();
+
+    // (1) addTodayUnplannedStudy: m3 (5分/問) を 3問 (15分) 追加しつつ m2 (3分/問・10問) を 3問 (9分、一部相殺)
+    const added = addTodayUnplannedStudy(
+      base,
+      DAY,
+      {
+        materialId: 'm3',
+        round: 0,
+        count: 3,
+        start: 600,
+        offsets: [{ materialId: 'm2', round: 0, count: 3 }],
+      },
+      ctx,
+    );
+    expect(added.error).toBeUndefined();
+    expect(added.changed).toBe(true);
+    expect(added.offsetTotalCount).toBe(3);
+
+    const todayM2AfterAdd = added.state.plan!.sessions.filter(
+      (s) => s.date === DAY && s.materialId === 'm2',
+    );
+    const todayM3AfterAdd = added.state.plan!.sessions.filter(
+      (s) => s.date === DAY && s.materialId === 'm3',
+    );
+    expect(todayM2AfterAdd).toHaveLength(1);
+    expect(todayM2AfterAdd[0]).toMatchObject({ count: 7, start: 540, end: 561 });
+    expect(todayM3AfterAdd).toHaveLength(1);
+    expect(todayM3AfterAdd[0]).toMatchObject({ count: 3, start: 600, end: 615 });
+
+    const futureM2 = added.state.plan!.sessions
+      .filter((s) => s.date >= DAY_NEXT && s.materialId === 'm2')
+      .reduce((n, s) => n + s.count, 0);
+    const futureM3 = added.state.plan!.sessions
+      .filter((s) => s.date >= DAY_NEXT && s.materialId === 'm3')
+      .reduce((n, s) => n + s.count, 0);
+    expect(futureM2).toBe(13);
+    expect(futureM3).toBe(7);
+    expect(() => assertRemainingBalance(added.state, DAY)).not.toThrow();
+    expect(
+      remainingWork(added.state, DAY, 0).every(
+        (row) => !row.needsReview && row.unavailable.length === 0,
+      ),
+    ).toBe(true);
+
+    // (2) recordUnplannedWithOffsets: m3 を 3問 (15分) 記録しつつ m2 を 5問 (15分) 一部相殺
+    const recorded = recordUnplannedWithOffsets(
+      base,
+      {
+        id: 'rec-unp',
+        date: DAY,
+        materialId: 'm3',
+        round: 0,
+        count: 3,
+        cancelled: false,
+        createdAt: ctx.timestamp,
+        updatedAt: ctx.timestamp,
+      },
+      [{ materialId: 'm2', round: 0, count: 5 }],
+      ctx,
+    );
+    expect(recorded.records).toHaveLength(1);
+    const recTodayM2 = recorded.plan!.sessions.find((s) => s.date === DAY && s.materialId === 'm2')!;
+    expect(recTodayM2).toMatchObject({ count: 5, start: 540, end: 555 });
+    expect(
+      recorded.plan!.sessions
+        .filter((s) => s.date >= DAY_NEXT && s.materialId === 'm2')
+        .reduce((n, s) => n + s.count, 0),
+    ).toBe(15);
+    expect(
+      recorded.plan!.sessions
+        .filter((s) => s.date >= DAY_NEXT && s.materialId === 'm3')
+        .reduce((n, s) => n + s.count, 0),
+    ).toBe(7);
+    expect(() => assertRemainingBalance(recorded, DAY)).not.toThrow();
+
+    // (3) 相殺合計時間が予定外学習時間を超える場合は拒否され元の状態を維持
+    expect(() =>
+      recordUnplannedWithOffsets(
+        base,
+        {
+          id: 'rec-over',
+          date: DAY,
+          materialId: 'm3',
+          round: 0,
+          count: 2, // 10分
+          cancelled: false,
+          createdAt: ctx.timestamp,
+          updatedAt: ctx.timestamp,
+        },
+        [{ materialId: 'm2', round: 0, count: 4 }], // 12分 > 10分
+        ctx,
+      ),
+    ).toThrow('超えています');
+
+    // (4) 全量相殺時は当日セッションが削除され、全10問が翌日以降へ繰り越される
+    const fullOffset = recordUnplannedWithOffsets(
+      base,
+      {
+        id: 'rec-full',
+        date: DAY,
+        materialId: 'm3',
+        round: 0,
+        count: 6, // 30分
+        cancelled: false,
+        createdAt: ctx.timestamp,
+        updatedAt: ctx.timestamp,
+      },
+      [{ materialId: 'm2', round: 0, count: 10 }], // 30分
+      ctx,
+    );
+    expect(fullOffset.plan!.sessions.some((s) => s.date === DAY && s.materialId === 'm2')).toBe(
+      false,
+    );
+    expect(
+      fullOffset.plan!.sessions
+        .filter((s) => s.date >= DAY_NEXT && s.materialId === 'm2')
+        .reduce((n, s) => n + s.count, 0),
+    ).toBe(20);
+    expect(() => assertRemainingBalance(fullOffset, DAY)).not.toThrow();
   });
 });

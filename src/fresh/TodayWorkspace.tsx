@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { CheckCircle2, ChevronRight, Pencil } from 'lucide-react';
 import { ProgressValue, Props, ShortfallToast, duration } from '../components/common';
+import { PartialOffsetPicker } from '../components/PartialOffsetPicker';
 import { ProgressReceiptView, receiptDetailLabel, receiptOutcome } from '../components/ProgressReceiptView';
 import { StudyCountInput, StudyRecordForm } from '../components/StudyRecordForm';
 export interface RecordTarget {
@@ -19,11 +20,18 @@ export interface RecordTarget {
 }
 import { Session, remaining, weekday } from '../domain/model';
 import { todayScheduleItems } from '../domain/nowSchedule';
+import { stalePlan } from '../domain/planAudit';
 import { currentPlanReconciliation, currentProgressAdjustment } from '../domain/progressAdjustment';
 import { latestReceipt } from '../domain/progressReceipt';
 import { studyInputLabel } from '../domain/studyProgress';
 import { currentTerms, parallelMaterialLimit, termItemLabel } from '../domain/terms';
 import { todayStudyRows } from '../domain/todayProgress';
+import {
+  evaluatePartialOffsets,
+  offsetMinutesTenths,
+  todayOffsetTargets,
+  type PartialOffsetSpec,
+} from '../domain/todayScheduleEdit';
 import { usePlanningClock } from '../hooks/usePlanningClock';
 import {
   StudyRecordMemory,
@@ -214,12 +222,14 @@ export function TodayWorkspace({
     id: string;
     count: number;
     unit: string;
+    offsetSummary?: string;
   } | null>(null);
   const [outsideMaterial, setOutsideMaterial] = useRecordInput(
     'today/material',
     state.settings.materials[0]?.id ?? '',
   );
   const [outsideRound, setOutsideRound] = useRecordInput('today/round', 0);
+  const [outsideOffsets, setOutsideOffsets] = useState<Record<string, string>>({});
   const [additionalInputs, setAdditionalInputs] = useState<Record<string, boolean>>({});
   const { busy, save: record } = useStudyRecord(update, `today/${date}`);
 
@@ -246,6 +256,7 @@ export function TodayWorkspace({
     if (!row) {
       setOutsideMaterial(recordTarget.materialId);
       setOutsideRound(recordTarget.round);
+      setOutsideOffsets({});
       if (outsideRef.current) outsideRef.current.open = true;
       const timer = window.setTimeout(() => {
         const input = outsideRef.current?.querySelector<HTMLInputElement>('input[inputmode="numeric"]');
@@ -281,7 +292,13 @@ export function TodayWorkspace({
     });
   }
 
-  async function save(event: FormEvent | undefined, materialId: string, round: number) {
+  async function save(
+    event: FormEvent | undefined,
+    materialId: string,
+    round: number,
+    offsets?: readonly PartialOffsetSpec[],
+    offsetSummary?: string,
+  ) {
     event?.preventDefault();
     const id = key(materialId, round);
     setErrors((current) => ({ ...current, [id]: '' }));
@@ -289,11 +306,12 @@ export function TodayWorkspace({
     const text = drafts[id] ?? '';
     const hadFocus = !!event && !!inputRefs.current.get(id)?.form?.contains(document.activeElement);
     try {
-      const result = await record({ date, materialId, round, text });
+      const result = await record({ date, materialId, round, text }, undefined, offsets);
       if (!result) return;
       setDrafts((current) => (current[id] === text ? { ...current, [id]: '' } : current));
       setAdditionalInputs((current) => ({ ...current, [id]: false }));
-      setSavedRecord(result);
+      if (offsets?.length) setOutsideOffsets({});
+      setSavedRecord({ ...result, ...(offsets?.length && offsetSummary ? { offsetSummary } : {}) });
     } catch (err) {
       setErrors((current) => ({
         ...current,
@@ -308,6 +326,33 @@ export function TodayWorkspace({
     const material = state.settings.materials.find((item) => item.id === materialId);
     return state.settings.exams.find((exam) => exam.id === material?.examId)?.color ?? 'var(--accent)';
   };
+
+  const outsideOffsetTargets = useMemo(
+    () => todayOffsetTargets(state, date, { materialId: outsideMaterial, round: outsideRound }),
+    [state, date, outsideMaterial, outsideRound],
+  );
+
+  const outsideOffsetPlan = useMemo(() => {
+    const mat = state.settings.materials.find((item) => item.id === outsideMaterial);
+    if (!mat?.rounds[outsideRound] || !state.plan || state.proposal || stalePlan(state.plan, state.settings)) {
+      return null;
+    }
+    const rem = remaining(state, mat.id, outsideRound);
+    const rawText = (drafts[key(outsideMaterial, outsideRound)] ?? '').trim();
+    const parsed = /^\d+$/.test(rawText) ? Number(rawText) : 0;
+    const validTyped = parsed >= 1 && parsed <= rem ? parsed : 0;
+    const ownRow = rows.find((r) => r.materialId === outsideMaterial && r.round === outsideRound);
+    const ownLeft = ownRow ? Math.max(0, ownRow.progress.left ?? 0) : 0;
+    const extraCount = Math.max(0, validTyped - ownLeft);
+    const unitMin =
+      state.plan.settingsSnapshot?.materials.find((m) => m.id === mat.id)?.rounds[outsideRound]
+        ?.minutes ??
+      mat.rounds[outsideRound]?.minutes ??
+      0;
+    const budgetTenths = offsetMinutesTenths(extraCount, unitMin);
+    if (budgetTenths <= 0 || outsideOffsetTargets.length === 0) return null;
+    return evaluatePartialOffsets(outsideOffsetTargets, budgetTenths, outsideOffsets);
+  }, [state, outsideMaterial, outsideRound, drafts, rows, outsideOffsetTargets, outsideOffsets]);
 
   if (!state.plan) {
     return (
@@ -546,7 +591,11 @@ export function TodayWorkspace({
               <div className="daily-record-saved mt-4 rounded-[10px] bg-soft px-4 py-3 text-[13px] text-ink" role="status">
                 <p className="m-0 text-ink">
                   {savedRecord.count}
-                  {savedRecord.unit}を記録しました。
+                  {savedRecord.unit}を記録しました
+                  {savedRecord.offsetSummary
+                    ? `（他教材 ${savedRecord.offsetSummary} を一部相殺し明日以降へ繰越）`
+                    : ''}
+                  。
                 </p>
                 {needsAttention && <p className="m-0 mt-1 text-warning">{receiptOutcome(savedReceipt)}</p>}
                 {savedReceipt && (needsAttention || savedReceipt.changes.length > 0) && (
@@ -578,6 +627,9 @@ export function TodayWorkspace({
                     text: drafts[key(outsideMaterial, outsideRound)] ?? '',
                   }}
                   onChange={(value) => {
+                    if (value.materialId !== outsideMaterial || value.round !== outsideRound) {
+                      setOutsideOffsets({});
+                    }
                     setOutsideMaterial(value.materialId);
                     setOutsideRound(value.round);
                     setDrafts((current) => ({
@@ -589,7 +641,30 @@ export function TodayWorkspace({
                       [key(value.materialId, value.round)]: '',
                     }));
                   }}
-                  onSubmit={() => void save(undefined, outsideMaterial, outsideRound)}
+                  submitDisabled={!!outsideOffsetPlan?.error}
+                  footer={
+                    outsideOffsetPlan ? (
+                      <PartialOffsetPicker
+                        evaluation={outsideOffsetPlan}
+                        busy={busy}
+                        onChange={(k, v) =>
+                          setOutsideOffsets((prev) => ({
+                            ...prev,
+                            [k]: v,
+                          }))
+                        }
+                      />
+                    ) : undefined
+                  }
+                  onSubmit={() =>
+                    void save(
+                      undefined,
+                      outsideMaterial,
+                      outsideRound,
+                      outsideOffsetPlan?.error ? undefined : outsideOffsetPlan?.activeOffsets,
+                      outsideOffsetPlan?.summaryLabel,
+                    )
+                  }
                   error={errors[key(outsideMaterial, outsideRound)] ?? ''}
                 />
               ) : (

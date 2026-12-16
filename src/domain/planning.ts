@@ -10,6 +10,12 @@ import * as proposals from './planner/proposal';
 import { settleRewards } from './rewards';
 import { removeFinishedExams } from './finishedExams';
 import { simulateArrangement as simulate } from './scheduleOrganizer';
+import {
+  addTodayUnplannedStudy as addTodayUnplannedStudyWithContext,
+  recordUnplannedWithOffsets as recordUnplannedWithOffsetsWithContext,
+  type AddTodayUnplannedInput,
+  type PartialOffsetSpec,
+} from './todayScheduleEdit';
 
 export * from './planner/intervals';
 export * from './planner/capacity';
@@ -84,4 +90,14 @@ export function correctAndAdjust(state: AppState, id: string, count: number, can
   const ctx = context();
   const next = correctAndAdjustWithContext(state, id, count, cancelled, ctx);
   return next === state ? state : settleRewards(next, ctx.date);
+}
+export function addTodayUnplannedStudy(state: AppState, date: string, input: AddTodayUnplannedInput) {
+  return addTodayUnplannedStudyWithContext(state, date, input, context());
+}
+export function recordUnplannedWithOffsets(
+  state: AppState,
+  entry: Progress,
+  offsets: readonly PartialOffsetSpec[],
+) {
+  return recordUnplannedWithOffsetsWithContext(state, entry, offsets, context());
 }

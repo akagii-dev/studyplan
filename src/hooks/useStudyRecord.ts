@@ -1,7 +1,8 @@
 import { createContext, useContext, useRef, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
 import { remaining, today, uid, type AppState, parseNumberInput } from '../domain/model';
 import { materialUnit } from '../domain/calendarQuantity';
-import { recordAndAdjust } from '../domain/planning';
+import { recordAndAdjust, recordUnplannedWithOffsets } from '../domain/planning';
+import type { PartialOffsetSpec } from '../domain/todayScheduleEdit';
 import type { Update } from '../components/common';
 import type { StudyRecordFields } from '../components/StudyRecordForm';
 
@@ -75,13 +76,18 @@ export function useStudyRecord(update: Update, scope: string) {
   const memory = shared ?? fallback.current;
   useMemoryVersion(memory);
   const busy = memory.sending.size > 0;
-  async function save(value: StudyRecordFields, finish?: (state: AppState) => AppState) {
+  async function save(
+    value: StudyRecordFields,
+    finish?: (state: AppState) => AppState,
+    offsets?: readonly PartialOffsetSpec[],
+  ) {
     if (memory.sending.size) return null;
     memory.sending.add(scope);
     notifyRecordMemory(memory);
+    const activeOffsets = (offsets ?? []).filter((o) => o.count > 0);
     const key = JSON.stringify(value);
-    const requestKey = key;
-    if (!memory.requests.has(requestKey)) memory.requests.set(requestKey, { key, id: uid() });
+    const requestKey = activeOffsets.length ? JSON.stringify({ value, offsets: activeOffsets }) : key;
+    if (!memory.requests.has(requestKey)) memory.requests.set(requestKey, { key: requestKey, id: uid() });
     const id = memory.requests.get(requestKey)!.id;
     let result = { id, count: 0, unit: '問' };
     try {
@@ -103,8 +109,11 @@ export function useStudyRecord(update: Update, scope: string) {
         }
         const count = parseNumberInput(value.text, 0, remaining(current, material.id, value.round), 1);
         const now = new Date().toISOString();
-        const next = recordAndAdjust(current, { id, date: value.date, materialId: material.id, round: value.round,
-          count, cancelled: false, createdAt: now, updatedAt: now });
+        const entry = { id, date: value.date, materialId: material.id, round: value.round,
+          count, cancelled: false, createdAt: now, updatedAt: now };
+        const next = activeOffsets.length
+          ? recordUnplannedWithOffsets(current, entry, activeOffsets)
+          : recordAndAdjust(current, entry);
         result = { id, count, unit: materialUnit(material.unit) };
         return finish ? finish(next) : next;
       });

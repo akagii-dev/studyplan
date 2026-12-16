@@ -1,23 +1,37 @@
+import { materialUnit } from './calendarQuantity';
 import { commuteErrors } from './commute';
 import {
   AppState,
   DateKey,
   Exception,
   Interval,
+  Progress,
   Session,
   Settings,
+  remaining,
   weekday,
 } from './model';
-import { unavailableEvents } from './planAudit';
+import { stalePlan, unavailableEvents } from './planAudit';
 import { displayPlanSessions, todayDisplayMinStart } from './planDisplay';
+import { compactHistory } from './planHistory';
+import { PlanningContext } from './planner/context';
 import { capacityForDate } from './planner/capacity';
 import { mergeIntervals, subtractIntervals } from './planner/intervals';
+import { allocateProgress, prepareAdjustment } from './progressAllocation';
+import {
+  currentProgressAdjustment,
+  recordAndAdjust as recordAndAdjustWithContext,
+} from './progressAdjustment';
+import { settleRewards } from './rewards';
 import { workPrecedence } from './terms';
+import { todayStudyRows } from './todayProgress';
 
 export const SNAP_MINUTES = 5;
 export const MIN_EXCEPTION_MINUTES = 15;
 
 const EPS = 1e-7;
+
+export type SessionMoveMode = 'swap' | 'push';
 
 export interface SessionMove {
   id: string;
@@ -489,49 +503,18 @@ function daySessionsOf(state: AppState, date: DateKey): Session[] {
     .sort(bySessionOrder);
 }
 
-/**
- * Move a single session on `date` to `targetStart`, automatically shifting any colliding
- * or dependent sessions forward so study order, obstacles, breaks, and block limits hold.
- */
-export function moveTodaySession(
+function pinSessionAndReflow(
   state: AppState,
   date: DateKey,
-  sessionId: string,
+  ctx: ReflowContext,
+  precedes: ReturnType<typeof workPrecedence>,
+  target: Session,
+  others: readonly Session[],
   targetStart: number,
+  dur: number,
+  minAllowedStart: number,
 ): TodayScheduleEditResult {
-  const daySessions = daySessionsOf(state, date);
-  const target = daySessions.find((s) => s.id === sessionId);
-  if (!target) {
-    return {
-      state,
-      changed: false,
-      moves: [],
-      outsideStudyWindowIds: [],
-      unplacedIds: [],
-      error: '対象の予定が見つかりません。',
-    };
-  }
-
-  const ctx = buildContext(state, state.settings, date);
-  const dur = Math.max(0.01, round2(target.end - target.start));
-  const others = daySessions.filter((s) => s.id !== sessionId);
-  const precedes = workPrecedence(state.settings);
-  const predMin = others
-    .filter((p) => precedes(p, target))
-    .reduce((max, p) => Math.max(max, p.end), 0);
-
-  if (targetStart < predMin - EPS) {
-    return {
-      state,
-      changed: false,
-      moves: [],
-      outsideStudyWindowIds: [],
-      unplacedIds: [],
-      error: '先行する教材・周回より前には移動できません。',
-    };
-  }
-
-  let minAllowed = Math.max(ctx.minDayStart, predMin);
+  let minAllowed = minAllowedStart;
   // If `targetStart` falls within `rest` of a predecessor that already fills or would exceed
   // `block`, enforce the break floor here so we never move the predecessor backward/out of order.
   for (;;) {
@@ -602,6 +585,520 @@ export function moveTodaySession(
     }
     minAllowed = check.nextCursor;
   }
+}
+
+function swapSessionChain(
+  state: AppState,
+  date: DateKey,
+  ctx: ReflowContext,
+  precedes: ReturnType<typeof workPrecedence>,
+  others: readonly Session[],
+  oldChain: readonly Session[],
+  newOrder: readonly Session[],
+): TodayScheduleEditResult {
+  const chainIdSet = new Set(oldChain.map((s) => s.id));
+  const beforeChain = others.filter((o) => !chainIdSet.has(o.id) && o.end <= oldChain[0].start + EPS);
+  const afterChain = others.filter((o) => !chainIdSet.has(o.id) && o.end > oldChain[0].start + EPS);
+
+  const floors: number[] = oldChain.map((slot, i) => {
+    if (i === 0) return slot.start;
+    const prev = oldChain[i - 1];
+    const gap = slot.start - prev.end;
+    const hasGapOrObstacle =
+      gap > ctx.rest + EPS || hasBlockedBetween(ctx.blocked, prev.end, slot.start);
+    return hasGapOrObstacle ? slot.start : oldChain[0].start;
+  });
+
+  const placed: PlacedSlot[] = beforeChain.map((s) => ({
+    start: s.start,
+    end: s.end,
+    session: s,
+  }));
+  let prevEnd = ctx.minDayStart;
+  const reorderedMoves: SessionMove[] = [];
+
+  for (let i = 0; i < newOrder.length; i++) {
+    const s = newOrder[i];
+    const origSlot = oldChain[i];
+    const sDur = Math.max(0.01, round2(s.end - s.start));
+    const predFloor = placed
+      .filter((p) => precedes(p.session, s))
+      .reduce((max, p) => Math.max(max, p.end), ctx.minDayStart);
+    const minStart = Math.max(ctx.minDayStart, floors[i], predFloor, prevEnd);
+    const inStudy =
+      ctx.studyWindows.length > 0 &&
+      ctx.studyWindows.some(([a, b]) => origSlot.start >= a - EPS && origSlot.end <= b + EPS);
+
+    const slot = inStudy
+      ? (findEarliestSlot(
+          minStart,
+          1440,
+          sDur,
+          ctx.studyFree,
+          placed,
+          ctx.block,
+          ctx.rest,
+          ctx.blocked,
+        ) ??
+        findEarliestSlot(
+          minStart,
+          1440,
+          sDur,
+          ctx.openDay,
+          placed,
+          ctx.block,
+          ctx.rest,
+          ctx.blocked,
+        ))
+      : findEarliestSlot(
+          minStart,
+          1440,
+          sDur,
+          ctx.openDay,
+          placed,
+          ctx.block,
+          ctx.rest,
+          ctx.blocked,
+        );
+
+    if (!slot) {
+      return {
+        state,
+        changed: false,
+        moves: [],
+        outsideStudyWindowIds: [],
+        unplacedIds: [],
+        error: 'この位置へ移動すると今日の空き時間に収まらない予定が出ます。',
+      };
+    }
+
+    const [toStart, toEnd] = slot;
+    insertPlaced(placed, {
+      start: toStart,
+      end: toEnd,
+      session: { ...s, start: toStart, end: toEnd },
+    });
+    prevEnd = toEnd;
+    if (Math.abs(toStart - s.start) > EPS || Math.abs(toEnd - s.end) > EPS) {
+      reorderedMoves.push({
+        id: s.id,
+        fromStart: s.start,
+        fromEnd: s.end,
+        toStart,
+        toEnd,
+      });
+    }
+  }
+
+  const reflow = reflowSessions(ctx, afterChain, placed);
+  if (reflow.unplacedIds.length > 0) {
+    return {
+      state,
+      changed: false,
+      moves: [],
+      outsideStudyWindowIds: [],
+      unplacedIds: reflow.unplacedIds,
+      error: 'この位置へ移動すると今日の空き時間に収まらない予定が出ます。',
+    };
+  }
+
+  return commitTodayState(
+    state,
+    date,
+    state.settings,
+    { kind: 'none' },
+    reflow.placed,
+    [...reorderedMoves, ...reflow.moves],
+    [],
+    ctx.studyWindows,
+  );
+}
+
+/**
+ * Move a single session on `date` to `targetStart`.
+ * By default (`mode: 'swap'`), crossing onto/past swappable sessions reorders them sequentially
+ * in place, while dropping into open space moves only the session. Pass `mode: 'push'` for
+ * strict forward-push behavior.
+ */
+export function moveTodaySession(
+  state: AppState,
+  date: DateKey,
+  sessionId: string,
+  targetStart: number,
+  options?: { mode?: SessionMoveMode },
+): TodayScheduleEditResult {
+  const mode: SessionMoveMode = options?.mode ?? 'swap';
+  const daySessions = daySessionsOf(state, date);
+  const target = daySessions.find((s) => s.id === sessionId);
+  if (!target) {
+    return {
+      state,
+      changed: false,
+      moves: [],
+      outsideStudyWindowIds: [],
+      unplacedIds: [],
+      error: '対象の予定が見つかりません。',
+    };
+  }
+
+  const ctx = buildContext(state, state.settings, date);
+  const dur = Math.max(0.01, round2(target.end - target.start));
+  const others = daySessions.filter((s) => s.id !== sessionId);
+  const precedes = workPrecedence(state.settings);
+  const predMin = others
+    .filter((p) => precedes(p, target))
+    .reduce((max, p) => Math.max(max, p.end), 0);
+
+  if (targetStart < predMin - EPS) {
+    return {
+      state,
+      changed: false,
+      moves: [],
+      outsideStudyWindowIds: [],
+      unplacedIds: [],
+      error: '先行する教材・周回より前には移動できません。',
+    };
+  }
+
+  const minAllowed = Math.max(ctx.minDayStart, predMin);
+  if (mode === 'push') {
+    return pinSessionAndReflow(state, date, ctx, precedes, target, others, targetStart, dur, minAllowed);
+  }
+
+  const resolved = resolveNonObstacleStart(targetStart, dur, ctx.openDay, minAllowed);
+  if (resolved === null) {
+    return {
+      state,
+      changed: false,
+      moves: [],
+      outsideStudyWindowIds: [],
+      unplacedIds: [],
+      error: 'この位置には空き時間が足りず移動できません。',
+    };
+  }
+
+  const proposedStart = resolved;
+  const proposedEnd = Math.min(1440, round2(resolved + dur));
+  if (Math.abs(proposedStart - target.start) <= EPS) {
+    return {
+      state,
+      changed: false,
+      moves: [],
+      outsideStudyWindowIds: [],
+      unplacedIds: [],
+    };
+  }
+
+  const otherSlots: PlacedSlot[] = others.map((o) => ({ start: o.start, end: o.end, session: o }));
+  const overlapping = others.filter((o) => o.start < proposedEnd - EPS && proposedStart < o.end - EPS);
+  const neighborCheck =
+    overlapping.length > 0
+      ? { ok: false as const }
+      : continuousNeighborCheck(
+          otherSlots,
+          proposedStart,
+          proposedEnd,
+          ctx.block,
+          ctx.rest,
+          ctx.blocked,
+        );
+  const hasCollision = overlapping.length > 0 || !neighborCheck.ok;
+
+  if (!hasCollision) {
+    if (others.some((o) => precedes(target, o) && o.start < proposedEnd - EPS)) {
+      return pinSessionAndReflow(state, date, ctx, precedes, target, others, targetStart, dur, minAllowed);
+    }
+    const pinned: PlacedSlot = {
+      start: proposedStart,
+      end: proposedEnd,
+      session: { ...target, start: proposedStart, end: proposedEnd },
+    };
+    const nextPlaced = [...otherSlots, pinned].sort((a, b) => a.start - b.start || a.end - b.end);
+    return commitTodayState(
+      state,
+      date,
+      state.settings,
+      { kind: 'none' },
+      nextPlaced,
+      [
+        {
+          id: target.id,
+          fromStart: target.start,
+          fromEnd: target.end,
+          toStart: proposedStart,
+          toEnd: proposedEnd,
+        },
+      ],
+      [],
+      ctx.studyWindows,
+    );
+  }
+
+  if (proposedStart > target.start + EPS) {
+    const passed = others.filter(
+      (o) => o.start >= target.start - EPS && proposedEnd >= (o.start + o.end) / 2 - EPS,
+    );
+    if (passed.length === 0) {
+      const collidesStrictSuccessor = overlapping.some(
+        (o) => o.start >= target.start - EPS && precedes(target, o),
+      );
+      if (collidesStrictSuccessor) {
+        return pinSessionAndReflow(state, date, ctx, precedes, target, others, targetStart, dur, minAllowed);
+      }
+      return {
+        state,
+        changed: false,
+        moves: [],
+        outsideStudyWindowIds: [],
+        unplacedIds: [],
+      };
+    }
+    if (passed.some((o) => precedes(target, o))) {
+      return pinSessionAndReflow(state, date, ctx, precedes, target, others, targetStart, dur, minAllowed);
+    }
+    return swapSessionChain(
+      state,
+      date,
+      ctx,
+      precedes,
+      others,
+      [target, ...passed],
+      [...passed, target],
+    );
+  }
+
+  if (proposedStart < target.start - EPS) {
+    const passed = others.filter(
+      (o) => o.start < target.start - EPS && proposedStart <= (o.start + o.end) / 2 + EPS,
+    );
+    if (passed.length === 0) {
+      return {
+        state,
+        changed: false,
+        moves: [],
+        outsideStudyWindowIds: [],
+        unplacedIds: [],
+      };
+    }
+    if (passed.some((o) => precedes(o, target))) {
+      return {
+        state,
+        changed: false,
+        moves: [],
+        outsideStudyWindowIds: [],
+        unplacedIds: [],
+        error: '先行する教材・周回より前には移動できません。',
+      };
+    }
+    return swapSessionChain(
+      state,
+      date,
+      ctx,
+      precedes,
+      others,
+      [...passed, target],
+      [target, ...passed],
+    );
+  }
+
+  return {
+    state,
+    changed: false,
+    moves: [],
+    outsideStudyWindowIds: [],
+    unplacedIds: [],
+  };
+}
+
+/**
+ * Shift multiple selected sessions on `date` together by `deltaMinutes`, avoiding
+ * immovable obstacles and pushing any colliding unselected sessions cleanly forward.
+ */
+export function moveTodaySessions(
+  state: AppState,
+  date: DateKey,
+  sessionIds: readonly string[],
+  deltaMinutes: number,
+): TodayScheduleEditResult {
+  const idSet = new Set(sessionIds);
+  const daySessions = daySessionsOf(state, date);
+  const selected = daySessions.filter((s) => idSet.has(s.id));
+  const unselected = daySessions.filter((s) => !idSet.has(s.id));
+
+  if (selected.length === 0) {
+    return {
+      state,
+      changed: false,
+      moves: [],
+      outsideStudyWindowIds: [],
+      unplacedIds: [],
+      error: '対象の予定が見つかりません。',
+    };
+  }
+  if (!Number.isFinite(deltaMinutes) || Math.abs(deltaMinutes) <= EPS) {
+    return {
+      state,
+      changed: false,
+      moves: [],
+      outsideStudyWindowIds: [],
+      unplacedIds: [],
+    };
+  }
+
+  const ctx = buildContext(state, state.settings, date);
+  const precedes = workPrecedence(state.settings);
+  const minStartOfSelected = selected[0].start;
+  const maxEndOfSelected = Math.max(...selected.map((s) => s.end));
+  const clampedDelta =
+    deltaMinutes < 0
+      ? Math.max(deltaMinutes, round2(ctx.minDayStart - minStartOfSelected))
+      : Math.min(deltaMinutes, round2(1440 - maxEndOfSelected));
+
+  if (Math.abs(clampedDelta) <= EPS) {
+    return {
+      state,
+      changed: false,
+      moves: [],
+      outsideStudyWindowIds: [],
+      unplacedIds: [],
+    };
+  }
+
+  for (const s of selected) {
+    const desiredStart = round2(s.start + clampedDelta);
+    const predMin = unselected
+      .filter((u) => precedes(u, s))
+      .reduce((max, u) => Math.max(max, u.end), 0);
+    if (desiredStart < predMin - EPS) {
+      return {
+        state,
+        changed: false,
+        moves: [],
+        outsideStudyWindowIds: [],
+        unplacedIds: [],
+        error: '先行する教材・周回より前には移動できません。',
+      };
+    }
+  }
+
+  const groupPlaced: PlacedSlot[] = [];
+  const selectedMoves: SessionMove[] = [];
+
+  for (const s of selected) {
+    const dur = Math.max(0.01, round2(s.end - s.start));
+    const desiredStart = round2(s.start + clampedDelta);
+    const unselectedPredSlots: PlacedSlot[] = unselected
+      .filter((u) => precedes(u, s))
+      .map((u) => ({ start: u.start, end: u.end, session: u }));
+    const predEnd = unselectedPredSlots.reduce((max, p) => Math.max(max, p.end), ctx.minDayStart);
+    const groupEnd = groupPlaced.length > 0 ? groupPlaced[groupPlaced.length - 1].end : ctx.minDayStart;
+    let minAllowed = Math.max(ctx.minDayStart, predEnd, groupEnd);
+
+    let placedSlot: [number, number] | null = null;
+    if (clampedDelta >= 0) {
+      placedSlot = findEarliestSlot(
+        Math.max(desiredStart, minAllowed),
+        1440,
+        dur,
+        ctx.openDay,
+        [...unselectedPredSlots, ...groupPlaced],
+        ctx.block,
+        ctx.rest,
+        ctx.blocked,
+      );
+    } else {
+      const checkPlaced = [...unselectedPredSlots, ...groupPlaced];
+      let guard = 0;
+      while (guard++ < 64) {
+        const resolved = resolveNonObstacleStart(desiredStart, dur, ctx.openDay, minAllowed);
+        if (resolved === null) break;
+        const resolvedEnd = Math.min(1440, round2(resolved + dur));
+        const hasOverlap = checkPlaced.some(
+          (p) => p.start < resolvedEnd - EPS && resolved < p.end - EPS,
+        );
+        const check = hasOverlap
+          ? { ok: false as const, nextCursor: Math.max(...checkPlaced.map((p) => p.end)) }
+          : continuousNeighborCheck(
+              checkPlaced,
+              resolved,
+              resolvedEnd,
+              ctx.block,
+              ctx.rest,
+              ctx.blocked,
+            );
+        if (check.ok) {
+          placedSlot = [resolved, resolvedEnd];
+          break;
+        }
+        if (!check.nextCursor || check.nextCursor <= minAllowed + EPS) {
+          break;
+        }
+        minAllowed = check.nextCursor;
+      }
+      if (!placedSlot) {
+        placedSlot = findEarliestSlot(
+          minAllowed,
+          1440,
+          dur,
+          ctx.openDay,
+          checkPlaced,
+          ctx.block,
+          ctx.rest,
+          ctx.blocked,
+        );
+      }
+    }
+
+    if (!placedSlot) {
+      return {
+        state,
+        changed: false,
+        moves: [],
+        outsideStudyWindowIds: [],
+        unplacedIds: [],
+        error: 'この位置へ移動すると今日の空き時間に収まらない予定が出ます。',
+      };
+    }
+
+    const [toStart, toEnd] = placedSlot;
+    insertPlaced(groupPlaced, {
+      start: toStart,
+      end: toEnd,
+      session: { ...s, start: toStart, end: toEnd },
+    });
+    if (Math.abs(toStart - s.start) > EPS || Math.abs(toEnd - s.end) > EPS) {
+      selectedMoves.push({
+        id: s.id,
+        fromStart: s.start,
+        fromEnd: s.end,
+        toStart,
+        toEnd,
+      });
+    }
+  }
+
+  const reflow = reflowSessions(ctx, unselected, groupPlaced);
+  if (reflow.unplacedIds.length > 0) {
+    return {
+      state,
+      changed: false,
+      moves: [],
+      outsideStudyWindowIds: [],
+      unplacedIds: reflow.unplacedIds,
+      error: 'この位置へ移動すると今日の空き時間に収まらない予定が出ます。',
+    };
+  }
+
+  return commitTodayState(
+    state,
+    date,
+    state.settings,
+    { kind: 'none' },
+    reflow.placed,
+    [...selectedMoves, ...reflow.moves],
+    [],
+    ctx.studyWindows,
+  );
 }
 
 function reflowWithExceptionChange(
@@ -740,4 +1237,631 @@ export function deleteTodayException(
     };
   }
   return reflowWithExceptionChange(state, date, { kind: 'delete', id: exceptionId }, timestamp);
+}
+
+export interface PartialOffsetSpec {
+  materialId: string;
+  round: number;
+  count: number;
+}
+
+export interface TodayOffsetTarget {
+  materialId: string;
+  round: number;
+  examId: string;
+  name: string;
+  unit: string;
+  minutesPerUnit: number;
+  plannedToday: number;
+  recordedToday: number;
+  remainingToday: number;
+}
+
+export interface AddTodayUnplannedInput {
+  materialId: string;
+  round: number;
+  count: number;
+  start: number;
+  offsets?: readonly PartialOffsetSpec[];
+}
+
+export interface AddTodayUnplannedResult extends TodayScheduleEditResult {
+  addedSessionId?: string;
+  offsetTotalCount: number;
+  futureShortfallCount: number;
+}
+
+const tenths = (count: number, minutesPerUnit: number) => Math.round(count * minutesPerUnit * 10);
+
+/** Exact tenth-minutes for comparing unplanned study time against partial offset limits. */
+export function offsetMinutesTenths(count: number, minutesPerUnit: number): number {
+  if (!Number.isFinite(count) || !Number.isFinite(minutesPerUnit) || count <= 0 || minutesPerUnit <= 0) {
+    return 0;
+  }
+  return tenths(count, minutesPerUnit);
+}
+
+export interface PartialOffsetEntry {
+  target: TodayOffsetTarget;
+  key: string;
+  raw: string;
+  count: number;
+  usedTenths: number;
+  maxForRow: number;
+  invalid: boolean;
+}
+
+export interface PartialOffsetEvaluation {
+  budgetTenths: number;
+  usedTenths: number;
+  remainingTenths: number;
+  entries: PartialOffsetEntry[];
+  activeOffsets: PartialOffsetSpec[];
+  error: string;
+  summaryLabel: string;
+}
+
+/** Pure UI helper that evaluates user-entered partial offset counts against `budgetTenths`. */
+export function evaluatePartialOffsets(
+  targets: readonly TodayOffsetTarget[],
+  budgetTenths: number,
+  inputs: Readonly<Record<string, string>>,
+): PartialOffsetEvaluation {
+  let usedTenths = 0;
+  let hasInvalid = false;
+
+  const prelim = targets.map((target) => {
+    const key = JSON.stringify([target.materialId, target.round]);
+    const raw = (inputs[key] ?? '').trim();
+    if (raw === '' || raw === '0') {
+      return { target, key, raw, count: 0, usedTenths: 0, invalid: false };
+    }
+    if (!/^\d+$/.test(raw)) {
+      hasInvalid = true;
+      return { target, key, raw, count: 0, usedTenths: 0, invalid: true };
+    }
+    const count = Number(raw);
+    const invalid = count > target.remainingToday;
+    if (invalid) hasInvalid = true;
+    const rowTenths = tenths(count, target.minutesPerUnit);
+    usedTenths += rowTenths;
+    return { target, key, raw, count, usedTenths: rowTenths, invalid };
+  });
+
+  const entries: PartialOffsetEntry[] = prelim.map((entry) => {
+    const rowBudget = Math.max(0, budgetTenths - (usedTenths - entry.usedTenths));
+    const perUnitTenths = tenths(1, entry.target.minutesPerUnit);
+    const maxForRow = Math.min(
+      entry.target.remainingToday,
+      perUnitTenths > 0 ? Math.floor(rowBudget / perUnitTenths) : 0,
+    );
+    return { ...entry, maxForRow };
+  });
+
+  const overBudget = usedTenths > budgetTenths;
+  const error = hasInvalid
+    ? '相殺数は各教材の今日の残数以内の整数にしてください。'
+    : overBudget
+      ? `相殺する合計時間（${usedTenths / 10}分）が予定外の学習時間（${budgetTenths / 10}分）を超えています。`
+      : '';
+
+  const activeEntries = entries.filter((e) => e.count > 0);
+  const activeOffsets: PartialOffsetSpec[] = activeEntries.map((e) => ({
+    materialId: e.target.materialId,
+    round: e.target.round,
+    count: e.count,
+  }));
+  const units = new Set(activeEntries.map((e) => e.target.unit));
+  const totalCount = activeEntries.reduce((sum, e) => sum + e.count, 0);
+  const summaryLabel =
+    activeEntries.length === 0
+      ? ''
+      : units.size === 1
+        ? `${totalCount}${[...units][0]}`
+        : `${usedTenths / 10}分分`;
+
+  return {
+    budgetTenths,
+    usedTenths,
+    remainingTenths: Math.max(0, budgetTenths - usedTenths),
+    entries,
+    activeOffsets,
+    error,
+    summaryLabel,
+  };
+}
+
+function unitMinutesOf(state: AppState, materialId: string, round: number): number {
+  const from = (settings?: Settings) =>
+    settings?.materials.find((m) => m.id === materialId)?.rounds[round]?.minutes;
+  return from(state.plan?.settingsSnapshot) ?? from(state.settings) ?? 0;
+}
+
+/** Study targets on `date` eligible to have remaining today work partially trimmed and deferred. */
+export function todayOffsetTargets(
+  state: AppState,
+  date: DateKey,
+  exclude?: { materialId: string; round: number },
+): TodayOffsetTarget[] {
+  if (!state.plan) return [];
+  const daySessions = daySessionsOf(state, date);
+  return todayStudyRows(state, date, false).flatMap((row) => {
+    if (exclude && row.materialId === exclude.materialId && row.round === exclude.round) {
+      return [];
+    }
+    const sessionCountToday = daySessions
+      .filter(
+        (s) => s.kind === 'study' && s.materialId === row.materialId && s.round === row.round,
+      )
+      .reduce((sum, s) => sum + s.count, 0);
+    const recordedToday = row.progress.recorded;
+    const remainingToday = Math.min(
+      row.progress.left ?? 0,
+      Math.max(0, sessionCountToday - recordedToday),
+    );
+    if (remainingToday <= 0 || row.minutesPerUnit <= 0) return [];
+    return [
+      {
+        materialId: row.materialId,
+        round: row.round,
+        examId: row.examId,
+        name: row.materialName,
+        unit: row.unit,
+        minutesPerUnit: row.minutesPerUnit,
+        plannedToday: row.progress.target ?? sessionCountToday,
+        recordedToday,
+        remainingToday,
+      },
+    ];
+  });
+}
+
+function normalizeAndValidateOffsets(
+  state: AppState,
+  date: DateKey,
+  budgetTenths: number,
+  offsets: readonly PartialOffsetSpec[],
+  exclude?: { materialId: string; round: number },
+): { normalized: PartialOffsetSpec[]; error?: string } {
+  const merged = new Map<string, PartialOffsetSpec>();
+  for (const spec of offsets) {
+    if (spec.count === 0) continue;
+    if (!Number.isInteger(spec.count) || spec.count < 0) {
+      return { normalized: [], error: '相殺する量は0以上の整数にしてください。' };
+    }
+    const key = JSON.stringify([spec.materialId, spec.round]);
+    const prev = merged.get(key);
+    merged.set(key, {
+      materialId: spec.materialId,
+      round: spec.round,
+      count: (prev?.count ?? 0) + spec.count,
+    });
+  }
+  if (merged.size === 0) return { normalized: [] };
+
+  const targets = todayOffsetTargets(state, date, exclude);
+  let usedTenths = 0;
+  for (const spec of merged.values()) {
+    const target = targets.find(
+      (t) => t.materialId === spec.materialId && t.round === spec.round,
+    );
+    if (!target || spec.count > target.remainingToday) {
+      return {
+        normalized: [],
+        error: '相殺する数量が今日の残り予定数を超えています。',
+      };
+    }
+    usedTenths += tenths(spec.count, target.minutesPerUnit);
+  }
+  if (usedTenths > budgetTenths) {
+    return {
+      normalized: [],
+      error: '相殺する合計時間が、予定外の学習時間を超えています。',
+    };
+  }
+  return { normalized: [...merged.values()] };
+}
+
+function applyOffsetsToTodayPlan(
+  state: AppState,
+  date: DateKey,
+  offsets: readonly PartialOffsetSpec[],
+): { state: AppState; moves: SessionMove[]; offsetTotalCount: number } {
+  if (!state.plan || offsets.length === 0) {
+    return { state, moves: [], offsetTotalCount: 0 };
+  }
+  const plan = structuredClone(state.plan);
+  const removedIds = new Set<string>();
+  const resizedById = new Map<string, { count: number; end: number }>();
+  const moves: SessionMove[] = [];
+  let offsetTotalCount = 0;
+
+  for (const offset of offsets) {
+    offsetTotalCount += offset.count;
+    let remainingToTrim = offset.count;
+    const candidates = plan.sessions
+      .filter(
+        (s) =>
+          s.date === date &&
+          s.kind === 'study' &&
+          s.materialId === offset.materialId &&
+          s.round === offset.round &&
+          !plan.comparisonSessionIds?.includes(s.id),
+      )
+      .sort((a, b) => Number(a.fixed) - Number(b.fixed) || b.start - a.start);
+
+    const unitMin = unitMinutesOf(state, offset.materialId, offset.round);
+    for (const s of candidates) {
+      if (remainingToTrim <= 0) break;
+      const take = Math.min(s.count, remainingToTrim);
+      if (take <= 0) continue;
+      remainingToTrim -= take;
+      const nextCount = s.count - take;
+      if (nextCount <= 0) {
+        removedIds.add(s.id);
+      } else {
+        const minNeeded = nextCount * unitMin;
+        const proportional = ((s.end - s.start) * nextCount) / s.count;
+        const nextDuration = Math.min(s.end - s.start, Math.max(minNeeded, round2(proportional)));
+        const nextEnd = Math.min(1440, round2(s.start + Math.max(1, nextDuration)));
+        resizedById.set(s.id, { count: nextCount, end: nextEnd });
+        moves.push({
+          id: s.id,
+          fromStart: s.start,
+          fromEnd: s.end,
+          toStart: s.start,
+          toEnd: nextEnd,
+        });
+      }
+    }
+  }
+
+  plan.sessions = plan.sessions
+    .flatMap((s) => {
+      if (removedIds.has(s.id)) return [];
+      const patch = resizedById.get(s.id);
+      return patch ? [{ ...s, count: patch.count, end: patch.end }] : [s];
+    })
+    .sort(bySessionOrder);
+
+  if (plan.progressBaseline) {
+    const nextBase = { ...plan.progressBaseline.sessions };
+    for (const id of removedIds) delete nextBase[id];
+    for (const [id, patch] of resizedById) {
+      const entry = nextBase[id];
+      if (entry) nextBase[id] = { count: patch.count, end: patch.end };
+    }
+    plan.progressBaseline = { ...plan.progressBaseline, sessions: nextBase };
+  }
+
+  if (plan.adjustmentBasis && plan.adjustmentBasis.date === date) {
+    plan.adjustmentBasis = {
+      ...plan.adjustmentBasis,
+      sessions: plan.adjustmentBasis.sessions
+        .flatMap((s) => {
+          if (removedIds.has(s.id)) return [];
+          const patch = resizedById.get(s.id);
+          return patch ? [{ ...s, count: patch.count, end: patch.end }] : [s];
+        })
+        .sort(bySessionOrder),
+    };
+  }
+
+  let nextBaselines = state.studyDayBaselines;
+  if (nextBaselines?.[date]) {
+    const trimmedByKey = new Map(
+      offsets.map((o) => [JSON.stringify([o.materialId, o.round]), o.count]),
+    );
+    const nextRows = nextBaselines[date].rows.flatMap((row) => {
+      const trim = trimmedByKey.get(JSON.stringify([row.materialId, row.round]));
+      if (!trim) return [row];
+      const nextCount = row.count - trim;
+      return nextCount > 0 ? [{ ...row, count: nextCount }] : [];
+    });
+    nextBaselines = {
+      ...nextBaselines,
+      [date]: { ...nextBaselines[date], rows: nextRows },
+    };
+  }
+
+  return {
+    state: {
+      ...state,
+      ...(nextBaselines ? { studyDayBaselines: nextBaselines } : {}),
+      plan,
+    },
+    moves,
+    offsetTotalCount,
+  };
+}
+
+/**
+ * Add an unplanned study session onto `date`'s timeline while optionally trimming and deferring
+ * an equivalent or smaller time budget from other today sessions via `allocateProgress`.
+ */
+export function addTodayUnplannedStudy(
+  state: AppState,
+  date: DateKey,
+  input: AddTodayUnplannedInput,
+  context: PlanningContext,
+): AddTodayUnplannedResult {
+  const fail = (error: string): AddTodayUnplannedResult => ({
+    state,
+    changed: false,
+    moves: [],
+    outsideStudyWindowIds: [],
+    unplacedIds: [],
+    offsetTotalCount: 0,
+    futureShortfallCount: 0,
+    error,
+  });
+
+  if (!state.plan) {
+    return fail('計画を作成してから予定外の学習を追加してください。');
+  }
+  if (state.proposal) {
+    return fail('確認待ちの計画案があるため追加できません。先に計画案を確認してください。');
+  }
+  if (stalePlan(state.plan, state.settings)) {
+    return fail('設定変更が計画に未反映のため追加できません。先に再計画してください。');
+  }
+
+  const material = state.settings.materials.find((m) => m.id === input.materialId);
+  if (!material?.rounds[input.round]) {
+    return fail('教材と周回を選択してください。');
+  }
+
+  const rem = remaining(state, material.id, input.round);
+  const currentDaySessions = daySessionsOf(state, date);
+  const ownRow = todayStudyRows(state, date, false).find(
+    (r) => r.materialId === material.id && r.round === input.round,
+  );
+  const ownSessionCount = currentDaySessions
+    .filter((s) => s.kind === 'study' && s.materialId === material.id && s.round === input.round)
+    .reduce((sum, s) => sum + s.count, 0);
+  const ownLeft = ownRow ? Math.max(0, ownRow.progress.left ?? 0) : ownSessionCount;
+  const maxAddable = Math.max(0, rem - ownLeft);
+
+  if (!Number.isInteger(input.count) || input.count < 1 || input.count > maxAddable) {
+    return fail('今日の未消化分を除いた残り問題数を超えています。');
+  }
+
+  const unitMin = unitMinutesOf(state, material.id, input.round);
+  if (unitMin <= 0) {
+    return fail('この教材・周回の1問あたりの時間が設定されていません。');
+  }
+  const budgetTenths = tenths(input.count, unitMin);
+  const { normalized, error: offsetError } = normalizeAndValidateOffsets(
+    state,
+    date,
+    budgetTenths,
+    input.offsets ?? [],
+    { materialId: material.id, round: input.round },
+  );
+  if (offsetError) return fail(offsetError);
+
+  const prepared = prepareAdjustment(state, context);
+  if (prepared.plan?.adjustmentBasis?.date !== date) {
+    return fail('再計画してから予定外の学習を追加してください。');
+  }
+
+  const trimmed = applyOffsetsToTodayPlan(prepared, date, normalized);
+  const offsetState = trimmed.state;
+  const ctx = buildContext(offsetState, offsetState.settings, date);
+  const daySessions = daySessionsOf(offsetState, date);
+  const dur = Math.max(1, round2(input.count * unitMin));
+  const precedes = workPrecedence(offsetState.settings);
+  const predMin = daySessions
+    .filter((p) => precedes(p, { materialId: material.id, round: input.round }))
+    .reduce((max, p) => Math.max(max, p.end), 0);
+
+  const resolvedStart = resolveNonObstacleStart(
+    input.start,
+    dur,
+    ctx.openDay,
+    Math.max(ctx.minDayStart, predMin),
+  );
+  if (resolvedStart === null) {
+    return fail('この位置には空き時間が足りず追加できません。');
+  }
+
+  const existingIds = new Set(offsetState.plan!.sessions.map((s) => s.id));
+  let addedId = `${context.idPrefix}-unplanned`;
+  let suffix = 1;
+  while (existingIds.has(addedId)) {
+    addedId = `${context.idPrefix}-unplanned-${++suffix}`;
+  }
+
+  const newSession: Session = {
+    id: addedId,
+    date,
+    start: resolvedStart,
+    end: Math.min(1440, round2(resolvedStart + dur)),
+    examId: material.examId,
+    materialId: material.id,
+    round: input.round,
+    count: input.count,
+    fixed: false,
+    kind: 'study',
+  };
+
+  const reflow = reflowSessions(ctx, daySessions, [
+    { start: newSession.start, end: newSession.end, session: newSession },
+  ]);
+  if (reflow.unplacedIds.length > 0) {
+    return fail('この位置へ追加すると今日の空き時間に収まらない予定が出ます。');
+  }
+
+  const moveById = new Map(reflow.moves.map((m) => [m.id, m]));
+  const nextPlan = structuredClone(offsetState.plan!);
+  nextPlan.sessions = [
+    ...nextPlan.sessions.map((s) => {
+      const m = moveById.get(s.id);
+      return m ? { ...s, start: m.toStart, end: m.toEnd } : s;
+    }),
+    newSession,
+  ].sort(bySessionOrder);
+
+  if (nextPlan.adjustmentBasis) {
+    nextPlan.adjustmentBasis = {
+      ...nextPlan.adjustmentBasis,
+      sessions: [
+        ...nextPlan.adjustmentBasis.sessions.map((s) => {
+          const m = moveById.get(s.id);
+          if (!m) return s;
+          const delta = m.toStart - m.fromStart;
+          const start = Math.max(0, round2(s.start + delta));
+          const end = Math.min(1440, Math.max(start, round2(s.end + delta)));
+          return { ...s, start, end };
+        }),
+        newSession,
+      ].sort(bySessionOrder),
+    };
+  }
+
+  if (nextPlan.progressBaseline) {
+    const nextBase = { ...nextPlan.progressBaseline.sessions };
+    for (const [id, m] of moveById) {
+      const entry = nextBase[id];
+      if (!entry) continue;
+      const delta = m.toStart - m.fromStart;
+      nextBase[id] = {
+        ...entry,
+        end: Math.min(1440, Math.max(m.toStart, round2(entry.end + delta))),
+      };
+    }
+    nextBase[newSession.id] = { count: newSession.count, end: newSession.end };
+    nextPlan.progressBaseline = { ...nextPlan.progressBaseline, sessions: nextBase };
+  }
+
+  let nextBaselines = offsetState.studyDayBaselines;
+  if (nextBaselines?.[date]) {
+    const dayRows = [...nextBaselines[date].rows];
+    const idx = dayRows.findIndex(
+      (r) => r.materialId === material.id && r.round === input.round,
+    );
+    if (idx >= 0) {
+      dayRows[idx] = { ...dayRows[idx], count: dayRows[idx].count + input.count };
+    } else {
+      dayRows.push({
+        materialId: material.id,
+        round: input.round,
+        examId: material.examId,
+        name: material.name,
+        unit: materialUnit(material.unit),
+        count: input.count,
+      });
+    }
+    nextBaselines = {
+      ...nextBaselines,
+      [date]: { ...nextBaselines[date], rows: dayRows },
+    };
+  }
+
+  const candidateState: AppState = {
+    ...offsetState,
+    ...(nextBaselines ? { studyDayBaselines: nextBaselines } : {}),
+    plan: nextPlan,
+    proposal: null,
+  };
+
+  let allocatedPlan;
+  try {
+    allocatedPlan = allocateProgress(candidateState, context).plan;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('順序を守れません')) {
+      return fail(
+        '先行する教材・周回が残っているため、この教材は今日の予定枠に追加できません。完了済みの学習として記録・相殺する場合は「今日」画面の「予定外の学習を記録」を使ってください。',
+      );
+    }
+    return fail(msg);
+  }
+
+  const outsideStudyWindowIds = ctx.studyWindows.length
+    ? reflow.placed
+        .filter(
+          (slot) =>
+            !ctx.studyWindows.some(([a, b]) => slot.start >= a - EPS && slot.end <= b + EPS),
+        )
+        .map((slot) => slot.session.id)
+    : [];
+
+  const finalState = compactHistory(
+    {
+      ...candidateState,
+      plan: allocatedPlan,
+      history: [...state.history, state.plan],
+    },
+    date,
+  );
+
+  return {
+    state: finalState,
+    changed: true,
+    moves: [...trimmed.moves, ...reflow.moves],
+    outsideStudyWindowIds,
+    unplacedIds: [],
+    addedSessionId: newSession.id,
+    offsetTotalCount: trimmed.offsetTotalCount,
+    futureShortfallCount: allocatedPlan.shortfalls.reduce((n, s) => n + s.count, 0),
+  };
+}
+
+/**
+ * Record unplanned study work on `date` and simultaneously trim and defer selected planned
+ * items for `date` into future days (atomic: rolls back if future allocation fails).
+ */
+export function recordUnplannedWithOffsets(
+  state: AppState,
+  entry: Progress,
+  offsets: readonly PartialOffsetSpec[],
+  context: PlanningContext,
+): AppState {
+  const activeOffsets = offsets.filter((o) => o.count !== 0);
+  if (activeOffsets.length === 0) {
+    const next = recordAndAdjustWithContext(state, entry, context);
+    return next === state ? state : settleRewards(next, context.date);
+  }
+  if (!state.plan || state.proposal || stalePlan(state.plan, state.settings)) {
+    throw new Error('計画が最新でないため相殺できません。先に再計画してください。');
+  }
+  const material = state.settings.materials.find((m) => m.id === entry.materialId);
+  if (!material?.rounds[entry.round]) {
+    throw new Error('教材と周回を選択してください。');
+  }
+  if (!Number.isInteger(entry.count) || entry.count < 1) {
+    throw new Error('相殺するには1以上の学習量を入力してください。');
+  }
+  if (entry.count > remaining(state, entry.materialId, entry.round)) {
+    throw new Error('残り問題数を超えています。');
+  }
+
+  const ownRow = todayStudyRows(state, entry.date, false).find(
+    (r) => r.materialId === entry.materialId && r.round === entry.round,
+  );
+  const ownLeft = ownRow ? Math.max(0, ownRow.progress.left ?? 0) : 0;
+  const extraCount = Math.max(0, entry.count - ownLeft);
+  const budgetTenths = tenths(extraCount, unitMinutesOf(state, entry.materialId, entry.round));
+
+  const { normalized, error } = normalizeAndValidateOffsets(
+    state,
+    entry.date,
+    budgetTenths,
+    activeOffsets,
+    { materialId: entry.materialId, round: entry.round },
+  );
+  if (error) throw new Error(error);
+
+  const prepared = prepareAdjustment(state, context);
+  if (prepared.plan?.adjustmentBasis?.date !== entry.date) {
+    throw new Error('再計画してから相殺を実行してください。');
+  }
+  const offsetPrepared = applyOffsetsToTodayPlan(prepared, entry.date, normalized).state;
+  const adjusted = recordAndAdjustWithContext(offsetPrepared, entry, context);
+  const status = currentProgressAdjustment(adjusted);
+  if (status?.status === 'failed' || status?.status === 'review') {
+    throw new Error(status.detail || '相殺分を翌日以降へ繰り越せませんでした。');
+  }
+  return settleRewards(adjusted, context.date);
 }

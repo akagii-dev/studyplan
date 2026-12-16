@@ -593,12 +593,12 @@ export function TodayWorkspace({
                   {savedRecord.count}
                   {savedRecord.unit}を記録しました
                   {savedRecord.offsetSummary
-                    ? `（他教材 ${savedRecord.offsetSummary} を一部相殺し明日以降へ繰越）`
+                    ? `（${savedRecord.offsetSummary}を一部相殺し明日以降へ繰越）`
                     : ''}
                   。
                 </p>
                 {needsAttention && <p className="m-0 mt-1 text-warning">{receiptOutcome(savedReceipt)}</p>}
-                {savedReceipt && (needsAttention || savedReceipt.changes.length > 0) && (
+                {savedReceipt && needsAttention && (
                   <details className="mt-1">
                     <summary>{receiptDetailLabel(savedReceipt)}</summary>
                     <ProgressReceiptView state={state} receipt={savedReceipt} />

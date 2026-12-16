@@ -10,9 +10,11 @@ import {
   addTodayException,
   addTodayUnplannedStudy,
   deleteTodayException,
+  evaluatePartialOffsets,
   moveTodaySession,
   moveTodaySessions,
   recordUnplannedWithOffsets,
+  todayOffsetTargets,
   updateTodayException,
 } from '../src/domain/todayScheduleEdit';
 
@@ -648,5 +650,43 @@ describe('当日スケジュールのドラッグ編集・勉強できない時�
         .reduce((n, s) => n + s.count, 0),
     ).toBe(20);
     expect(() => assertRemainingBalance(fullOffset, DAY)).not.toThrow();
+
+    // (5) 相殺完了サマリー label が教材名・複数教材・同一教材の複数周回を区別して明示すること
+    const targetsSingle = todayOffsetTargets(base, DAY, { materialId: 'm3', round: 0 });
+    expect(evaluatePartialOffsets(targetsSingle, 150, { [JSON.stringify(['m2', 0])]: '3' }).summaryLabel).toBe(
+      '憲法問題集 3問',
+    );
+    const twoRoundTargets = [
+      ...targetsSingle,
+      {
+        materialId: 'm2',
+        round: 1,
+        examId: 'exam1',
+        name: '憲法問題集',
+        unit: '問',
+        minutesPerUnit: 3,
+        plannedToday: 5,
+        recordedToday: 0,
+        remainingToday: 5,
+      },
+      {
+        materialId: 'm4',
+        round: 0,
+        examId: 'exam1',
+        name: '商法判例',
+        unit: 'ページ',
+        minutesPerUnit: 4,
+        plannedToday: 5,
+        recordedToday: 0,
+        remainingToday: 5,
+      },
+    ];
+    expect(
+      evaluatePartialOffsets(twoRoundTargets, 300, {
+        [JSON.stringify(['m2', 0])]: '2',
+        [JSON.stringify(['m2', 1])]: '1',
+        [JSON.stringify(['m4', 0])]: '2',
+      }).summaryLabel,
+    ).toBe('憲法問題集（1周目） 2問・憲法問題集（2周目） 1問・商法判例 2ページ');
   });
 });

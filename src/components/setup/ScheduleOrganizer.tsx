@@ -1,7 +1,7 @@
 import { GripVertical, Settings as SettingsIcon } from 'lucide-react';
 import {
-  DragEvent,
   KeyboardEvent,
+  PointerEvent as ReactPointerEvent,
   useEffect,
   useId,
   useLayoutEffect,
@@ -17,12 +17,17 @@ import { applySettings, proposeSettings, simulateArrangement, undoPlan } from '.
 import { sameRevisionBase, settingChanges } from '../../domain/revision';
 import {
   activeParallelChoice,
+  hasMultiRoundInTerms,
+  type MaterialTermRole,
   moveMaterialInSection,
   parallelCountOptions,
   type ParallelChoice,
+  parallelModeSummary,
   reorderMaterialInSection,
+  sectionMaterialRoles,
   setMaterialOutsideTerms,
   setParallelChoice,
+  type TargetSection,
   targetSections,
 } from '../../domain/scheduleOrganizer';
 import { parallelMaterialLimit } from '../../domain/terms';
@@ -31,6 +36,45 @@ import { runBusyTask } from '../../hooks/busyTask';
 import { usePlanningClock } from '../../hooks/usePlanningClock';
 import { Empty, Field, Props, Warning, duration } from '../common';
 import { check, periodButton, split } from '../ui';
+
+type PointerDragSession = {
+  materialId: string;
+  target: string;
+  fromIndex: number;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  activated: boolean;
+};
+
+function TermRoleBadge({ role }: { role: MaterialTermRole | undefined }) {
+  if (!role || role.kind === 'none') return null;
+  if (role.kind === 'always-parallel') {
+    return (
+      <span className="whitespace-nowrap rounded-full border border-accent/35 px-2 py-0.5 text-[11px] font-medium leading-tight text-accent">
+        毎日並行
+      </span>
+    );
+  }
+  if (role.kind === 'all-parallel') {
+    return (
+      <span className="whitespace-nowrap rounded-full border border-line px-2 py-0.5 text-[11px] font-medium leading-tight text-muted">
+        全並行
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] leading-tight ${
+        role.termNumber === 1
+          ? 'border-accent/40 font-semibold text-accent'
+          : 'border-line font-medium text-muted'
+      }`}
+    >
+      ターム{role.termNumber}
+    </span>
+  );
+}
 
 export function ScheduleOrganizer({
   state,
@@ -50,8 +94,13 @@ export function ScheduleOrganizer({
   const [acting, setActing] = useState(false);
   const actingRef = useRef(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const draggingIdRef = useRef<string | null>(null);
-  const draggingTargetRef = useRef<string | null>(null);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const listRefs = useRef(new Map<string, HTMLOListElement>());
+  const rowRefs = useRef(new Map<string, HTMLLIElement>());
+  const sectionsRef = useRef<TargetSection[]>([]);
+  const pointerDragRef = useRef<PointerDragSession | null>(null);
+  const pointerCleanupRef = useRef<(() => void) | null>(null);
+  const suppressClickRef = useRef(false);
   const handleRefs = useRef(new Map<string, HTMLSpanElement>());
   const [dropTarget, setDropTarget] = useState<{ target: string; index: number } | null>(null);
   const [applyError, setApplyError] = useState('');
@@ -112,10 +161,14 @@ export function ScheduleOrganizer({
     };
   }, [settingsOpen]);
 
+  useEffect(() => () => pointerCleanupRef.current?.(), []);
+
   const clearDrag = () => {
-    draggingIdRef.current = null;
-    draggingTargetRef.current = null;
+    pointerCleanupRef.current?.();
+    pointerCleanupRef.current = null;
+    pointerDragRef.current = null;
     setDraggingId(null);
+    setDragOffsetY(0);
     setDropTarget(null);
   };
 
@@ -125,17 +178,70 @@ export function ScheduleOrganizer({
     );
   };
 
+  const computeDropIndex = (target: string, clientY: number): number => {
+    const ol = listRefs.current.get(target);
+    const section = sectionsRef.current.find((s) => s.target === target);
+    if (!ol || !section) return 0;
+    const olTop = ol.getBoundingClientRect().top + ol.clientTop;
+    for (let i = 0; i < section.materials.length; i++) {
+      const row = rowRefs.current.get(section.materials[i].id);
+      if (!row) continue;
+      const mid = olTop + row.offsetTop + row.offsetHeight / 2;
+      if (clientY < mid) return i;
+    }
+    return section.materials.length;
+  };
+
   const staleExternal = !sameRevisionBase(base, state.settings);
   const signature = useMemo(() => planningKey(draft), [draft]);
+  const effectiveMinute = (state.plan?.allocationStart ?? '') > date ? 0 : minute;
+  const simKey = `${signature}|${date}|${effectiveMinute}`;
+
+  const [simState, setSimState] = useState(() => ({
+    state,
+    key: simKey,
+    result: simulateArrangement(state, draft),
+  }));
+  const isSimulating = simState.state !== state || simState.key !== simKey;
+  const simulation = simState.result;
+
+  const latestSimInputRef = useRef({ state, draft, key: simKey });
+  latestSimInputRef.current = { state, draft, key: simKey };
 
   useEffect(() => {
     setAckUnreported(false);
   }, [signature, base]);
 
-  const simulation = useMemo(
-    () => simulateArrangement(state, draft),
-    [signature, state, date, minute],
-  );
+  useEffect(() => {
+    if (!isSimulating) return;
+    let cancelled = false;
+    let done = false;
+    let postPaintTimer = 0;
+    let rafId = 0;
+    const run = () => {
+      if (cancelled || done) return;
+      done = true;
+      window.clearTimeout(fallbackTimer);
+      window.clearTimeout(postPaintTimer);
+      window.cancelAnimationFrame(rafId);
+      const current = latestSimInputRef.current;
+      if (current.key !== simKey || current.state !== state) return;
+      const next = simulateArrangement(current.state, current.draft);
+      if (!cancelled) {
+        setSimState({ state: current.state, key: current.key, result: next });
+      }
+    };
+    const fallbackTimer = window.setTimeout(run, 48);
+    rafId = window.requestAnimationFrame(() => {
+      postPaintTimer = window.setTimeout(run, 0);
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(postPaintTimer);
+      window.clearTimeout(fallbackTimer);
+    };
+  }, [isSimulating, state, draft, simKey]);
 
   const changes = useMemo(() => settingChanges(state.settings, draft), [state.settings, draft]);
 
@@ -179,6 +285,7 @@ export function ScheduleOrganizer({
 
   const liveState: typeof state = { ...state, settings: draft };
   const sections = targetSections(draft);
+  sectionsRef.current = sections;
   const multiTarget = sections.length >= 2;
   const options = parallelCountOptions(draft);
   const activeChoice = activeParallelChoice(draft);
@@ -186,6 +293,16 @@ export function ScheduleOrganizer({
   const activeLabel =
     options.find((opt) => opt.id === activeChoice)?.label ??
     (activeLimit !== undefined ? `${activeLimit}科目並行` : '制限なし');
+  const hasFiniteTermSection =
+    activeLimit !== undefined && sections.some((s) => activeLimit < s.materials.length);
+  const multiRoundInTerms = hasMultiRoundInTerms(draft);
+  const modeSummary = parallelModeSummary(draft);
+  const roleByMaterialId = new Map<string, MaterialTermRole>();
+  for (const section of sections) {
+    for (const [id, role] of sectionMaterialRoles(section, draft)) {
+      roleByMaterialId.set(id, role);
+    }
+  }
   const summaryByTarget = new Map(
     simulation.sectionSummaries.map((item) => [item.target, item]),
   );
@@ -193,12 +310,13 @@ export function ScheduleOrganizer({
   const needsApply = changes.length > 0 || !state.plan || stalePlan(state.plan, draft);
   const canApply =
     !acting &&
+    !isSimulating &&
     !staleExternal &&
     simulation.ok &&
     simulation.conflicts.length === 0 &&
     needsApply &&
     (simulation.unreported.length === 0 || ackUnreported);
-  const canOpenReplan = !acting && !staleExternal && simulation.ok && needsApply;
+  const canOpenReplan = !acting && !isSimulating && !staleExternal && simulation.ok && needsApply;
 
   const handleApply = async () => {
     if (actingRef.current || !canApply) return;
@@ -358,18 +476,25 @@ export function ScheduleOrganizer({
                 ))}
               </select>
             </Field>
+            <div className="mt-1 space-y-1 text-[12px] leading-relaxed text-muted">
+              <p className="m-0">{modeSummary}</p>
+              {hasFiniteTermSection && (
+                <p className="m-0">
+                  行の「常に並行」をオンにした教材は、タームに含めず毎日並行します。
+                </p>
+              )}
+              {multiRoundInTerms && (
+                <p className="m-0">
+                  複数周回がある教材は、1周目の全タームを終えてから2周目のターム1へ進みます。
+                </p>
+              )}
+            </div>
           </div>
         </div>
       )}
 
       <div className={split}>
-        <section
-          className="card mt-0 min-w-0"
-          aria-labelledby={listHeadingId}
-          onDragLeave={(e: DragEvent<HTMLElement>) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget(null);
-          }}
-        >
+        <section className="card mt-0 min-w-0" aria-labelledby={listHeadingId}>
           <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-2">
             <h2 id={listHeadingId} className="m-0 pb-0">
               教材の優先順位
@@ -407,32 +532,20 @@ export function ScheduleOrganizer({
               const showOutsideToggle =
                 activeLimit !== undefined && activeLimit < section.materials.length;
               const SectionTag = multiTarget ? 'section' : 'div';
+              const dragFromIndex = draggingId
+                ? section.materials.findIndex((item) => item.id === draggingId)
+                : -1;
+              const showDropIndicator =
+                dropTarget?.target === section.target &&
+                dragFromIndex >= 0 &&
+                dropTarget.index !== dragFromIndex &&
+                dropTarget.index !== dragFromIndex + 1;
 
               return (
                 <SectionTag
                   key={section.target}
                   data-target={section.target}
                   aria-label={multiTarget ? `${section.label}の優先順位` : undefined}
-                  onDragOver={(e: DragEvent<HTMLElement>) => {
-                    if (!draggingIdRef.current || draggingTargetRef.current !== section.target)
-                      return;
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = 'move';
-                    updateDropTarget(section.target, section.materials.length);
-                  }}
-                  onDrop={(e: DragEvent<HTMLElement>) => {
-                    if (!draggingIdRef.current || draggingTargetRef.current !== section.target)
-                      return;
-                    e.preventDefault();
-                    const sourceId =
-                      e.dataTransfer.getData('text/plain') || draggingIdRef.current;
-                    if (sourceId) {
-                      updateDraft((d) =>
-                        reorderMaterialInSection(d, sourceId, section.materials.length),
-                      );
-                    }
-                    clearDrag();
-                  }}
                 >
                 {multiTarget && (
                   <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
@@ -448,19 +561,32 @@ export function ScheduleOrganizer({
                   </div>
                 )}
 
-                <ol className="m-0 list-none divide-y divide-line border-t border-b border-line p-0">
+                <ol
+                  ref={(node) => {
+                    if (node) listRefs.current.set(section.target, node);
+                    else listRefs.current.delete(section.target);
+                  }}
+                  onClickCapture={(e) => {
+                    if (suppressClickRef.current) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      suppressClickRef.current = false;
+                    }
+                  }}
+                  className="relative m-0 list-none divide-y divide-line border-t border-b border-line p-0"
+                >
                   {section.materials.map((m, index) => {
                     const unit = materialUnit(m.unit);
                     const rem = m.rounds.reduce(
                       (sum, _r, roundIndex) => sum + remaining(liveState, m.id, roundIndex),
                       0,
                     );
+                    const role = roleByMaterialId.get(m.id);
                     const isDragging = draggingId === m.id;
-                    const dropBefore =
-                      dropTarget?.target === section.target && dropTarget.index === index;
+                    const dropBefore = showDropIndicator && dropTarget?.index === index;
                     const dropAfter =
-                      dropTarget?.target === section.target &&
-                      dropTarget.index === index + 1 &&
+                      showDropIndicator &&
+                      dropTarget?.index === index + 1 &&
                       index === section.materials.length - 1;
                     const rowRing = dropBefore
                       ? 'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-1 before:h-[2px] before:bg-accent'
@@ -470,57 +596,101 @@ export function ScheduleOrganizer({
                     return (
                       <li
                         key={m.id}
-                        draggable={section.materials.length >= 2}
+                        ref={(node) => {
+                          if (node) rowRefs.current.set(m.id, node);
+                          else rowRefs.current.delete(m.id);
+                        }}
                         data-material-id={m.id}
-                        onDragStart={(e: DragEvent<HTMLLIElement>) => {
+                        style={
+                          isDragging
+                            ? { transform: `translateY(${dragOffsetY}px)`, zIndex: 10 }
+                            : undefined
+                        }
+                        onPointerDown={(e: ReactPointerEvent<HTMLLIElement>) => {
+                          if (
+                            section.materials.length < 2 ||
+                            !e.isPrimary ||
+                            (e.pointerType === 'mouse' && e.button !== 0)
+                          )
+                            return;
                           if (
                             (e.target as HTMLElement | null)?.closest(
-                              'select, button, input, option, label',
+                              'select, button, input, option, label, a',
                             )
-                          ) {
-                            e.preventDefault();
+                          )
                             return;
-                          }
-                          draggingIdRef.current = m.id;
-                          draggingTargetRef.current = section.target;
-                          setDraggingId(m.id);
-                          e.dataTransfer.effectAllowed = 'move';
-                          e.dataTransfer.setData('text/plain', m.id);
-                        }}
-                        onDragOver={(e: DragEvent<HTMLLIElement>) => {
-                          if (!draggingIdRef.current || draggingTargetRef.current !== section.target)
-                            return;
-                          e.preventDefault();
-                          e.stopPropagation();
-                          e.dataTransfer.dropEffect = 'move';
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const after = e.clientY >= rect.top + rect.height / 2;
-                          updateDropTarget(section.target, after ? index + 1 : index);
-                        }}
-                        onDrop={(e: DragEvent<HTMLLIElement>) => {
-                          if (!draggingIdRef.current || draggingTargetRef.current !== section.target)
-                            return;
-                          e.preventDefault();
-                          e.stopPropagation();
-                          const sourceId =
-                            e.dataTransfer.getData('text/plain') || draggingIdRef.current;
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const after = e.clientY >= rect.top + rect.height / 2;
-                          if (sourceId) {
-                            updateDraft((d) =>
-                              reorderMaterialInSection(
-                                d,
-                                sourceId,
-                                after ? index + 1 : index,
-                              ),
-                            );
-                          }
                           clearDrag();
+                          pointerDragRef.current = {
+                            materialId: m.id,
+                            target: section.target,
+                            fromIndex: index,
+                            pointerId: e.pointerId,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            activated: false,
+                          };
+                          const handleMove = (ev: globalThis.PointerEvent) => {
+                            const active = pointerDragRef.current;
+                            if (!active || ev.pointerId !== active.pointerId) return;
+                            if (!active.activated) {
+                              if (
+                                Math.hypot(
+                                  ev.clientX - active.startX,
+                                  ev.clientY - active.startY,
+                                ) < 4
+                              )
+                                return;
+                              active.activated = true;
+                              window.getSelection()?.removeAllRanges();
+                              setDraggingId(active.materialId);
+                            }
+                            ev.preventDefault();
+                            setDragOffsetY(ev.clientY - active.startY);
+                            updateDropTarget(
+                              active.target,
+                              computeDropIndex(active.target, ev.clientY),
+                            );
+                          };
+                          const finishDrag = (ev: globalThis.PointerEvent, commit: boolean) => {
+                            const active = pointerDragRef.current;
+                            if (!active || ev.pointerId !== active.pointerId) return;
+                            const { activated, target: dragTarget, materialId: dragId } = active;
+                            clearDrag();
+                            if (!activated) return;
+                            suppressClickRef.current = true;
+                            window.setTimeout(() => {
+                              suppressClickRef.current = false;
+                            }, 0);
+                            if (commit) {
+                              const nextIndex = computeDropIndex(dragTarget, ev.clientY);
+                              updateDraft((d) =>
+                                reorderMaterialInSection(d, dragId, nextIndex),
+                              );
+                            }
+                          };
+                          const handleUp = (ev: globalThis.PointerEvent) => finishDrag(ev, true);
+                          const handleCancel = (ev: globalThis.PointerEvent) =>
+                            finishDrag(ev, false);
+                          const handleEscape = (ev: globalThis.KeyboardEvent) => {
+                            if (ev.key === 'Escape') clearDrag();
+                          };
+                          const handleBlur = () => clearDrag();
+                          window.addEventListener('pointermove', handleMove, { passive: false });
+                          window.addEventListener('pointerup', handleUp);
+                          window.addEventListener('pointercancel', handleCancel);
+                          window.addEventListener('keydown', handleEscape);
+                          window.addEventListener('blur', handleBlur);
+                          pointerCleanupRef.current = () => {
+                            window.removeEventListener('pointermove', handleMove);
+                            window.removeEventListener('pointerup', handleUp);
+                            window.removeEventListener('pointercancel', handleCancel);
+                            window.removeEventListener('keydown', handleEscape);
+                            window.removeEventListener('blur', handleBlur);
+                          };
                         }}
-                        onDragEnd={clearDrag}
-                        className={`relative flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-2 py-2.5 transition-colors ${section.materials.length >= 2 ? 'cursor-grab active:cursor-grabbing hover:bg-soft' : ''} ${isDragging ? 'opacity-50' : ''} ${rowRing}`}
+                        className={`relative flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-2 py-2.5 transition-colors ${section.materials.length >= 2 ? 'select-none cursor-grab active:cursor-grabbing hover:bg-soft' : ''} ${isDragging ? 'z-10 rounded-control bg-surface/95 shadow-sm pointer-events-none' : ''} ${rowRing}`}
                       >
-                        <div className="flex min-w-[10rem] flex-1 items-center gap-2 select-none">
+                        <div className="flex min-w-[10rem] flex-1 flex-wrap items-center gap-x-2 gap-y-1 select-none">
                           {section.materials.length >= 2 && (
                             <span
                               ref={(node) => {
@@ -542,7 +712,7 @@ export function ScheduleOrganizer({
                                   handleRefs.current.get(m.id)?.focus(),
                                 );
                               }}
-                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:text-ink"
+                              className="inline-flex h-8 w-8 shrink-0 touch-none items-center justify-center rounded-control text-muted hover:text-ink"
                             >
                               <GripVertical size={16} aria-hidden="true" />
                             </span>
@@ -553,6 +723,7 @@ export function ScheduleOrganizer({
                           <strong className="min-w-0 text-[16px] font-bold text-ink wrap-anywhere">
                             {m.name}
                           </strong>
+                          <TermRoleBadge role={role} />
                         </div>
                         <div className="ms-auto flex shrink-0 items-center gap-4">
                           <span
@@ -585,16 +756,37 @@ export function ScheduleOrganizer({
               );
             })}
           </div>
+          <div className="mt-3 space-y-0.5 text-[12px] text-muted">
+            <p className="m-0">
+              {modeSummary}
+              {hasFiniteTermSection ? '「常に並行」にした教材は毎日並行します。' : ''}
+            </p>
+            {multiRoundInTerms && (
+              <p className="m-0">
+                複数周回は1周目の全ターム完了後に2周目のターム1へ進みます。
+              </p>
+            )}
+            {sections.some((section) => section.materials.length >= 2) && (
+              <p className="m-0">
+                行のドラッグ（またはグリップ選択後に上下キー）で順序を入れ替えられます。
+              </p>
+            )}
+          </div>
         </section>
 
         <section
           className="card mt-0 min-w-0 @min-[681px]:sticky @min-[681px]:top-4"
           aria-labelledby={previewHeadingId}
         >
-          <div className="mb-3 flex min-h-11 items-center">
+          <div className="mb-3 flex min-h-11 items-center gap-2">
             <h2 id={previewHeadingId} className="m-0 pb-0">
               {simulation.from > date ? `${shortDate(simulation.from)}からの配分` : '明日からの配分'}
             </h2>
+            {isSimulating && (
+              <span role="status" className="ms-auto text-[12px] text-muted">
+                計算中…
+              </span>
+            )}
           </div>
 
           {applied && (
@@ -628,6 +820,7 @@ export function ScheduleOrganizer({
             </p>
           )}
 
+          <div aria-busy={isSimulating} className={`transition-opacity ${isSimulating ? 'opacity-65' : ''}`}>
           {!simulation.ok ? (
             <div role="alert" className="error mb-4">
               <ul className="m-0 ps-4">
@@ -688,7 +881,10 @@ export function ScheduleOrganizer({
                     key={item.materialId}
                     className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1 py-3"
                   >
-                    <div className="min-w-0 font-semibold text-ink wrap-anywhere">{item.name}</div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-semibold text-ink wrap-anywhere">{item.name}</span>
+                      <TermRoleBadge role={roleByMaterialId.get(item.materialId)} />
+                    </div>
                     {item.studyDays > 0 ? (
                       <strong className="whitespace-nowrap text-[15px] text-ink tabular-nums">
                         平均 {item.averagePerDay}
@@ -800,6 +996,7 @@ export function ScheduleOrganizer({
               </div>
             </>
           )}
+          </div>
         </section>
       </div>
     </div>

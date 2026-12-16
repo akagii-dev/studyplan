@@ -8,7 +8,6 @@ import {
   materialPriority,
   Plan,
   remaining,
-  reported,
   Session,
 } from '../model';
 import { fixedIssueMessage, fixedOrderIssue, fixedTimeIssue } from '../planConstraints';
@@ -76,6 +75,15 @@ export function generatePlan(
     capacityForDate(s, d),
   );
   const capacities = weekDays.filter((c) => c.date >= from && c.date <= to);
+  const capByDate = new Map(capacities.map((c) => [c.date, c]));
+  const weekIndexByWeek = new Map<string, number>();
+  for (const c of capacities) {
+    const week = weekStart(c.date);
+    if (!weekIndexByWeek.has(week)) weekIndexByWeek.set(week, weekIndexByWeek.size);
+  }
+  const reportedOnFrom = new Set<string>();
+  for (const r of state.records)
+    if (!r.cancelled && r.date === from) reportedOnFrom.add(`${r.materialId}\u0000${r.round}`);
   const rawRetained =
     retention?.sessions ??
     (preserve
@@ -118,6 +126,8 @@ export function generatePlan(
   const keptOn = new Map<string, Session[]>();
   for (const x of kept) keptOn.set(x.date, [...(keptOn.get(x.date) ?? []), x]);
   const weeks = new Map(weeklyCapacities(weekDays, s.buffer, kept).map((w) => [w.from, w]));
+  const capWeeks = capacities.map((c) => weekStart(c.date));
+  const capWeekObjs = capWeeks.map((w) => weeks.get(w)!);
   const weekFor = (date: string) => weeks.get(weekStart(date))!;
   const weeklyRoom = (date: string) => Math.max(0, weekFor(date).limit - weekFor(date).used);
   const assign = (session: Session) => {
@@ -139,6 +149,7 @@ export function generatePlan(
       priority,
     }));
   });
+  const taskByKey = new Map(tasks.map((t) => [`${t.m.id}\u0000${t.round}`, t]));
   const examReviewPriority = (exam: Exam) => {
     const priorities = s.materials
       .filter((m) => m.examId === exam.id)
@@ -148,7 +159,7 @@ export function generatePlan(
   for (const x of kept.filter(
     (x) => x.date >= from && !(x.date === from && x.start < notBefore) && x.kind === 'study',
   )) {
-    const t = tasks.find((t) => t.m.id === x.materialId && t.round === x.round);
+    const t = taskByKey.get(`${x.materialId}\u0000${x.round}`);
     if (t) {
       t.left -= x.count;
       if (t.left < 0)
@@ -174,7 +185,7 @@ export function generatePlan(
     for (const x of kept
       .filter((x) => x.kind === 'study' && x.date === from && x.start < notBefore && x.count > 0)
       .sort((a, b) => a.start - b.start)) {
-      const t = tasks.find((t) => t.m.id === x.materialId && t.round === x.round);
+      const t = taskByKey.get(`${x.materialId}\u0000${x.round}`);
       if (!t) continue;
       const key = JSON.stringify([x.materialId, x.round]);
       const recorded = recordedToday.get(key) ?? 0;
@@ -195,7 +206,7 @@ export function generatePlan(
     d <= deadline(t) &&
     // A report, including an explicit zero, closes this material/round for the reported day.
     // Keep elapsed and fixed sessions above, but redistribute unperformed work from tomorrow.
-    (retention?.allowReportedDay || !(d === from && reported(state, d, t.m.id, t.round)));
+    (retention?.allowReportedDay || !(d === from && reportedOnFrom.has(`${t.m.id}\u0000${t.round}`)));
   for (const x of kept.filter(
     (x) => (x.fixed || retention) && x.date >= from && !(x.date === from && x.start < notBefore),
   )) {
@@ -264,6 +275,9 @@ export function generatePlan(
       row.set(b, (value = workPrecedes({ materialId: a.m.id, round: a.round }, { materialId: b.m.id, round: b.round })));
     return value;
   };
+  const predecessors = new Map(tasks.map((t) => [t, tasks.filter((p) => precedes(p, t))]));
+  const successors = new Map(tasks.map((t) => [t, tasks.filter((other) => precedes(t, other))]));
+  const singletonGroup = new Map(tasks.map((t) => [t, [t]]));
   const taskBounds = new Map(tasks.map((task) => {
     let first = { date: from, time: notBefore }, last = { date: deadline(task), time: 1440 };
     for (const other of tasks) {
@@ -276,7 +290,7 @@ export function generatePlan(
       // A passed slot of today whose work is already recorded holds nothing to order, like a past slot.
       if (retention?.keepTodayBeforeStart && session.date === from && session.start < notBefore &&
         !todayReserve.has(session.id)) continue;
-      const other = tasks.find((t) => t.m.id === session.materialId && t.round === session.round);
+      const other = taskByKey.get(`${session.materialId}\u0000${session.round}`);
       if (!other) continue;
       if (precedes(other, task) && (session.date > first.date ||
         (session.date === first.date && session.end > first.time)))
@@ -298,14 +312,13 @@ export function generatePlan(
   const retainedUnplaced = new Map(tasks.map((t) =>
     [t, (retention?.unplaced?.[JSON.stringify([t.m.id, t.round])] ?? 0) > 0]));
   const canStart = (t: (typeof tasks)[number], date: string, time: number) =>
-    !tasks.some(
+    !predecessors.get(t)!.some(
       (p) =>
-        precedes(p, t) &&
-        (p.left > 0 ||
-          retainedUnplaced.get(p) ||
-          ((latest) => !!latest && (latest.date > date || (latest.date === date && latest.end > time + EPS)))(
-            latestStudy.get(`${p.m.id}\u0000${p.round}`),
-          )),
+        p.left > 0 ||
+        retainedUnplaced.get(p) ||
+        ((latest) => !!latest && (latest.date > date || (latest.date === date && latest.end > time + EPS)))(
+          latestStudy.get(`${p.m.id}\u0000${p.round}`),
+        ),
     );
   // Kept successors are an upper bound for new predecessor work. Do not insert
   // an earlier round after an already reserved later round.
@@ -350,7 +363,7 @@ export function generatePlan(
       t.left > 0 &&
       t.left * t.minutes < minimum - EPS &&
       t.left * t.minutes <= room + EPS &&
-      tasks.some((other) => other.left > 0 && precedes(t, other))
+      successors.get(t)!.some((other) => other.left > 0)
     ) {
       return t.left;
     }
@@ -385,34 +398,82 @@ export function generatePlan(
     if (!byDate) usableCache.set(key, (byDate = new Map()));
     let minutes = byDate.get(c.date);
     if (minutes === undefined) {
-      const intervals = mergeIntervals((freeSlots.get(c.date) ?? []).flatMap(([a, b]) => group.flatMap((task) => {
-        const interval = taskInterval(task, c.date, a, b);
-        return interval ? [interval] : [];
-      })));
-      minutes = intervals.reduce((n, [a, b]) => n + b - a, 0);
+      let sum = 0;
+      for (const [a, b] of freeSlots.get(c.date) ?? []) {
+        let full = false;
+        let partials: Interval[] | null = null;
+        let single: Interval | null = null;
+        for (const task of group) {
+          const interval = taskInterval(task, c.date, a, b);
+          if (!interval) continue;
+          if (interval[0] <= a && interval[1] >= b) {
+            sum += b - a;
+            full = true;
+            break;
+          }
+          if (!single) {
+            single = interval;
+          } else {
+            if (!partials) partials = [single];
+            partials.push(interval);
+          }
+        }
+        if (!full) {
+          if (partials) {
+            for (const [ia, ib] of mergeIntervals(partials)) sum += ib - ia;
+          } else if (single) {
+            sum += single[1] - single[0];
+          }
+        }
+      }
+      minutes = sum;
       byDate.set(c.date, minutes);
     }
     return minutes;
   };
+  const usableArrays = new Map<string, number[]>();
+  const usableByIndex = (group: typeof tasks) => {
+    const key = groupKey(group);
+    let arr = usableArrays.get(key);
+    if (!arr) {
+      arr = capacities.map((c) => usable(group, c));
+      usableArrays.set(key, arr);
+    }
+    return arr;
+  };
   // Usable minutes of each placement week for a group, summed in date order like opportunity().
-  const weekUsable = new Map<string, { week: string; dates: string[]; minutes: number[]; total: number }[]>();
+  const weekUsable = new Map<
+    string,
+    {
+      week: string;
+      weekObj: NonNullable<ReturnType<typeof weeks.get>>;
+      dates: string[];
+      minutes: number[];
+      total: number;
+    }[]
+  >();
   const weeksOf = (group: typeof tasks) => {
     const key = groupKey(group);
-    let weeks = weekUsable.get(key);
-    if (!weeks) {
-      weeks = [];
-      for (const c of capacities) {
-        const week = weekStart(c.date);
-        let last = weeks.at(-1);
-        if (last?.week !== week) weeks.push((last = { week, dates: [], minutes: [], total: 0 }));
+    let entryWeeks = weekUsable.get(key);
+    if (!entryWeeks) {
+      entryWeeks = [];
+      for (let i = 0; i < capacities.length; i++) {
+        const c = capacities[i];
+        const week = capWeeks[i];
+        let last = entryWeeks.at(-1);
+        if (last?.week !== week) {
+          entryWeeks.push(
+            (last = { week, weekObj: capWeekObjs[i], dates: [], minutes: [], total: 0 }),
+          );
+        }
         const minutes = usable(group, c);
         last.dates.push(c.date);
         last.minutes.push(minutes);
         last.total += minutes;
       }
-      weekUsable.set(key, weeks);
+      weekUsable.set(key, entryWeeks);
     }
-    return weeks;
+    return entryWeeks;
   };
   /**
    * Physical opportunity from `date` (inclusive) to the last placement day, limited by each
@@ -420,7 +481,10 @@ export function generatePlan(
    */
   const opportunityFrom = (group: typeof tasks, date: string, strict = false) => {
     let n = 0;
-    for (const w of weeksOf(group)) {
+    const allWeeks = weeksOf(group);
+    const startIndex = weekIndexByWeek.get(weekStart(date)) ?? 0;
+    for (let idx = startIndex; idx < allWeeks.length; idx++) {
+      const w = allWeeks[idx];
       const last = w.dates[w.dates.length - 1];
       if (last < date || (strict && last === date)) continue;
       let minutes = w.total;
@@ -429,7 +493,7 @@ export function generatePlan(
         for (let i = 0; i < w.dates.length; i++)
           if (strict ? w.dates[i] > date : w.dates[i] >= date) minutes += w.minutes[i];
       }
-      n += Math.min(minutes, weeklyRoom(w.week));
+      n += Math.min(minutes, Math.max(0, w.weekObj.limit - w.weekObj.used));
     }
     return n;
   };
@@ -491,25 +555,35 @@ export function generatePlan(
     // removing any physical slots. Carry whole-unit/minimum-session rounding
     // forward instead of filling the start of the week with preferred blocks.
     const open = tasks.filter((t) => t.left > 0);
-    const futureCaps = capacities.slice(capIndex);
+    const openUsable = usableByIndex(open);
     const weekFree = new Map<string, number>();
-    for (const c of futureCaps) {
-      const week = weekStart(c.date);
-      weekFree.set(week, (weekFree.get(week) ?? 0) + usable(open, c));
+    for (let i = capIndex; i < capacities.length; i++) {
+      const week = capWeeks[i];
+      weekFree.set(week, (weekFree.get(week) ?? 0) + openUsable[i]);
     }
-    const weight = (c: Capacity) =>
-      Math.min(1, weeklyRoom(c.date) / Math.max(1, weekFree.get(weekStart(c.date)) ?? 0));
     // Weekly room does not change while today's shares are computed.
-    const weights = futureCaps.map(weight);
+    const weights = new Array<number>(capacities.length - capIndex);
+    for (let i = capIndex; i < capacities.length; i++) {
+      const wObj = capWeekObjs[i];
+      weights[i - capIndex] = Math.min(
+        1,
+        Math.max(0, wObj.limit - wObj.used) / Math.max(1, weekFree.get(capWeeks[i]) ?? 0),
+      );
+    }
+    const todayWeight = weights[0] ?? Math.min(1, weeklyRoom(cap.date));
     const shares = [...bucketTasks].map(([id, all]) => {
       const group = all.filter((t) => t.left > 0);
       const need = group.reduce((n, t) => n + t.left * t.minutes, 0);
-      const today = usable(group, cap);
-      const future = futureCaps.reduce((n, c, i) => n + usable(group, c) * weights[i], 0);
+      const groupUsable = usableByIndex(group);
+      const today = groupUsable[capIndex];
+      let future = 0;
+      for (let i = capIndex; i < capacities.length; i++) {
+        future += groupUsable[i] * weights[i - capIndex];
+      }
       const carry = Math.min(need, quotaCarry.get(id) ?? 0);
       const share =
         today > 0
-          ? Math.max(0, carry + ((need - carry) * today * weight(cap)) / Math.max(EPS, future))
+          ? Math.max(0, carry + ((need - carry) * today * todayWeight) / Math.max(EPS, future))
           : 0;
       // Work whose deadline cannot be met using later slots may exceed its
       // fair share today. Overloaded tasks do not claim impossible demand.
@@ -517,7 +591,7 @@ export function generatePlan(
         opportunityFrom(group, cap.date, true));
       return { id, need, share, urgent };
     });
-    const target = usable(open, cap) * weight(cap);
+    const target = openUsable[capIndex] * todayWeight;
     const urgentTotal = shares.reduce((n, x) => n + x.urgent, 0);
     // Deadline-critical work comes first. The rest of the day goes to groups by the active
     // material's priority: a higher-priority item takes its whole even share before a lower one gets the remainder.
@@ -558,66 +632,86 @@ export function generatePlan(
     const todayMinutes = new Map<string, number>();
     for (const x of sessionsOn(cap.date))
       if (x.kind === 'study') todayMinutes.set(x.materialId, (todayMinutes.get(x.materialId) ?? 0) + x.end - x.start);
-    const taskQuotaFor = (t: (typeof tasks)[number], cursor: number) => {
+    type PeerContext =
+      | { kind: 'bucket' }
+      | { kind: 'defer' }
+      | { kind: 'split'; idealByTask: Map<(typeof tasks)[number], number> };
+    const taskQuotaFor = (
+      t: (typeof tasks)[number],
+      cursor: number,
+      peerCache: Map<string, PeerContext>,
+    ) => {
       const bKey = bucketKey(t);
       const bucketRem = Math.max(0, (quota.get(bKey) || 0) - (used.get(bKey) || 0));
       if (allocation !== 'balanced' || !termEnabled) return bucketRem;
-      const bucketAll = bucketTasks.get(bKey)!;
-      const activePeers = bucketAll.filter(
-        (c) =>
-          c.left > 0 &&
-          eligible(c, cap.date) &&
-          canStart(c, cap.date, cursor) &&
-          c.priority === t.priority,
-      );
-      if (activePeers.length < 2) return bucketRem;
-      const totalBucketQuota = quota.get(bKey) || 0;
-      const minFor = (c: (typeof tasks)[number]) =>
-        Math.ceil((policy.minimum - EPS) / c.minutes) * c.minutes;
-      const sumMin = activePeers.reduce((sum, c) => sum + minFor(c), 0);
-      const inTermTasks = bucketAll.filter(
-        (c) => c.left > 0 && eligible(c, cap.date) && c.priority === t.priority && inTerms(c.m),
-      );
-      const inTermMatIds = new Set(inTermTasks.map((c) => c.m.id));
-      const termChainNeed =
-        inTermTasks.reduce((sum, c) => sum + c.left * c.minutes, 0) +
-        [...inTermMatIds].reduce((sum, id) => sum + (todayMinutes.get(id) ?? 0), 0);
-      const activeInTermOwnNeed = activePeers
-        .filter((c) => inTerms(c.m))
-        .reduce((sum, c) => sum + c.left * c.minutes + (todayMinutes.get(c.m.id) ?? 0), 0);
-      const peerWeight = (c: (typeof tasks)[number]) => {
-        if (inTerms(c.m) && activeInTermOwnNeed > EPS) {
-          return (
-            (c.left * c.minutes + (todayMinutes.get(c.m.id) ?? 0)) *
-            (termChainNeed / activeInTermOwnNeed)
-          );
+      const cacheKey = `${bKey}\u0000${t.priority}`;
+      let ctx = peerCache.get(cacheKey);
+      if (!ctx) {
+        const bucketAll = bucketTasks.get(bKey)!;
+        const activePeers: typeof tasks = [];
+        const inTermTasks: typeof tasks = [];
+        const ownRemByMat = new Map<string, number>();
+        for (const c of bucketAll) {
+          if (c.left <= 0 || !eligible(c, cap.date) || c.priority !== t.priority) continue;
+          const workMin = c.left * c.minutes;
+          ownRemByMat.set(c.m.id, (ownRemByMat.get(c.m.id) ?? 0) + workMin);
+          if (inTerms(c.m)) inTermTasks.push(c);
+          if (canStart(c, cap.date, cursor)) activePeers.push(c);
         }
-        return (
-          bucketAll
-            .filter(
-              (x) =>
-                x.m.id === c.m.id &&
-                x.left > 0 &&
-                eligible(x, cap.date) &&
-                x.priority === t.priority,
-            )
-            .reduce((sum, x) => sum + x.left * x.minutes, 0) + (todayMinutes.get(c.m.id) ?? 0)
-        );
-      };
-      const totalWeight = activePeers.reduce((sum, c) => sum + peerWeight(c), 0);
-      const idealFor = (c: (typeof tasks)[number]) =>
-        totalBucketQuota * (peerWeight(c) / Math.max(EPS, totalWeight));
-      const wanted = Math.min(bucketRem, Math.max(0, idealFor(t) - (todayMinutes.get(t.m.id) ?? 0)));
-      const minT = minFor(t);
-      if (wanted + EPS >= minT) return wanted;
-      if (
-        (bucketUrgent.get(bKey) ?? 0) <= EPS &&
-        activePeers.every((c) => idealFor(c) + EPS < minFor(c)) &&
-        usable(activePeers, cap) + EPS >= sumMin &&
-        opportunityFrom(activePeers, cap.date, true) > totalWeight
-      ) {
-        return 0;
+        if (activePeers.length < 2) {
+          ctx = { kind: 'bucket' };
+        } else {
+          const totalBucketQuota = quota.get(bKey) || 0;
+          const minFor = (c: (typeof tasks)[number]) =>
+            Math.ceil((policy.minimum - EPS) / c.minutes) * c.minutes;
+          let sumMin = 0;
+          const inTermMatIds = new Set(inTermTasks.map((c) => c.m.id));
+          let termChainNeed = inTermTasks.reduce((sum, c) => sum + c.left * c.minutes, 0);
+          for (const id of inTermMatIds) termChainNeed += todayMinutes.get(id) ?? 0;
+          const activeInTermOwnNeed = activePeers
+            .filter((c) => inTerms(c.m))
+            .reduce((sum, c) => sum + c.left * c.minutes + (todayMinutes.get(c.m.id) ?? 0), 0);
+          const weights = new Map<(typeof tasks)[number], number>();
+          let totalWeight = 0;
+          for (const c of activePeers) {
+            sumMin += minFor(c);
+            const w =
+              inTerms(c.m) && activeInTermOwnNeed > EPS
+                ? (c.left * c.minutes + (todayMinutes.get(c.m.id) ?? 0)) *
+                  (termChainNeed / activeInTermOwnNeed)
+                : (ownRemByMat.get(c.m.id) ?? 0) + (todayMinutes.get(c.m.id) ?? 0);
+            weights.set(c, w);
+            totalWeight += w;
+          }
+          const idealByTask = new Map<(typeof tasks)[number], number>();
+          const denom = Math.max(EPS, totalWeight);
+          let allBelowMin = true;
+          for (const c of activePeers) {
+            const ideal = totalBucketQuota * ((weights.get(c) ?? 0) / denom);
+            idealByTask.set(c, ideal);
+            if (ideal + EPS >= minFor(c)) allBelowMin = false;
+          }
+          if (
+            allBelowMin &&
+            (bucketUrgent.get(bKey) ?? 0) <= EPS &&
+            usable(activePeers, cap) + EPS >= sumMin &&
+            opportunityFrom(activePeers, cap.date, true) > totalWeight
+          ) {
+            ctx = { kind: 'defer' };
+          } else {
+            ctx = { kind: 'split', idealByTask };
+          }
+        }
+        peerCache.set(cacheKey, ctx);
       }
+      if (ctx.kind === 'bucket') return bucketRem;
+      if (ctx.kind === 'defer') return 0;
+      const wanted = Math.min(
+        bucketRem,
+        Math.max(0, (ctx.idealByTask.get(t) ?? 0) - (todayMinutes.get(t.m.id) ?? 0)),
+      );
+      const minT = Math.ceil((policy.minimum - EPS) / t.minutes) * t.minutes;
+      if (wanted + EPS >= minT) return wanted;
       return Math.min(bucketRem, Math.max(wanted, minT));
     };
     const behind = (a: (typeof tasks)[number], b: (typeof tasks)[number]) => {
@@ -630,35 +724,48 @@ export function generatePlan(
     for (const [start, end] of slots) {
       let cursor = start;
       while (cursor < end - EPS) {
-        const candidates = tasks.filter(
-          (t) =>
-            t.left > 0 &&
-            eligible(t, cap.date) &&
-            normalCount(
-              t,
-              availableRoom(t, cap.date, cursor, end),
-              taskQuotaFor(t, cursor),
-              cap,
-              cursor,
-            ) > 0 &&
-            (used.get(bucketKey(t)) || 0) < (quota.get(bucketKey(t)) || 0) - EPS &&
-            canStart(t, cap.date, cursor),
-        );
-        // Each candidate's pressure is fixed during one sort; compute it once.
-        const pressures = new Map(candidates.map((t) =>
-          [t, (t.left * t.minutes) / Math.max(1, opportunityFrom([t], cap.date))]));
-        candidates.sort((a, b) => {
-          const pressure = (t: typeof a) => pressures.get(t)!;
-          return (
-            pressure(b) * (1 + b.priority * 0.15) -
-              pressure(a) * (1 + a.priority * 0.15) ||
-            deadline(a).localeCompare(deadline(b)) ||
-            a.m.order - b.m.order
-          );
+        const peerCache = new Map<string, PeerContext>();
+        const candidates = tasks.filter((t) => {
+          if (
+            t.left <= 0 ||
+            (used.get(bucketKey(t)) || 0) >= (quota.get(bucketKey(t)) || 0) - EPS ||
+            !eligible(t, cap.date)
+          )
+            return false;
+          const room = availableRoom(t, cap.date, cursor, end);
+          if (room + EPS < t.minutes || !canStart(t, cap.date, cursor)) return false;
+          return normalCount(t, room, taskQuotaFor(t, cursor, peerCache), cap, cursor) > 0;
         });
-        const head = candidates[0];
-        if (!head) break;
-        const sameBucket = candidates.filter((candidate) => bucketKey(candidate) === bucketKey(head));
+        if (!candidates.length) break;
+        const firstBucket = bucketKey(candidates[0]);
+        let sameBucket: typeof candidates;
+        if (
+          candidates.length === 1 ||
+          (candidates.every((c) => bucketKey(c) === firstBucket) &&
+            new Set(candidates.map((c) => c.m.order)).size === candidates.length)
+        ) {
+          sameBucket = candidates;
+        } else {
+          // Each candidate's pressure is fixed during one sort; compute it once.
+          const pressures = new Map(
+            candidates.map((t) => [
+              t,
+              (t.left * t.minutes) /
+                Math.max(1, opportunityFrom(singletonGroup.get(t)!, cap.date)),
+            ]),
+          );
+          candidates.sort((a, b) => {
+            const pressure = (t: typeof a) => pressures.get(t)!;
+            return (
+              pressure(b) * (1 + b.priority * 0.15) -
+                pressure(a) * (1 + a.priority * 0.15) ||
+              deadline(a).localeCompare(deadline(b)) ||
+              a.m.order - b.m.order
+            );
+          });
+          const head = candidates[0];
+          sameBucket = candidates.filter((candidate) => bucketKey(candidate) === bucketKey(head));
+        }
         const topPriority = sameBucket.reduce((max, candidate) => Math.max(max, candidate.priority), 0);
         const t = sameBucket
           .filter((candidate) => candidate.priority === topPriority)
@@ -666,7 +773,7 @@ export function generatePlan(
         const count = normalCount(
           t,
           availableRoom(t, cap.date, cursor, end),
-          taskQuotaFor(t, cursor),
+          taskQuotaFor(t, cursor, peerCache),
           cap,
           cursor,
         );
@@ -812,8 +919,8 @@ export function generatePlan(
           x.round === donor.round &&
           Math.abs(x.end - donor.start) < EPS &&
           donor.end - x.start >= policy.minimum - EPS &&
-          capacities
-            .find((c) => c.date === donor.date)
+          capByDate
+            .get(donor.date)
             ?.slots.some(([lo, hi]) => x.start >= lo - EPS && donor.end <= hi + EPS),
       )
     )
@@ -841,7 +948,7 @@ export function generatePlan(
         { date: donor.date, start: donor.start, end: donor.start + combined },
         { date: donor.date, start: donor.end - combined, end: donor.end },
       ];
-      const task = tasks.find((t) => t.m.id === target.materialId && t.round === target.round)!;
+      const task = taskByKey.get(`${target.materialId}\u0000${target.round}`)!;
       const fit = options.find(
         ({ date, start: a, end: b }) =>
           weekFor(date).used -
@@ -849,8 +956,8 @@ export function generatePlan(
             (startOfWeek(donor.date) === startOfWeek(date) ? length : 0) +
             combined <=
             weekFor(date).limit + EPS &&
-          capacities
-            .find((c) => c.date === date)
+          capByDate
+            .get(date)
             ?.slots.some(([lo, hi]) => a >= lo - EPS && b <= hi + EPS) &&
           !(date === from && a < notBefore) &&
           !sessions.some(
@@ -863,7 +970,7 @@ export function generatePlan(
           ) &&
           !sessions.some((x) => {
             if (x.kind !== 'study' || x.id === target.id || x.id === donor.id) return false;
-            const other = tasks.find((t) => t.m.id === x.materialId && t.round === x.round);
+            const other = taskByKey.get(`${x.materialId}\u0000${x.round}`);
             return (
               other &&
               ((precedes(other, task) && (x.date > date || (x.date === date && x.end > a + EPS))) ||
@@ -907,8 +1014,8 @@ export function generatePlan(
       a.round === b.round &&
       a.examId === b.examId &&
       Math.abs(a.end - b.start) < EPS &&
-      capacities
-        .find((c) => c.date === a.date)
+      capByDate
+        .get(a.date)
         ?.slots.some(([lo, hi]) => a.start >= lo - EPS && b.end <= hi + EPS)
     ) {
       if (retention && keptIds.has(b.id)) a.id = b.id;

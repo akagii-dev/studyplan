@@ -73,8 +73,7 @@ test('部分実績から追加・超過・訂正・取消まで、数量と変�
     await row.getByRole('textbox').press('Enter');
     await expect(row).toContainText(total > 6 ? `追加${total-6}問` : total === 6 ? '完了' : `あと${6-total}問`);
     await expect(result.locator(':scope > p').first()).toHaveText(additional + '問を記録しました。');
-    if (total <= 6) await expect(result.locator('details')).toHaveCount(0);
-    else await expect(result.locator('summary')).toHaveText('予定の変更を見る');
+    await expect(result.locator('details')).toHaveCount(0);
     const stored = await read();
     const active = activePlanWork(stored, adjustmentContext.date).filter(
       (s) => s.materialId === 'book' && s.round === 0,
@@ -87,14 +86,7 @@ test('部分実績から追加・超過・訂正・取消まで、数量と変�
     ).toBe(future);
     expect(stored.plan!.shortfalls).toEqual([]);
   }
-  await result.locator('summary').focus();
-  await page.keyboard.press('Enter');
-  // Beyond today's plan, the same material's remainder is pulled forward; other work stays.
-  // One line per material round: a single day keeps 6 → n, several days show the totals.
-  await expect(result).toContainText(/6 → \d+問|計 \d+ → \d+問/);
-  await expect(result).not.toContainText('時間 ');
-  await expect(result).not.toContainText('別問題集');
-  await expect(result).toContainText('続きの予定を前倒ししました');
+  await expect(result).not.toContainText('予定の変更を見る');
   expect(
     (
       await new AxeBuilder({ page })

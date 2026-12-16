@@ -85,15 +85,51 @@ test('配分・組み替えで同時並行数・ドラッグ並び替え・常�
   const gear = page.getByRole('button', { name: '配分の設定', exact: true });
   await gear.click();
   await page.getByLabel('進め方', { exact: true }).selectOption('2');
+  const settingsDialog = page.getByRole('dialog', { name: '配分の設定' });
+  await expect(settingsDialog).toContainText('上から2科目ずつ同時に進めます（ターム1完了後にターム2へ）。');
+  await expect(settingsDialog).toContainText('行の「常に並行」をオンにした教材は');
   await page.keyboard.press('Escape');
   await expect(gear).toBeFocused();
 
-  // Drag 'partial' (visible in both wide and narrow viewports) onto top edge of first item
+  await expect(listSection).toContainText('上から2科目ずつ同時に進めます');
+  await expect(listSection.locator('li[data-material-id="missing"]')).toContainText('ターム1');
+  await expect(listSection.locator('li[data-material-id="partial"]')).toContainText('ターム2');
+
+  // Pointer drag 'partial' (visible in both wide and narrow viewports) upward onto top edge of first item
   await listSection
     .locator('li[data-material-id="partial"]')
     .dragTo(listSection.locator('li[data-material-id]').first(), {
       sourcePosition: { x: 24, y: 20 },
       targetPosition: { x: 24, y: 6 },
+    });
+  await expect
+    .poll(() =>
+      listSection
+        .locator('li[data-material-id]')
+        .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.materialId)[0]),
+    )
+    .toBe('partial');
+  await expect(listSection.locator('li[data-material-id="partial"]')).toContainText('ターム1');
+
+  // Pointer drag 'partial' downward past 'zero', then drag it back to top
+  await listSection
+    .locator('li[data-material-id="partial"]')
+    .dragTo(listSection.locator('li[data-material-id="complete"]'), {
+      sourcePosition: { x: 24, y: 20 },
+      targetPosition: { x: 24, y: 6 },
+    });
+  await expect
+    .poll(() =>
+      listSection
+        .locator('li[data-material-id]')
+        .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.materialId).slice(0, 3)),
+    )
+    .toEqual(['missing', 'zero', 'partial']);
+  await listSection
+    .locator('li[data-material-id="partial"]')
+    .dragTo(listSection.locator('li[data-material-id]').first(), {
+      sourcePosition: { x: 80, y: 20 },
+      targetPosition: { x: 80, y: 6 },
     });
   await expect
     .poll(() =>
@@ -118,7 +154,12 @@ test('配分・組み替えで同時並行数・ドラッグ並び替え・常�
     .locator('li[data-material-id="zero"]')
     .getByLabel('常に並行', { exact: true })
     .check();
+  await expect(listSection.locator('li[data-material-id="zero"]')).toContainText('毎日並行');
+  await expect(listSection.locator('li[data-material-id="missing"]')).toContainText('ターム1');
+  await expect(listSection.locator('li[data-material-id="complete"]')).toContainText('ターム2');
   await expect(preview).toContainText('ゼロの教材');
+  await expect(preview).toContainText('毎日並行');
+  await expect(preview).toContainText('ターム1');
   await expect(preview).toContainText('一部の教材');
   await expect(preview).toContainText('平均 ');
   await expect(preview).toContainText('全体の1日平均');

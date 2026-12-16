@@ -476,7 +476,7 @@ export function TodaySchedulePage({
       {
         successMessage: (res) =>
           res.offsetTotalCount > 0
-            ? `予定外の学習を追加しました（他教材 ${summaryLabel || `${res.offsetTotalCount}件`} を相殺し明日以降へ繰越）`
+            ? `予定外の学習を追加しました（${summaryLabel || `${res.offsetTotalCount}件`}を相殺し明日以降へ繰越）`
             : '予定外の学習を追加しました',
       },
     );

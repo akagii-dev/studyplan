@@ -218,6 +218,72 @@ export function setMaterialOutsideTerms(
   };
 }
 
+export type MaterialTermRole =
+  | { kind: 'none' }
+  | { kind: 'all-parallel' }
+  | { kind: 'always-parallel' }
+  | { kind: 'term'; termNumber: number; termCount: number };
+
+/** Resolves each material's effective term / parallel badge within one target-date section. */
+export function sectionMaterialRoles(
+  section: TargetSection,
+  settings: Settings,
+): Map<string, MaterialTermRole> {
+  const roles = new Map<string, MaterialTermRole>();
+  const limit = parallelMaterialLimit(settings);
+  if (limit === undefined) {
+    for (const m of section.materials) roles.set(m.id, { kind: 'none' });
+    return roles;
+  }
+  if (limit >= section.materials.length) {
+    for (const m of section.materials) roles.set(m.id, { kind: 'all-parallel' });
+    return roles;
+  }
+  const inTerm = section.materials.filter((m) => !m.outsideTerms);
+  const termCount = Math.ceil(inTerm.length / limit);
+  let inTermIndex = 0;
+  for (const m of section.materials) {
+    if (m.outsideTerms) {
+      roles.set(m.id, { kind: 'always-parallel' });
+    } else {
+      roles.set(m.id, {
+        kind: 'term',
+        termNumber: Math.floor(inTermIndex / limit) + 1,
+        termCount,
+      });
+      inTermIndex++;
+    }
+  }
+  return roles;
+}
+
+/** Concise Japanese explanation of the active parallel/sequential allocation mode. */
+export function parallelModeSummary(settings: Settings): string {
+  const limit = parallelMaterialLimit(settings);
+  if (limit === undefined) {
+    return '試験ごとの標準順で進めます。「配分の設定」から並行する科目数を選べます。';
+  }
+  const maxSize = Math.max(0, ...targetSections(settings).map((s) => s.materials.length));
+  if (limit >= maxSize) {
+    return 'すべての教材を最初から並行して毎日配分します。上の教材ほど先に枠へ入ります。';
+  }
+  if (limit === 1) {
+    return '上から1科目ずつ進めます（ターム1完了後にターム2へ）。';
+  }
+  return `上から${limit}科目ずつ同時に進めます（ターム1完了後にターム2へ）。`;
+}
+
+/** True when any sectioned term group contains a material with 2+ rounds. */
+export function hasMultiRoundInTerms(settings: Settings): boolean {
+  const limit = parallelMaterialLimit(settings);
+  if (limit === undefined) return false;
+  return targetSections(settings).some(
+    (section) =>
+      limit < section.materials.length &&
+      section.materials.some((m) => !m.outsideTerms && m.rounds.length > 1),
+  );
+}
+
 function summarizeStudySessions(studySessions: Session[]) {
   let count = 0;
   let minutes = 0;

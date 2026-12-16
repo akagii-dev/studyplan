@@ -11,9 +11,12 @@ import { approve, generatePlan, proposeSettings, undoPlan } from '../src/domain/
 import { examDeletionBlocker, settingChanges, validateRevisedSettings } from '../src/domain/revision';
 import {
   activeParallelChoice,
+  hasMultiRoundInTerms,
   moveMaterialInSection,
   parallelCountOptions,
+  parallelModeSummary,
   reorderMaterialInSection,
+  sectionMaterialRoles,
   setMaterialOutsideTerms,
   setParallelChoice,
   simulateArrangement,
@@ -420,6 +423,131 @@ describe('配分・組み替えのバグ再現とドメインロジック', () =
     for (const item of all.materialAverages) {
       expect(item.firstDate).toBe('2026-12-05');
       expect(item.studyDays).toBeGreaterThanOrEqual(15);
+    }
+  });
+
+  it('sectionMaterialRoles・parallelModeSummary・hasMultiRoundInTermsは並行数と常に並行の役割を正確に返す', () => {
+    const s = makeFixture();
+    s.settings.materials = [
+      { id: 'a', examId: 'e1', name: 'A', total: 10, order: 1, rounds: [{ completed: 0, minutes: 20 }, { completed: 0, minutes: 20 }] },
+      { id: 'b', examId: 'e1', name: 'B', total: 10, order: 2, rounds: [{ completed: 0, minutes: 20 }] },
+      { id: 'c', examId: 'e1', name: 'C', total: 10, order: 3, rounds: [{ completed: 0, minutes: 20 }] },
+      { id: 'd', examId: 'e1', name: 'D', total: 10, order: 4, rounds: [{ completed: 0, minutes: 20 }] },
+    ];
+
+    const secUnset = targetSections(s.settings)[0];
+    expect([...sectionMaterialRoles(secUnset, s.settings).values()]).toEqual([
+      { kind: 'none' },
+      { kind: 'none' },
+      { kind: 'none' },
+      { kind: 'none' },
+    ]);
+    expect(parallelModeSummary(s.settings)).toContain('試験ごとの標準順');
+    expect(hasMultiRoundInTerms(s.settings)).toBe(false);
+
+    const p1 = setParallelChoice(s.settings, '1');
+    expect([...sectionMaterialRoles(targetSections(p1)[0], p1).values()]).toEqual([
+      { kind: 'term', termNumber: 1, termCount: 4 },
+      { kind: 'term', termNumber: 2, termCount: 4 },
+      { kind: 'term', termNumber: 3, termCount: 4 },
+      { kind: 'term', termNumber: 4, termCount: 4 },
+    ]);
+    expect(parallelModeSummary(p1)).toContain('上から1科目ずつ');
+    expect(hasMultiRoundInTerms(p1)).toBe(true);
+
+    const p2 = setParallelChoice(s.settings, '2');
+    expect([...sectionMaterialRoles(targetSections(p2)[0], p2).values()]).toEqual([
+      { kind: 'term', termNumber: 1, termCount: 2 },
+      { kind: 'term', termNumber: 1, termCount: 2 },
+      { kind: 'term', termNumber: 2, termCount: 2 },
+      { kind: 'term', termNumber: 2, termCount: 2 },
+    ]);
+    expect(parallelModeSummary(p2)).toContain('上から2科目ずつ');
+    expect(hasMultiRoundInTerms(p2)).toBe(true);
+
+    // outsideTerms removes 'a' from terms and promotes 'b' and 'c' into Term 1
+    const p2Outside = setMaterialOutsideTerms(p2, 'a', true);
+    expect([...sectionMaterialRoles(targetSections(p2Outside)[0], p2Outside).values()]).toEqual([
+      { kind: 'always-parallel' },
+      { kind: 'term', termNumber: 1, termCount: 2 },
+      { kind: 'term', termNumber: 1, termCount: 2 },
+      { kind: 'term', termNumber: 2, termCount: 2 },
+    ]);
+    expect(hasMultiRoundInTerms(p2Outside)).toBe(false);
+
+    const p3 = setParallelChoice(s.settings, '3');
+    expect([...sectionMaterialRoles(targetSections(p3)[0], p3).values()]).toEqual([
+      { kind: 'term', termNumber: 1, termCount: 2 },
+      { kind: 'term', termNumber: 1, termCount: 2 },
+      { kind: 'term', termNumber: 1, termCount: 2 },
+      { kind: 'term', termNumber: 2, termCount: 2 },
+    ]);
+
+    const pAll = setParallelChoice(s.settings, 'all');
+    expect([...sectionMaterialRoles(targetSections(pAll)[0], pAll).values()]).toEqual([
+      { kind: 'all-parallel' },
+      { kind: 'all-parallel' },
+      { kind: 'all-parallel' },
+      { kind: 'all-parallel' },
+    ]);
+    expect(parallelModeSummary(pAll)).toContain('すべての教材を最初から並行');
+    expect(hasMultiRoundInTerms(pAll)).toBe(false);
+  });
+
+  it('多科目・複数周回の長期計画でも1科目ずつ〜すべて並行のsimulateArrangementが未配置なく高速に完了する', () => {
+    const s = initialState();
+    s.settings.exams = [
+      {
+        id: 'e1',
+        name: '司法試験',
+        start: baseDate,
+        target: addDays(baseDate, 210),
+        priority: 2,
+        color: '#287569',
+        reviewDays: 14,
+      },
+    ];
+    s.settings.materials = Array.from({ length: 8 }, (_, i) => ({
+      id: `m${i}`,
+      examId: 'e1',
+      name: `科目${i + 1}`,
+      total: 100,
+      order: i + 1,
+      rounds: [
+        { completed: 0, minutes: 20 },
+        { completed: 0, minutes: 15 },
+        { completed: 0, minutes: 10 },
+      ],
+    }));
+    s.settings.windows = [
+      {
+        id: 'study',
+        name: '学習',
+        kind: 'study',
+        from: baseDate,
+        to: addDays(baseDate, 220),
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+        start: 540,
+        end: 900,
+      },
+    ];
+    s.plan = generatePlan(s, baseDate);
+    const ctx: PlanningContext = {
+      date: baseDate,
+      minute: 540,
+      timestamp: `${baseDate}T09:00:00.000Z`,
+      idPrefix: 'perf',
+    };
+
+    for (const choice of ['1', '2', '3', 'all'] as const) {
+      const candidate = setParallelChoice(s.settings, choice);
+      const t0 = performance.now();
+      const sim = simulateArrangement(s, candidate, ctx);
+      const elapsed = performance.now() - t0;
+      expect(sim.ok).toBe(true);
+      expect(sim.shortfalls).toEqual([]);
+      expect(sim.plan!.sessions.length).toBeGreaterThan(0);
+      expect(elapsed).toBeLessThan(500);
     }
   });
 });

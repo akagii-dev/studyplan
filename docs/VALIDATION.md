@@ -16,6 +16,14 @@
 
 ## 各版の記録
 
+### v2.16.1（2026-12-16）
+
+- 「配分・組み替え」（`ScheduleOrganizer`）の HTML5 ネイティブ D&D をポインターイベント方式へ置き換え、`src-tauri/tauri.conf.json` へ `"dragDropEnabled": false` を追加して Windows デスクトップ版 WebView2 のドロップ干渉を解消。
+- `generatePlan()`（`src/domain/planner/generate.ts`）の出力を変えずに事前索引・キャッシュ・単一バケットソート省略で高速化し、`ScheduleOrganizer` の試算を描画後非同期化（`計算中…` 表示）して科目並行選択時の引っかかりを解消。あわせて `sectionMaterialRoles()`・`parallelModeSummary()`・`hasMultiRoundInTerms()`（`src/domain/scheduleOrganizer.ts`）を追加し、一覧・右プレビューの役割バッジ（`ターム1`／`ターム2`…／`毎日並行`／`全並行`）とルール説明を表示。
+- 通常調整成功時の「予定の変更を見る」開示を廃止し（確認が必要な未配置・競合・失敗時の開示は維持）、予定外学習の一部相殺通知・確認欄で対象教材名（同教材複数周回時は周回付き）を明示（`src/fresh/TodayWorkspace.tsx`・`src/fresh/HistoryWorkspace.tsx`・`src/components/Progress.tsx`・`src/components/ProgressReceiptView.tsx`・`src/domain/todayScheduleEdit.ts`・`src/fresh/TodaySchedulePage.tsx`）。
+- `pnpm lan:assets` 成功、`cargo test` 成功（55件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）、`pnpm verify` 成功（`eslint . --max-warnings 0`・`tsc --noEmit`・`vitest run` 43ファイル・498件・`vite build`）、`pnpm verify:ui` 成功（Chromium 96件、ポインター D&D・役割バッジ・相殺教材名明示・Axe WCAG 2.2 AA 検査含む）、`pnpm demo:smoke` 成功。
+- 未実施：Windows/Tauri ネイティブ WebView2 E2E（`pnpm test:ui`）、配布インストーラー（`StudyPlan-2.16.1-setup.exe`）の隔離アカウントでの起動・インストール試験、iPhone 実機の LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.16.0（2026-12-16）
 
 - 「今日のスケジュール」の単一ブロック D&D の既定動作を順々スワップ化（上下双方で他予定を押し下げず順序入替・空き枠単独移動・`workPrecedence` 尊重）し、ドラッグ中のライブスワップ滞留ディレイ・非ドラッグ要素の順次 CSS トランジションディレイ・ドロップ先アウトラインを追加。さらに `Ctrl`+クリックによる複数選択と一括ドラッグ／インスペクタ／矢印キーでのまとめて移動を実装（`src/domain/todayScheduleEdit.ts`・`src/fresh/DuskTimeline.tsx`・`src/fresh/TodaySchedulePage.tsx`・単体テスト `tests/todayScheduleEdit.test.ts`・Web 契約 E2E `tests/web/now-schedule.spec.ts`）。

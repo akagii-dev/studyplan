@@ -605,7 +605,8 @@ test('予定外の学習の記録と予定追加の双方で他教材を一部�
   await expect(form).toContainText('今日 10→7問（3問を明日以降へ繰越）');
   await form.getByRole('button', { name: '記録する', exact: true }).click();
 
-  await expect(page.locator('.daily-record-saved')).toContainText('3問を記録しました（他教材 3問 を一部相殺し明日以降へ繰越）');
+  await expect(page.locator('.daily-record-saved')).toContainText('3問を記録しました（民法 3問を一部相殺し明日以降へ繰越）');
+  await expect(page.locator('.daily-record-saved details')).toHaveCount(0);
   await expect(page.locator('.daily-record-row').filter({ hasText: '民法' })).toContainText('あと7問');
   await expect(
     page.locator('.dashboard-timeline').getByRole('button', { name: /民法 09:00–09:21/ }),
@@ -655,6 +656,9 @@ test('予定外の学習の記録と予定追加の双方で他教材を一部�
     /09:00–09:12/,
   );
   await expect(scheduleTimeline.getByRole('button', { name: /判例百選 10:00–10:10/ })).toBeVisible();
+  await expect(page.locator('.today-schedule')).toContainText(
+    '予定外の学習を追加しました（民法 3問を相殺し明日以降へ繰越）',
+  );
 
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(scheduleTimeline.locator('[data-item-id="today-planned"] button')).toHaveAttribute(

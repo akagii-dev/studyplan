@@ -72,26 +72,25 @@ export function HistoryWorkspace({
         </button>
       </div>
 
-      {resultMessage && (
-        <div className="history-result mb-5 rounded-control bg-soft px-4 py-3 text-[13px] text-ink" role="status">
-          <p className="m-0 text-ink">
-            {resultMessage}{' '}
-            {receipts.find((receipt) => receipt.id === savedReceiptId) &&
-              receiptOutcome(receipts.find((receipt) => receipt.id === savedReceiptId)!)}
-          </p>
-          {receipts.find((receipt) => receipt.id === savedReceiptId) && (
-            <details className="mt-1">
-              <summary>
-                {receiptDetailLabel(receipts.find((receipt) => receipt.id === savedReceiptId)!)}
-              </summary>
-              <ProgressReceiptView
-                state={state}
-                receipt={receipts.find((receipt) => receipt.id === savedReceiptId)!}
-              />
-            </details>
-          )}
-        </div>
-      )}
+      {resultMessage && (() => {
+        const savedReceipt = receipts.find((receipt) => receipt.id === savedReceiptId);
+        const savedNeedsAttention =
+          !!savedReceipt && ['unplaced', 'review', 'failed'].includes(savedReceipt.status);
+        return (
+          <div className="history-result mb-5 rounded-control bg-soft px-4 py-3 text-[13px] text-ink" role="status">
+            <p className="m-0 text-ink">
+              {resultMessage}{' '}
+              {savedReceipt && receiptOutcome(savedReceipt)}
+            </p>
+            {savedReceipt && savedNeedsAttention && (
+              <details className="mt-1">
+                <summary>{receiptDetailLabel(savedReceipt)}</summary>
+                <ProgressReceiptView state={state} receipt={savedReceipt} />
+              </details>
+            )}
+          </div>
+        );
+      })()}
 
       {error && (
         <p className="error mb-5" role="alert">

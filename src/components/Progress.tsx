@@ -45,16 +45,21 @@ export function Progress({ state, update, onHistory, onReplan }: Props & { onHis
   return <div className={split}><section className="card">
     <h2>進捗の記録</h2>
     <StudyRecordForm state={state} value={value} onChange={change} onSubmit={() => void save()} reference={reference} busy={busy} error={error} />
-    {message && <div role="status" className="note progress-result [&_p:first-child]:mt-0">
-      <p>{message}</p>
-      {savedRecordId && latestReceipt(state, savedRecordId) && <details>
-        <summary>{receiptLabel(latestReceipt(state, savedRecordId)!)} · {receiptDetailLabel(latestReceipt(state, savedRecordId)!)}</summary>
-        <ProgressReceiptView state={state} receipt={latestReceipt(state, savedRecordId)!} />
-      </details>}
-      <div className="actions">
-        <button onClick={onHistory}>記録を訂正</button>
-        <button onClick={onReplan}>{currentProgressAdjustment(state)?.status === 'failed' ? '今後の予定を確認' : '計画全体を見直す'}</button>
-      </div>
-    </div>}
+    {message && (() => {
+      const savedReceipt = savedRecordId ? latestReceipt(state, savedRecordId) : undefined;
+      const savedNeedsAttention =
+        !!savedReceipt && ['unplaced', 'review', 'failed'].includes(savedReceipt.status);
+      return <div role="status" className="note progress-result [&_p:first-child]:mt-0">
+        <p>{message}</p>
+        {savedReceipt && savedNeedsAttention && <details>
+          <summary>{receiptLabel(savedReceipt)} · {receiptDetailLabel(savedReceipt)}</summary>
+          <ProgressReceiptView state={state} receipt={savedReceipt} />
+        </details>}
+        <div className="actions">
+          <button onClick={onHistory}>記録を訂正</button>
+          <button onClick={onReplan}>{currentProgressAdjustment(state)?.status === 'failed' ? '今後の予定を確認' : '計画全体を見直す'}</button>
+        </div>
+      </div>;
+    })()}
   </section></div>;
 }

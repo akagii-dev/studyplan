@@ -1351,14 +1351,19 @@ export function evaluatePartialOffsets(
     round: e.target.round,
     count: e.count,
   }));
-  const units = new Set(activeEntries.map((e) => e.target.unit));
-  const totalCount = activeEntries.reduce((sum, e) => sum + e.count, 0);
-  const summaryLabel =
-    activeEntries.length === 0
-      ? ''
-      : units.size === 1
-        ? `${totalCount}${[...units][0]}`
-        : `${usedTenths / 10}分分`;
+  const materialCounts = new Map<string, number>();
+  for (const target of targets) {
+    materialCounts.set(target.materialId, (materialCounts.get(target.materialId) ?? 0) + 1);
+  }
+  const summaryLabel = activeEntries
+    .map((e) => {
+      const nameWithRound =
+        (materialCounts.get(e.target.materialId) ?? 0) > 1
+          ? `${e.target.name}（${e.target.round + 1}周目）`
+          : e.target.name;
+      return `${nameWithRound} ${e.count}${e.target.unit}`;
+    })
+    .join('・');
 
   return {
     budgetTenths,

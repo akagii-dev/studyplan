@@ -58,7 +58,7 @@ export function receiptDetailLabel(receipt: ProgressReceipt) {
   if (receipt.status === 'failed') return '失敗の理由を見る';
   if (receipt.status === 'review') return '確認内容を見る';
   if (receipt.status === 'unplaced') return '未配置の内訳を見る';
-  return receipt.changes.length ? '予定の変更を見る' : '結果を見る';
+  return '結果を見る';
 }
 
 export function ProgressReceiptView({

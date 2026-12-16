@@ -83,14 +83,112 @@ test('今日画面と今日のスケジュールにDuskタイムラインと現�
     ),
   ).toBe(beforeRecords);
 
-  // Today's full schedule shows full TodayTimeline + red line without banners.
-  await page.getByRole('button', { name: '今日のスケジュール', exact: true }).click();
+  // Today's full schedule shows full TodayTimeline + red line without banners, using an edit icon on the entry button.
+  const scheduleNavButton = page.getByRole('button', { name: '今日のスケジュール', exact: true });
+  await expect(scheduleNavButton.locator('svg.lucide-pencil')).toHaveCount(1);
+  await scheduleNavButton.click();
   await expect(page.locator('.today-schedule .today-timeline')).toBeVisible();
   await expect(page.locator('.today-schedule .today-now-line')).toHaveAttribute(
     'aria-label',
     '現在時刻 10:20',
   );
   await expect(page.locator('.now-schedule-banner')).toHaveCount(0);
+});
+
+test('今日のスケジュールで勉強できない時間の追加・削除・ドラッグ移動と玉突きシフト・元に戻す・アクセシビリティを守る', async ({
+  page,
+}) => {
+  await seed(page, scheduleFixture(), `${contractDay}T08:30:00+09:00`);
+
+  await page.getByRole('button', { name: '今日のスケジュール', exact: true }).click();
+  const timeline = page.locator('.today-schedule .today-timeline');
+  await expect(timeline).toBeVisible();
+
+  // (a) Add an unavailable time slot (09:00-10:00) via the inline editor and verify cascading shift + persistence.
+  await page.getByRole('button', { name: '勉強できない時間を追加', exact: true }).click();
+  await page.getByLabel('予定名', { exact: true }).fill('病院');
+  await page.getByLabel('開始時刻', { exact: true }).fill('09:00');
+  await page.getByLabel('終了時刻', { exact: true }).fill('10:00');
+  await expect(page.locator('.today-schedule')).toContainText('件の予定がずれます');
+  await page.getByRole('button', { name: '追加する', exact: true }).click();
+
+  await expect(timeline).toContainText('病院');
+  await expect(
+    timeline.locator('[data-item-id="2026-09-24-missing"] button'),
+  ).toHaveAttribute('aria-label', /10:00–10:20/);
+  await expect(
+    timeline.locator('[data-item-id="2026-09-24-zero"] button'),
+  ).toHaveAttribute('aria-label', /10:20–10:40/);
+  await expect(page.locator('.save-status')).toHaveText('保存済み');
+
+  await page.reload();
+  await expect(timeline).toBeVisible();
+  await expect(timeline).toContainText('病院');
+  await expect(
+    timeline.locator('[data-item-id="2026-09-24-missing"] button'),
+  ).toHaveAttribute('aria-label', /10:00–10:20/);
+
+  // (b) Drag a study session downward by 30 min (24px at 48px/h) onto the next block so colliding blocks shift forward and persist.
+  const firstItem = timeline.locator('[data-item-id="2026-09-24-missing"] button');
+  const secondItem = timeline.locator('[data-item-id="2026-09-24-zero"] button');
+  await firstItem.scrollIntoViewIfNeeded();
+  const firstBox = (await firstItem.boundingBox())!;
+  const startX = firstBox.x + firstBox.width / 2;
+  const startY = firstBox.y + firstBox.height / 2;
+  const endY = startY + 24;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX, endY, { steps: 10 });
+  await page.mouse.up();
+
+  await expect(firstItem).toHaveAttribute('aria-label', /10:30–10:50/);
+  await expect(secondItem).toHaveAttribute('aria-label', /10:50–11:10/);
+  await expect(page.locator('.save-status')).toHaveText('保存済み');
+
+  await page.reload();
+  await expect(timeline).toBeVisible();
+  await expect(
+    timeline.locator('[data-item-id="2026-09-24-missing"] button'),
+  ).toHaveAttribute('aria-label', /10:30–10:50/);
+  await expect(
+    timeline.locator('[data-item-id="2026-09-24-zero"] button'),
+  ).toHaveAttribute('aria-label', /10:50–11:10/);
+
+  // (c) Edit the exception, verify Undo restores it, then delete with one-step confirmation.
+  await page
+    .getByRole('region', { name: 'スケジュールの編集' })
+    .getByRole('button', { name: /病院 09:00–10:00/ })
+    .click();
+  await page.getByLabel('予定名', { exact: true }).fill('歯医者');
+  await page.getByRole('button', { name: '更新する', exact: true }).click();
+  await expect(timeline).toContainText('歯医者');
+
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await expect(timeline).toContainText('病院');
+  await expect(timeline).not.toContainText('歯医者');
+
+  await page.getByRole('button', { name: '病院を削除', exact: true }).click();
+  await page.getByRole('button', { name: '削除する', exact: true }).click();
+  await expect(timeline).not.toContainText('病院');
+
+  // (d) Check WCAG 2.2 AA and horizontal overflow in both dark and light appearances.
+  for (const appearance of ['dark', 'light'] as const) {
+    await page.evaluate((mode) => {
+      document.documentElement.dataset.appearance = mode;
+    }, appearance);
+    await settleVisuals(page);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('main')
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
+      true,
+    );
+  }
 });
 
 test('Dusk（ダーク／ライト）とゲームUIでタイムラインおよび24色試験パレットがアクセシビリティとレイアウトを保つ', async ({

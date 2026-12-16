@@ -126,6 +126,9 @@ fn apply_windows_titlebar_theme(window: &tauri::Window, appearance: &str) {
 }
 #[cfg(not(windows))]
 fn apply_windows_titlebar_theme(_window: &tauri::Window, _appearance: &str) {}
+const DARK_STARTUP_BG: tauri::window::Color = tauri::window::Color(20, 21, 30, 255);
+const LIGHT_STARTUP_BG: tauri::window::Color = tauri::window::Color(238, 235, 230, 255);
+
 /// Native theme for an appearance preference; `None` follows the OS ("system").
 fn window_theme(appearance: &str) -> Option<tauri::Theme> {
     match appearance {
@@ -137,6 +140,29 @@ fn window_theme(appearance: &str) -> Option<tauri::Theme> {
 /// Appearance to open the window with: the saved preference, or the app default (dark) when unsaved.
 fn startup_appearance(saved: Option<String>) -> String {
     saved.unwrap_or_else(|| "dark".into())
+}
+fn startup_background_color(appearance: &str, system_dark: bool) -> tauri::window::Color {
+    match appearance {
+        "light" => LIGHT_STARTUP_BG,
+        "dark" => DARK_STARTUP_BG,
+        _ => {
+            if system_dark {
+                DARK_STARTUP_BG
+            } else {
+                LIGHT_STARTUP_BG
+            }
+        }
+    }
+}
+fn startup_appearance_script(appearance: &str) -> String {
+    let mode = match appearance {
+        "light" => "light",
+        "system" => "system",
+        _ => "dark",
+    };
+    format!(
+        r#"(function(){{var m={mode:?};window.__STUDYPLAN_STARTUP_APPEARANCE__=m;var r=function(){{return m==='light'||m==='dark'?m:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}};var apply=function(el){{if(!el)return false;el.dataset.appearance=r();return true;}};if(!apply(document.documentElement)&&typeof MutationObserver!=='undefined'){{var o=new MutationObserver(function(){{if(apply(document.documentElement))o.disconnect();}});o.observe(document,{{childList:true,subtree:true}});}}}})();"#,
+    )
 }
 /// Debug-only: native E2E keeps the window off-screen, unfocused and off the taskbar,
 /// so a run neither covers the user's screen nor picks up their mouse and keyboard.
@@ -168,6 +194,8 @@ fn set_window_appearance(window: tauri::Window, appearance: String) -> Result<()
         .set_theme(window_theme(&appearance))
         .map_err(|e| e.to_string())?;
     apply_windows_titlebar_theme(&window, &appearance);
+    let is_dark = matches!(window.theme(), Ok(tauri::Theme::Dark));
+    let _ = window.set_background_color(Some(startup_background_color(&appearance, is_dark)));
     Ok(())
 }
 #[tauri::command]
@@ -274,11 +302,20 @@ pub fn run() {
             app.manage(database);
             if let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main") {
                 let background = test_background();
-                let window = tauri::WebviewWindowBuilder::from_config(app, config)?
+                let mut builder = tauri::WebviewWindowBuilder::from_config(app, config)?
                     .theme(window_theme(&appearance))
+                    .initialization_script(startup_appearance_script(&appearance))
                     .focused(!background)
-                    .skip_taskbar(background)
-                    .build()?;
+                    .skip_taskbar(background);
+                if appearance != "system" {
+                    builder = builder.background_color(startup_background_color(&appearance, true));
+                }
+                let window = builder.build()?;
+                let is_dark = matches!(window.theme(), Ok(tauri::Theme::Dark));
+                let _ = window.set_background_color(Some(startup_background_color(
+                    &appearance,
+                    is_dark,
+                )));
                 if let Err(error) = window_state::initialize(&window.as_ref().window()) {
                     eprintln!("Window restore: {error}");
                 }
@@ -348,5 +385,20 @@ mod tests {
         assert_eq!(theme(Some("light")), Some(tauri::Theme::Light));
         assert_eq!(theme(Some("dark")), Some(tauri::Theme::Dark));
         assert_eq!(theme(Some("system")), None);
+    }
+
+    #[test]
+    fn startup_background_and_script_reflect_saved_and_system_appearance() {
+        assert_eq!(startup_background_color("light", true), LIGHT_STARTUP_BG);
+        assert_eq!(startup_background_color("dark", false), DARK_STARTUP_BG);
+        assert_eq!(startup_background_color("system", true), DARK_STARTUP_BG);
+        assert_eq!(startup_background_color("system", false), LIGHT_STARTUP_BG);
+
+        let light_script = startup_appearance_script("light");
+        assert!(light_script.contains(r#"var m="light";window.__STUDYPLAN_STARTUP_APPEARANCE__=m;"#));
+        assert!(light_script.contains("MutationObserver"));
+
+        let system_script = startup_appearance_script("system");
+        assert!(system_script.contains(r#"var m="system";window.__STUDYPLAN_STARTUP_APPEARANCE__=m;"#));
     }
 }

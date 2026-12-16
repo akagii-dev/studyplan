@@ -1,7 +1,7 @@
 import { materialUnit } from './calendarQuantity';
 import { commuteErrors, commuteEvents } from './commute';
 import { mealEvents } from './mealEvents';
-import { AppState, DateKey, Session } from './model';
+import { AppState, DateKey, Exception, Session } from './model';
 import { blockingEvents } from './planAudit';
 import { displayPlanSessions } from './planDisplay';
 
@@ -17,6 +17,7 @@ export interface TodayScheduleItem {
   examName?: string;
   examColor?: string;
   session?: Session;
+  exception?: Exception;
 }
 
 export interface LaidOutScheduleItem {
@@ -39,6 +40,7 @@ const kindOrder: Record<ScheduleItemKind, number> = {
 export function todayScheduleItems(state: AppState, date: DateKey): TodayScheduleItem[] {
   const exams = new Map(state.settings.exams.map((exam) => [exam.id, exam]));
   const materials = new Map(state.settings.materials.map((material) => [material.id, material]));
+  const exceptions = new Map(state.settings.exceptions.map((exception) => [exception.id, exception]));
   const items: TodayScheduleItem[] = [];
 
   for (const session of displayPlanSessions(state, date)) {
@@ -89,6 +91,7 @@ export function todayScheduleItems(state: AppState, date: DateKey): TodaySchedul
       end: event.end,
       title,
       subtitle,
+      ...(kind === 'exception' ? { exception: exceptions.get(event.id) } : {}),
     });
   }
 

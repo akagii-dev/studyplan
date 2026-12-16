@@ -24,6 +24,13 @@ function restartBoundaryPlan(state: AppState) {
 export const restartKeepsToday = (state: AppState) =>
   !!(state.plan?.keepsTodayBeforeStart || restartBoundaryPlan(state)?.keepsTodayBeforeStart);
 
+/** The minimum start minute displayed for `date` under the active restart boundary. */
+export function todayDisplayMinStart(state: AppState, date: string): number {
+  const start = state.plan?.allocationStart;
+  if (start !== date || restartKeepsToday(state)) return 0;
+  return restartBoundaryPlan(state)?.notBefore ?? 0;
+}
+
 /** Keep historical/fixed/review sessions in storage while displaying the approved restart boundary. */
 export function displayPlanSessions(state: AppState, reference = today()) {
   const start = state.plan?.allocationStart;

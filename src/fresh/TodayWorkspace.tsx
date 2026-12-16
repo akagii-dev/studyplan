@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { CalendarClock, CheckCircle2, ChevronRight } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Pencil } from 'lucide-react';
 import { ProgressValue, Props, ShortfallToast, duration } from '../components/common';
 import { ProgressReceiptView, receiptDetailLabel, receiptOutcome } from '../components/ProgressReceiptView';
 import { StudyCountInput, StudyRecordForm } from '../components/StudyRecordForm';
@@ -372,7 +372,7 @@ export function TodayWorkspace({
             onClick={() => navigate('today')}
             className="min-h-10 px-4 py-1.5 text-[13px]"
           >
-            <CalendarClock size={15} strokeWidth={1.75} aria-hidden="true" />
+            <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
             今日のスケジュール
           </button>
         </div>

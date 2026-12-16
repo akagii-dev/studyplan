@@ -11,6 +11,7 @@ import {
   remainingOccupiedSessions,
 } from './progressAllocation';
 import { fixedOrderIssue, fixedTimeIssue } from './planConstraints';
+import { unavailableEvents } from './planAudit';
 import { capacityForDate, capacityForWeek } from './planner/capacity';
 import { type PlanningContext } from './planner/context';
 import { startOfWeek } from './calendar';
@@ -131,7 +132,47 @@ function sourceIssue(state: AppState, session: Session, cached?: ValidationCache
     capacity = capacityForDate(state.settings, session.date);
     cached?.days.set(session.date, capacity);
   }
-  return allocationIssue(session, fixedTimeIssue(state.settings, session, capacity)?.message);
+  const issue = fixedTimeIssue(state.settings, session, capacity);
+  if (!session.fixed && issue?.topic === 'focus' && issue.index === 1) {
+    const material = state.settings.materials.find((m) => m.id === session.materialId);
+    const round = material?.rounds[session.round];
+    const durationOk =
+      session.kind !== 'study' ||
+      !round ||
+      session.count * round.minutes <= session.end - session.start + EPS;
+    if (durationOk) {
+      const dayEvents = unavailableEvents(state.settings, session.date);
+      const daySessions = [
+        ...(cached?.occupied ?? []).filter((s) => s.date === session.date && s.id !== session.id),
+        session,
+      ].sort((a, b) => a.start - b.start || a.end - b.end);
+      let runMinutes = 0;
+      let runHasTarget = false;
+      let runOk = true;
+      let prevEnd: number | undefined;
+      for (const s of daySessions) {
+        const separatedByBreak = prevEnd !== undefined && s.start - prevEnd >= state.settings.rest - EPS;
+        const separatedByEvent =
+          prevEnd !== undefined &&
+          dayEvents.some((e) => e.start < s.start - EPS && e.end > prevEnd! + EPS);
+        if (prevEnd === undefined || separatedByBreak || separatedByEvent) {
+          if (runHasTarget && runMinutes > state.settings.block + EPS) {
+            runOk = false;
+            break;
+          }
+          runMinutes = s.end - s.start;
+          runHasTarget = s.id === session.id;
+        } else {
+          runMinutes += s.end - s.start;
+          if (s.id === session.id) runHasTarget = true;
+        }
+        prevEnd = Math.max(prevEnd ?? s.end, s.end);
+      }
+      if (runHasTarget && runMinutes > state.settings.block + EPS) runOk = false;
+      if (runOk) return undefined;
+    }
+  }
+  return allocationIssue(session, issue?.message);
 }
 
 /** Shared by the quantity selector, explicit adjustment, and approval. Reports do not close a day. */

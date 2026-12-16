@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { GripVertical } from 'lucide-react';
+import {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { AppState, DateKey, Session, clock, contrastTextOn } from '../domain/model';
 import {
   ScheduleItemKind,
@@ -8,6 +16,16 @@ import {
   timelineHourRange,
   todayScheduleItems,
 } from '../domain/nowSchedule';
+import { subtractIntervals } from '../domain/planner/intervals';
+import {
+  MIN_EXCEPTION_MINUTES,
+  SNAP_MINUTES,
+  addTodayException,
+  moveTodaySession,
+  snapMinutes,
+  studyWindowsForDate,
+  updateTodayException,
+} from '../domain/todayScheduleEdit';
 import { TimelineAllDay } from '../components/TimelineAllDay';
 import { todayStudyRows } from '../domain/todayProgress';
 
@@ -17,6 +35,61 @@ const MIN_BLOCK_HEIGHT = 26;
 const MIN_VISUAL_MINUTES = Math.ceil((MIN_BLOCK_HEIGHT + 2) / PX_PER_MIN);
 const TOP_PAD = 10;
 const BOTTOM_PAD = 14;
+const PREVIEW_ID = '__draft_exception__';
+
+export interface DuskTimelineEdit {
+  selectedId?: string | null;
+  draftException?: { id?: string; name: string; start: number; end: number } | null;
+  onMoveSession: (sessionId: string, targetStart: number) => void;
+  onUpdateException: (exceptionId: string, patch: { start: number; end: number }) => void;
+  onCreateRange: (start: number, end: number) => void;
+  onSelectItem: (item: TodayScheduleItem) => void;
+}
+
+type DragState =
+  | {
+      kind: 'move-session';
+      sessionId: string;
+      pointerId: number;
+      startY: number;
+      initialStart: number;
+      currentStart: number;
+      duration: number;
+      moved: boolean;
+    }
+  | {
+      kind: 'move-exception';
+      exceptionId: string;
+      name: string;
+      pointerId: number;
+      startY: number;
+      initialStart: number;
+      initialEnd: number;
+      currentStart: number;
+      currentEnd: number;
+      moved: boolean;
+    }
+  | {
+      kind: 'resize-exception';
+      exceptionId: string;
+      name: string;
+      edge: 'top' | 'bottom';
+      pointerId: number;
+      startY: number;
+      initialStart: number;
+      initialEnd: number;
+      currentStart: number;
+      currentEnd: number;
+      moved: boolean;
+    }
+  | {
+      kind: 'create-exception';
+      pointerId: number;
+      startY: number;
+      anchorMinute: number;
+      currentMinute: number;
+      moved: boolean;
+    };
 
 const kindColors: Record<Exclude<ScheduleItemKind, 'study' | 'review'>, string> = {
   class: '#b39ddb',
@@ -39,25 +112,123 @@ export function DuskTimeline({
   minute,
   maxHeight,
   onRecord,
+  edit,
 }: {
   state: AppState;
   date: DateKey;
   minute: number;
   maxHeight?: number;
   onRecord?: (session: Session) => void;
+  edit?: DuskTimelineEdit;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
   const didInitialScroll = useRef(false);
+  const suppressClickRef = useRef(false);
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  dragRef.current = drag;
+  const editRef = useRef(edit);
+  editRef.current = edit;
+
   const clampedMinute = Math.min(1440, Math.max(0, Math.floor(minute)));
+
+  const baseItems = useMemo(() => todayScheduleItems(state, date), [state, date]);
+  const studyWindows = useMemo(
+    () => (edit ? studyWindowsForDate(state.settings, date) : []),
+    [edit, state.settings, date],
+  );
+
+  const previewResult = useMemo(() => {
+    if (!edit) return null;
+    if (drag?.moved) {
+      if (drag.kind === 'move-session') {
+        return moveTodaySession(state, date, drag.sessionId, drag.currentStart);
+      }
+      if (drag.kind === 'move-exception' || drag.kind === 'resize-exception') {
+        return updateTodayException(state, date, drag.exceptionId, {
+          start: drag.currentStart,
+          end: drag.currentEnd,
+        });
+      }
+      if (drag.kind === 'create-exception') {
+        const lo = Math.min(drag.anchorMinute, drag.currentMinute);
+        const hi = Math.max(drag.anchorMinute, drag.currentMinute);
+        if (hi - lo >= MIN_EXCEPTION_MINUTES) {
+          return addTodayException(
+            state,
+            date,
+            { name: '勉強できない時間', start: lo, end: hi },
+            PREVIEW_ID,
+          );
+        }
+      }
+      return null;
+    }
+    const draft = edit.draftException;
+    if (draft && draft.start < draft.end) {
+      if (draft.id && state.settings.exceptions.some((ex) => ex.id === draft.id)) {
+        return updateTodayException(state, date, draft.id, {
+          name: draft.name,
+          start: draft.start,
+          end: draft.end,
+        });
+      }
+      return addTodayException(
+        state,
+        date,
+        { name: draft.name, start: draft.start, end: draft.end },
+        PREVIEW_ID,
+      );
+    }
+    return null;
+  }, [edit, drag, state, date]);
+
+  const effectiveItems = useMemo(
+    () =>
+      previewResult && previewResult.state !== state
+        ? todayScheduleItems(previewResult.state, date)
+        : baseItems,
+    [previewResult, state, date, baseItems],
+  );
+
+  const movedIds = useMemo(() => {
+    const ids = new Set((previewResult?.moves ?? []).map((m) => m.id));
+    if (drag?.moved) {
+      if (drag.kind === 'move-session') ids.add(drag.sessionId);
+      if (drag.kind === 'move-exception' || drag.kind === 'resize-exception') {
+        ids.add(drag.exceptionId);
+      }
+      if (drag.kind === 'create-exception') ids.add(PREVIEW_ID);
+    } else if (edit?.draftException) {
+      ids.add(edit.draftException.id ?? PREVIEW_ID);
+    }
+    return ids;
+  }, [previewResult, drag, edit?.draftException]);
+
   const { allDay, timed: items } = useMemo(
-    () => splitAllDayItems(todayScheduleItems(state, date)),
-    [state, date],
+    () => splitAllDayItems(effectiveItems),
+    [effectiveItems],
   );
   const laidOut = useMemo(() => layoutTimelineItems(items, MIN_VISUAL_MINUTES), [items]);
-  const { startHour, endHour } = useMemo(
-    () => timelineHourRange(items, clampedMinute),
-    [items, clampedMinute],
-  );
+  const { startHour, endHour } = useMemo(() => {
+    const base = timelineHourRange(items, clampedMinute);
+    if (!edit) return base;
+    const studyMinHour = studyWindows.length
+      ? Math.floor(Math.min(...studyWindows.map(([a]) => a)) / 60)
+      : undefined;
+    const studyMaxHour = studyWindows.length
+      ? Math.ceil(Math.max(...studyWindows.map(([, b]) => b)) / 60)
+      : undefined;
+    const start = Math.max(0, Math.min(base.startHour, studyMinHour ?? 6, 6));
+    const end = Math.min(24, Math.max(base.endHour, studyMaxHour ?? 24, 24, start + 1));
+    return { startHour: start, endHour: end };
+  }, [items, clampedMinute, edit, studyWindows]);
+
+  const nonStudyBands = useMemo(() => {
+    if (!edit || studyWindows.length === 0) return [];
+    return subtractIntervals([[startHour * 60, endHour * 60]], studyWindows);
+  }, [edit, studyWindows, startHour, endHour]);
 
   const completedStudy = useMemo(() => {
     const done = new Set<string>();
@@ -82,9 +253,188 @@ export function DuskTimeline({
     didInitialScroll.current = true;
   }, [maxHeight, nowTop]);
 
+  useEffect(() => {
+    if (!drag) return;
+
+    const toMinuteFromClientY = (clientY: number) => {
+      const rect = gridRef.current?.getBoundingClientRect();
+      if (!rect) return startHour * 60;
+      const raw = startHour * 60 + (clientY - rect.top - TOP_PAD) / PX_PER_MIN;
+      return Math.max(startHour * 60, Math.min(endHour * 60, snapMinutes(raw)));
+    };
+
+    const updateDrag = (next: DragState | null) => {
+      dragRef.current = next;
+      setDrag(next);
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      const current = dragRef.current;
+      if (!current || event.pointerId !== current.pointerId) return;
+      const dy = event.clientY - current.startY;
+      const threshold = current.kind === 'create-exception' ? 10 : 5;
+      const moved = current.moved || Math.abs(dy) >= threshold;
+      const deltaMinutes = dy / PX_PER_MIN;
+
+      if (current.kind === 'move-session') {
+        const maxStart = Math.max(0, 1440 - Math.ceil(current.duration));
+        const nextStart = Math.min(
+          maxStart,
+          Math.max(0, snapMinutes(current.initialStart + deltaMinutes)),
+        );
+        updateDrag({ ...current, moved, currentStart: nextStart });
+      } else if (current.kind === 'move-exception') {
+        const dur = current.initialEnd - current.initialStart;
+        const maxStart = Math.max(0, 1440 - dur);
+        const nextStart = Math.min(
+          maxStart,
+          Math.max(0, snapMinutes(current.initialStart + deltaMinutes)),
+        );
+        updateDrag({ ...current, moved, currentStart: nextStart, currentEnd: nextStart + dur });
+      } else if (current.kind === 'resize-exception') {
+        if (current.edge === 'top') {
+          const nextStart = Math.min(
+            current.initialEnd - MIN_EXCEPTION_MINUTES,
+            Math.max(0, snapMinutes(current.initialStart + deltaMinutes)),
+          );
+          updateDrag({ ...current, moved, currentStart: nextStart });
+        } else {
+          const nextEnd = Math.max(
+            current.initialStart + MIN_EXCEPTION_MINUTES,
+            Math.min(1440, snapMinutes(current.initialEnd + deltaMinutes)),
+          );
+          updateDrag({ ...current, moved, currentEnd: nextEnd });
+        }
+      } else {
+        const nextMinute = toMinuteFromClientY(event.clientY);
+        updateDrag({ ...current, moved, currentMinute: nextMinute });
+      }
+    };
+
+    const finishDrag = (event: PointerEvent, commit: boolean) => {
+      const current = dragRef.current;
+      if (!current || event.pointerId !== current.pointerId) return;
+      updateDrag(null);
+      const activeEdit = editRef.current;
+      if (!commit || !current.moved || !activeEdit) return;
+
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+
+      if (current.kind === 'move-session') {
+        if (Math.abs(current.currentStart - current.initialStart) > 0.01) {
+          activeEdit.onMoveSession(current.sessionId, current.currentStart);
+        }
+      } else if (current.kind === 'move-exception' || current.kind === 'resize-exception') {
+        if (
+          current.currentStart !== current.initialStart ||
+          current.currentEnd !== current.initialEnd
+        ) {
+          activeEdit.onUpdateException(current.exceptionId, {
+            start: current.currentStart,
+            end: current.currentEnd,
+          });
+        }
+      } else {
+        const lo = Math.min(current.anchorMinute, current.currentMinute);
+        const hi = Math.max(current.anchorMinute, current.currentMinute);
+        if (hi - lo >= MIN_EXCEPTION_MINUTES) {
+          activeEdit.onCreateRange(lo, hi);
+        }
+      }
+    };
+
+    const onPointerUp = (event: PointerEvent) => finishDrag(event, true);
+    const onPointerCancel = (event: PointerEvent) => finishDrag(event, false);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        updateDrag(null);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [!!drag, startHour, endHour]);
+
+  const handleGridPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    suppressClickRef.current = false;
+    if (!edit) return;
+    if (event.button !== 0 || event.pointerType === 'touch') return;
+    if (event.target !== event.currentTarget) return;
+    const rect = gridRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const raw = startHour * 60 + (event.clientY - rect.top - TOP_PAD) / PX_PER_MIN;
+    const snapped = Math.max(startHour * 60, Math.min(endHour * 60, snapMinutes(raw)));
+    const nextDrag: DragState = {
+      kind: 'create-exception',
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      anchorMinute: snapped,
+      currentMinute: snapped,
+      moved: false,
+    };
+    dragRef.current = nextDrag;
+    setDrag(nextDrag);
+  };
+
+  const handleBlockKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    item: TodayScheduleItem,
+  ) => {
+    suppressClickRef.current = false;
+    if (!edit) return;
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const step = event.shiftKey ? SNAP_MINUTES : 15;
+    const delta = event.key === 'ArrowUp' ? -step : step;
+    if (item.session) {
+      const dur = item.end - item.start;
+      const maxStart = Math.max(0, 1440 - Math.ceil(dur));
+      const nextStart = Math.max(
+        0,
+        Math.min(maxStart, snapMinutes(item.start + delta, SNAP_MINUTES)),
+      );
+      if (Math.abs(nextStart - item.start) > 0.01) {
+        edit.onMoveSession(item.session.id, nextStart);
+      }
+    } else if (item.exception) {
+      const dur = item.end - item.start;
+      const maxStart = Math.max(0, 1440 - dur);
+      const nextStart = Math.max(
+        0,
+        Math.min(maxStart, snapMinutes(item.start + delta, SNAP_MINUTES)),
+      );
+      if (nextStart !== item.start) {
+        edit.onUpdateException(item.exception.id, { start: nextStart, end: nextStart + dur });
+      }
+    }
+  };
+
+  const showCreateOverlay =
+    drag?.kind === 'create-exception' &&
+    drag.moved &&
+    Math.abs(drag.currentMinute - drag.anchorMinute) > 0;
+  const createLo = showCreateOverlay ? Math.min(drag.anchorMinute, drag.currentMinute) : 0;
+  const createHi = showCreateOverlay ? Math.max(drag.anchorMinute, drag.currentMinute) : 0;
+
   return (
     <>
-      <TimelineAllDay items={allDay} />
+      <TimelineAllDay
+        items={allDay}
+        selectedId={edit?.selectedId}
+        onSelectItem={edit?.onSelectItem}
+      />
       <div
         ref={containerRef}
         tabIndex={maxHeight ? 0 : undefined}
@@ -98,11 +448,23 @@ export function DuskTimeline({
         style={maxHeight ? { maxHeight } : undefined}
       >
         <div className="relative w-full select-none" style={{ height: totalHeight }}>
+          {nonStudyBands.map(([a, b]) => (
+            <div
+              key={`non-study-${a}-${b}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute right-0 left-[56px] bg-soft/35"
+              style={{
+                top: TOP_PAD + (a - startHour * 60) * PX_PER_MIN,
+                height: (b - a) * PX_PER_MIN,
+              }}
+            />
+          ))}
+
           <div
             className="pointer-events-none absolute top-0 bottom-0 left-[52px] w-px bg-line"
             aria-hidden="true"
           />
-          {hours.map((hour) => {
+          {hours.map((hour, index) => {
             const top = TOP_PAD + (hour - startHour) * HOUR_HEIGHT;
             return (
               <div key={hour} aria-hidden="true">
@@ -116,11 +478,47 @@ export function DuskTimeline({
                   className="pointer-events-none absolute right-0 left-[47px] border-t border-line"
                   style={{ top }}
                 />
+                {edit && index < hours.length - 1 && (
+                  <div
+                    className="pointer-events-none absolute right-0 left-[56px] border-t border-dashed border-line/50"
+                    style={{ top: top + HOUR_HEIGHT / 2 }}
+                  />
+                )}
               </div>
             );
           })}
 
-          <div className="absolute inset-y-0 right-1 left-[56px]">
+          <div
+            ref={gridRef}
+            onPointerDown={handleGridPointerDown}
+            className={`absolute inset-y-0 right-1 left-[56px]${edit ? ' cursor-crosshair' : ''}`}
+          >
+            {showCreateOverlay && createHi - createLo < MIN_EXCEPTION_MINUTES && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0 left-0 z-10 rounded-[8px] border-2 border-dashed border-accent bg-surface/90 px-2 py-0.5 text-[11px] font-medium text-ink"
+                style={{
+                  top: TOP_PAD + (createLo - startHour * 60) * PX_PER_MIN,
+                  height: Math.max(12, (createHi - createLo) * PX_PER_MIN),
+                }}
+              >
+                {clock(createLo)}–{clock(createHi)}（15分以上で作成）
+              </div>
+            )}
+
+            {drag?.kind === 'move-session' && drag.moved && previewResult?.error && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0 left-0 z-20 rounded-[8px] border-2 border-dashed border-error bg-soft/75 px-2 py-1 text-[11px] font-medium text-error"
+                style={{
+                  top: TOP_PAD + (drag.currentStart - startHour * 60) * PX_PER_MIN,
+                  height: Math.max(MIN_BLOCK_HEIGHT, drag.duration * PX_PER_MIN - 2),
+                }}
+              >
+                {clock(drag.currentStart)}（ここには移動できません）
+              </div>
+            )}
+
             {laidOut.map(({ item, column, columns }) => {
               const bg = itemColor(item);
               const fg = contrastTextOn(bg);
@@ -145,14 +543,31 @@ export function DuskTimeline({
                 color: fg,
               };
 
+              const isPreview = item.id === PREVIEW_ID;
+              const isEditableSession = !!edit && !!item.session;
+              const isEditableException = !!edit && item.kind === 'exception' && !!item.exception && !isPreview;
+              const isEditable = isEditableSession || isEditableException;
+              const isSelected = !!edit && edit.selectedId === item.id;
+              const isMoved = movedIds.has(item.id);
+              const hasDragError =
+                drag?.kind === 'move-session' &&
+                drag.moved &&
+                drag.sessionId === item.session?.id &&
+                !!previewResult?.error;
+
               const inner = compact ? (
                 <div className="flex h-full min-w-0 items-center justify-between gap-1.5 overflow-hidden px-2">
-                  <span
-                    className={`min-w-0 truncate text-[12px] leading-none font-semibold${
-                      isComplete ? ' line-through' : ''
-                    }`}
-                  >
-                    {displayTitle}
+                  <span className="flex min-w-0 items-center gap-1">
+                    {isEditable && (
+                      <GripVertical size={12} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+                    )}
+                    <span
+                      className={`min-w-0 truncate text-[12px] leading-none font-semibold${
+                        isComplete ? ' line-through' : ''
+                      }`}
+                    >
+                      {displayTitle}
+                    </span>
                   </span>
                   <span className="shrink-0 text-[11px] leading-none tabular-nums">
                     {item.subtitle ?? timeRange}
@@ -160,20 +575,30 @@ export function DuskTimeline({
                 </div>
               ) : tall ? (
                 <div className="flex h-full min-w-0 flex-col justify-start overflow-hidden px-2.5 py-1 leading-tight">
-                  <span
-                    className={`truncate text-[12px] font-semibold${isComplete ? ' line-through' : ''}`}
-                  >
-                    {displayTitle}
+                  <span className="flex min-w-0 items-center gap-1">
+                    {isEditable && (
+                      <GripVertical size={12} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+                    )}
+                    <span
+                      className={`truncate text-[12px] font-semibold${isComplete ? ' line-through' : ''}`}
+                    >
+                      {displayTitle}
+                    </span>
                   </span>
                   <span className="truncate text-[11px] tabular-nums">{timeRange}</span>
                   {item.subtitle && <span className="truncate text-[11px]">{item.subtitle}</span>}
                 </div>
               ) : (
                 <div className="flex h-full min-w-0 flex-col justify-start overflow-hidden px-2.5 py-1 leading-tight">
-                  <span
-                    className={`truncate text-[12px] font-semibold${isComplete ? ' line-through' : ''}`}
-                  >
-                    {displayTitle}
+                  <span className="flex min-w-0 items-center gap-1">
+                    {isEditable && (
+                      <GripVertical size={12} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+                    )}
+                    <span
+                      className={`truncate text-[12px] font-semibold${isComplete ? ' line-through' : ''}`}
+                    >
+                      {displayTitle}
+                    </span>
                   </span>
                   <span className="truncate text-[11px] tabular-nums">
                     {timeRange}
@@ -182,7 +607,117 @@ export function DuskTimeline({
                 </div>
               );
 
-              if (item.session && onRecord) {
+              if (edit && isEditable) {
+                const startBodyDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+                  suppressClickRef.current = false;
+                  if (event.button !== 0) return;
+                  event.stopPropagation();
+                  if (item.session) {
+                    const nextDrag: DragState = {
+                      kind: 'move-session',
+                      sessionId: item.session.id,
+                      pointerId: event.pointerId,
+                      startY: event.clientY,
+                      initialStart: item.start,
+                      currentStart: item.start,
+                      duration: item.end - item.start,
+                      moved: false,
+                    };
+                    dragRef.current = nextDrag;
+                    setDrag(nextDrag);
+                  } else if (item.exception) {
+                    const nextDrag: DragState = {
+                      kind: 'move-exception',
+                      exceptionId: item.exception.id,
+                      name: item.title,
+                      pointerId: event.pointerId,
+                      startY: event.clientY,
+                      initialStart: item.start,
+                      initialEnd: item.end,
+                      currentStart: item.start,
+                      currentEnd: item.end,
+                      moved: false,
+                    };
+                    dragRef.current = nextDrag;
+                    setDrag(nextDrag);
+                  }
+                };
+
+                const startResize = (edge: 'top' | 'bottom') => (event: ReactPointerEvent<HTMLDivElement>) => {
+                  suppressClickRef.current = false;
+                  if (!item.exception || event.button !== 0) return;
+                  event.stopPropagation();
+                  const nextDrag: DragState = {
+                    kind: 'resize-exception',
+                    exceptionId: item.exception.id,
+                    name: item.title,
+                    edge,
+                    pointerId: event.pointerId,
+                    startY: event.clientY,
+                    initialStart: item.start,
+                    initialEnd: item.end,
+                    currentStart: item.start,
+                    currentEnd: item.end,
+                    moved: false,
+                  };
+                  dragRef.current = nextDrag;
+                  setDrag(nextDrag);
+                };
+
+                const ringClass = hasDragError
+                  ? 'ring-2 ring-error'
+                  : isSelected || isMoved
+                    ? 'ring-2 ring-accent'
+                    : '';
+
+                return (
+                  <div
+                    key={item.id}
+                    data-item-id={item.id}
+                    data-item-kind={item.kind}
+                    style={style}
+                    className={`today-timeline-item absolute overflow-hidden rounded-[8px] ${ringClass}`}
+                  >
+                    <button
+                      type="button"
+                      aria-label={
+                        item.exception
+                          ? `${displayTitle} ${timeRange} 勉強できない時間を編集`
+                          : `${displayTitle} ${timeRange}${item.subtitle ? ` ${item.subtitle}` : ''} を編集`
+                      }
+                      aria-pressed={isSelected}
+                      onPointerDown={startBodyDrag}
+                      onKeyDown={(event) => handleBlockKeyDown(event, item)}
+                      onClick={() => {
+                        if (suppressClickRef.current) {
+                          suppressClickRef.current = false;
+                          return;
+                        }
+                        edit.onSelectItem(item);
+                      }}
+                      className="block size-full min-h-0 touch-none cursor-grab rounded-[8px] border-0 bg-transparent p-0 text-left text-inherit transition-[filter] hover:brightness-95 active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent dark:hover:brightness-110"
+                    >
+                      {inner}
+                    </button>
+                    {isEditableException && (
+                      <>
+                        <div
+                          aria-hidden="true"
+                          onPointerDown={startResize('top')}
+                          className="absolute inset-x-0 top-0 h-1.5 touch-none cursor-ns-resize"
+                        />
+                        <div
+                          aria-hidden="true"
+                          onPointerDown={startResize('bottom')}
+                          className="absolute inset-x-0 bottom-0 h-1.5 touch-none cursor-ns-resize"
+                        />
+                      </>
+                    )}
+                  </div>
+                );
+              }
+
+              if (item.session && onRecord && !edit) {
                 const session = item.session;
                 return (
                   <button
@@ -201,8 +736,12 @@ export function DuskTimeline({
               return (
                 <div
                   key={item.id}
+                  data-item-id={item.id}
+                  data-item-kind={item.kind}
                   style={style}
-                  className="today-timeline-item absolute block overflow-hidden rounded-[8px] p-0 text-left"
+                  className={`today-timeline-item absolute block overflow-hidden rounded-[8px] p-0 text-left${
+                    isPreview ? ' ring-2 ring-accent opacity-90' : ''
+                  }`}
                 >
                   {inner}
                 </div>

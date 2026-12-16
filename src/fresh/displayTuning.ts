@@ -41,9 +41,20 @@ export function syncDesktopWindowAppearance(appearance: 'dark' | 'light' | 'syst
   void invoke('set_window_appearance', { appearance }).catch(() => {});
 }
 
+declare global {
+  interface Window {
+    __STUDYPLAN_STARTUP_APPEARANCE__?: 'dark' | 'light' | 'system';
+  }
+}
+
 /** Until the saved state loads, show the native window's light/dark (Rust opens it in the saved preference). */
 export function applyStartupDesktopAppearance() {
   if (!isTauriDesktop()) return;
+  const injected = window.__STUDYPLAN_STARTUP_APPEARANCE__;
+  if (injected === 'light' || injected === 'dark') {
+    document.documentElement.dataset.appearance = injected;
+    return;
+  }
   document.documentElement.dataset.appearance = window.matchMedia('(prefers-color-scheme: dark)').matches
     ? 'dark'
     : 'light';

@@ -559,7 +559,7 @@ export default function App() {
               )}{' '}
             {page === 'today' && (
               <div className={pageFade}>
-                <TodaySchedulePage state={state} onRecord={onRecord} />
+                <TodaySchedulePage state={state} update={update} onRecord={onRecord} onReplan={generate} />
               </div>
             )}
             {(page === 'future' || page === 'calendar') && (

@@ -16,6 +16,13 @@
 
 ## 各版の記録
 
+### v2.15.0（2026-12-16）
+
+- 「今日」画面の「今日のスケジュール」ボタンを編集マークへ変更し、「今日のスケジュール」画面（`src/fresh/TodaySchedulePage.tsx`・`src/fresh/DuskTimeline.tsx`・`src/components/TimelineAllDay.tsx`・`src/domain/todayScheduleEdit.ts`）で1日のタイムラインのドラッグ＆ドロップ／矢印キー／時刻入力による移動と、勉強できない時間（`Settings.exceptions`）の追加・ドラッグ移動・上下伸縮・削除、衝突する後続予定の自動シフト（昼食・授業・連続学習上限と休憩・順序を保持、学習枠外や終日収まらない場合の再計画案内、ローカル元戻し）を実装（`src/domain/planDisplay.ts`・`src/domain/nowSchedule.ts`・`src/domain/remainingAllocation.ts` の関連拡張、単体テスト `tests/todayScheduleEdit.test.ts` 4件・Web 契約 E2E `tests/web/now-schedule.spec.ts` 追加を含む）。
+- デスクトップ起動時の明暗ちらつき防止を補強するため、`src-tauri/src/lib.rs` へ保存済み・システム設定に応じた起動時初期 `background_color`（`set_window_appearance` 時の背景色同期含む）および初回描画前の `initialization_script` 注入を追加し、`src/fresh/displayTuning.ts` が注入済み初期テーマを優先適用するよう更新。
+- `pnpm lan:assets` 成功、`cargo test` 成功（55件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）、`pnpm verify` 成功（`eslint . --max-warnings 0`・`tsc --noEmit`・`vitest run` 43ファイル・493件・`vite build`）、`pnpm verify:ui` 成功（Chromium 92件、編集操作・ドラッグシフト・リロード永続化・元戻し・Axe WCAG 2.2 AA 検査含む）、`pnpm demo:smoke` 成功。
+- 未実施：Windows/Tauri ネイティブ WebView2 E2E（`pnpm test:ui`）、配布インストーラー（`StudyPlan-2.15.0-setup.exe`）の隔離アカウントでの起動・インストール試験、iPhone 実機の LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.14.0（2026-12-14）
 
 - ゲームUI一式・画面スタイル切替UI・`@fontsource/montserrat` / `@fontsource/zen-kaku-gothic-new` を `archive/game-ui` ブランチへ退避のうえ `main` から廃止し、Fresh-UI（Dusk）へ一本化（旧データ・バックアップ互換項目 `uiStyle`・`rewards`・`screenTime`・`dayOffsets` と `settleRewards` 互換計算は維持）。

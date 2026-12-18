@@ -214,7 +214,7 @@ export function TodaySchedulePage({
     let effectiveCount = 0;
     let amountError = '';
     if (maxAddable <= 0) {
-      amountError = '今日未消化分以外に追加できる残量がありません。';
+      amountError = '今日の未消化分以外に追加できる残量がありません。';
     } else if (inspector.inputMode === 'count') {
       const trimmed = inspector.countText.trim();
       if (!/^\d+$/.test(trimmed)) {

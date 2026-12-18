@@ -23,7 +23,7 @@ export function RegistrationStatus({
   return (
     <section className={statusBox} aria-label="登録と計画の状態">
       <h3>計画に未反映</h3>
-      <p>確定した変更は保存済みです。計画案を確認し、更新するとカレンダーへ反映します。</p>
+      <p>確定した変更は保存済みです。計画案を確認し、更新するとカレンダーへ反映されます。</p>
       {missing.length ? (
         <>
           {missing.map((issue) => (

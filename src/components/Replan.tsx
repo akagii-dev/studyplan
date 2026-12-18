@@ -422,7 +422,7 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
       {stale && (
         <Warning
           id="replan-0"
-          title="計画案の元の設定が変更されています"
+          title="計画案の作成後に設定が変更されています"
           version={[state.proposal?.plan.id, state.settings]}
         >
           現在の設定から案を作り直してください。
@@ -695,7 +695,7 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
                 </ul>
               ) : (
                 <p>
-                  予定量の変更はありません。設定の変更による時刻・復習枠の差も、以下で確認できます。
+                  予定量の変更はありません。設定の変更による時刻・復習枠の差も以下で確認できます。
                 </p>
               )}
               <section className="mt-[1.5rem] min-w-0">

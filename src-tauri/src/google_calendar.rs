@@ -308,7 +308,7 @@ impl GoogleCalendarService {
 
     fn read_client_config(&self) -> Result<ClientConfig, String> {
         let path = self.resolve_client_secret_path()?.ok_or_else(|| {
-            "OAuth クライアント JSON が未設定です。「JSON を選択」から client_secret.json を取り込んでください。"
+            "OAuth クライアント JSON が未設定です。「JSONを選択」から client_secret.json を取り込んでください。"
                 .to_string()
         })?;
         let raw = fs::read_to_string(&path)
@@ -1096,7 +1096,7 @@ impl GoogleCalendarService {
                 if status == StatusCode::UNAUTHORIZED {
                     // Still rejected after refreshing the token once: only signing in again helps.
                     return Err(SyncError::auth(
-                        "Google の認証を確認できませんでした。「再認証」から Google にログインし直してください。",
+                        "Google 認証に失敗しました。「再認証」から Google にログインし直してください。",
                     ));
                 }
                 if status == StatusCode::FORBIDDEN {
@@ -1106,7 +1106,7 @@ impl GoogleCalendarService {
                     {
                         return Err(SyncError::status(
                             status,
-                            "Google Calendar API が有効になっていません。Google Cloud Console の「API とサービス」から Google Calendar API を有効化してください。",
+                            "Google Calendar API が有効になっていません。Google Cloud Console の「API とサービス」から Google Calendar API を有効にしてください。",
                         ));
                     }
                     if reason == "insufficientPermissions"
@@ -1171,7 +1171,9 @@ impl From<String> for SyncError {
 }
 
 fn not_signed_in() -> SyncError {
-    SyncError::auth("Google アカウントに未ログインです。「Googleにログイン」から認証してください。")
+    SyncError::auth(
+        "Google アカウントに未ログインです。「再認証」（未接続時は「Googleにログイン」）から認証してください。",
+    )
 }
 
 fn parse_retry_after_ms(header: Option<&reqwest::header::HeaderValue>) -> Option<u64> {
@@ -1492,7 +1494,7 @@ async fn wait_for_oauth_callback(
     match tokio::time::timeout(AUTH_TIMEOUT, server_future).await {
         Ok(res) => res,
         Err(_) => {
-            Err("Google 認証がタイムアウトしました（5分）。もう一度ログインを実行してください。".to_string())
+            Err("Google 認証がタイムアウトしました（5分）。もう一度ログインしてください。".to_string())
         }
     }
 }

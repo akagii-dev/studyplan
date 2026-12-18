@@ -514,7 +514,7 @@ export function SettingsWorkspace({
                     )}
                   </div>
                   <span className="text-[12px] text-muted">
-                    インターフェイス全体の色と境界線のコントラストを調整します。
+                    画面全体の色と境界線のコントラストを調整します。
                   </span>
                 </div>
                 <div className="flex items-center gap-3">
@@ -576,7 +576,7 @@ export function SettingsWorkspace({
                     )}
                   </div>
                   <span className="text-[12px] text-muted">
-                    値を下げると、各画面のパネルの透過とガラス質感が強まります。ダイアログや通知は透過しません。
+                    値を下げると、パネルと上部バーの透過とガラス質感が強まります。ダイアログや設定ポップアップ・通知は透過しません。
                   </span>
                 </div>
                 <div className="flex items-center gap-3">

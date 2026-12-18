@@ -1340,7 +1340,7 @@ export function evaluatePartialOffsets(
 
   const overBudget = usedTenths > budgetTenths;
   const error = hasInvalid
-    ? '相殺数は各教材の今日の残数以内の整数にしてください。'
+    ? '相殺数は各教材ごとに今日の残数以内の整数にしてください。'
     : overBudget
       ? `相殺する合計時間（${usedTenths / 10}分）が予定外の学習時間（${budgetTenths / 10}分）を超えています。`
       : '';
@@ -1461,7 +1461,7 @@ function normalizeAndValidateOffsets(
   if (usedTenths > budgetTenths) {
     return {
       normalized: [],
-      error: '相殺する合計時間が、予定外の学習時間を超えています。',
+      error: '相殺する合計時間が予定外の学習時間を超えています。',
     };
   }
   return { normalized: [...merged.values()] };
@@ -1860,7 +1860,7 @@ export function recordUnplannedWithOffsets(
 
   const prepared = prepareAdjustment(state, context);
   if (prepared.plan?.adjustmentBasis?.date !== entry.date) {
-    throw new Error('再計画してから相殺を実行してください。');
+    throw new Error('再計画してから相殺してください。');
   }
   const offsetPrepared = applyOffsetsToTodayPlan(prepared, entry.date, normalized).state;
   const adjusted = recordAndAdjustWithContext(offsetPrepared, entry, context);

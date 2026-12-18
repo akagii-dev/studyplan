@@ -119,7 +119,7 @@ export function Backup({
     <div className="max-w-[980px] [&>.card]:mb-6">
       <section className="card">
         <h2>バックアップを保存</h2>
-        <p>設定・計画・実績を、ひとつのファイルに保存します。</p>
+        <p>設定・計画・実績をひとつのファイルに保存します。</p>
         <Summary state={state} />
         <button
           className="primary"
@@ -168,8 +168,8 @@ export function Backup({
             <p>{dateTime(mode === 'file' ? file!.backup.createdAt : previous!.savedAt)}</p>
             <Summary state={candidate} />
             <p>
-              <b>現在の設定・計画・実績を、上の内容で置き換えます。</b>
-              直前のデータは1回分残し、復元を取り消せます。
+              <b>現在の設定・計画・実績を上の内容で置き換えます。</b>
+              直前のデータは1回分残るため、復元を取り消せます。
             </p>
             <label className={confirmCheck}>
               <input

@@ -104,7 +104,7 @@ export function ExamSteps(ctx: StepContext): QuestionView | undefined {
       );
       break;
     case 'exam.reviewDays':
-      title = '復習に何日間、取っておきますか？';
+      title = '復習に何日間取っておきますか？';
       content = (
         <PresetNumberField
           presets={[7, 14, 21]}
@@ -168,7 +168,7 @@ export function ExamSteps(ctx: StepContext): QuestionView | undefined {
               {state.proposal
                 ? '登録後、承認待ちの計画案は作り直します。'
                 : '登録後に教材を追加できます。'}
-              計画への反映は、計画案の承認後です。
+              計画への反映は計画案の承認後です。
             </p>
           )}
         </>

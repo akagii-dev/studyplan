@@ -31,7 +31,7 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
     case 'busy.period':
       title =
         w.step === 'window.period'
-          ? 'この時間の設定を、いつまで使いますか？'
+          ? 'この時間の設定をいつまで使いますか？'
           : 'この定期予定の期間は？';
       content = (
         <DateRangeFields
@@ -153,7 +153,7 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
       );
       break;
     case 'class.period':
-      title = 'この時間割は、いつの期間ですか？';
+      title = 'この時間割はいつの期間ですか？';
       content = (
         <DateRangeFields
           from={w.classFrom}
@@ -227,7 +227,7 @@ export function AvailabilitySteps(ctx: StepContext): QuestionView | undefined {
       );
       break;
     case 'busy.ask':
-      title = '授業以外に、毎週の予定はありますか？';
+      title = '授業以外に毎週の予定はありますか？';
       content = (
         <div className={wizardOptions}>
           <button onClick={() => go('busy.name', { window: newWindow('busy') })}>

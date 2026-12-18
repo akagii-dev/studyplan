@@ -99,7 +99,7 @@ export function useCloseAfterSave(
       .catch((error) => {
         if (!disposed)
           onError(
-            `終了時の保存確認を開始できませんでした。保存済みを確認してから終了してください。${String(error)}`,
+            `終了時の保存確認を開始できませんでした。保存済みであることを確認してから終了してください。${String(error)}`,
           );
       });
     return () => {

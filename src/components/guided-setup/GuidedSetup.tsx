@@ -369,7 +369,7 @@ export function GuidedSetup({
       <div className="flex items-center justify-center gap-[7px] text-[12px] text-muted">
         <Check size={14} />
         {mode && w.step !== 'addition.saved'
-          ? '入力途中は自動保存されます。登録は最後の確認で行います。'
+          ? '入力途中の内容は自動保存されます。最後の確認で登録します。'
           : '入力は自動保存されます。'}
       </div>
       {mode && w.step !== 'addition.saved' && (

@@ -69,5 +69,5 @@
 
 - データ・秘密・ログ・配布物・テスト出力・依存物をコミットしない。コミットメッセージは日本語。
 - 仕様は既存のdocsへまとめ、変更は[CHANGELOG.md](CHANGELOG.md)の「## 未リリースの変更」へ書く。
-- 普段はリリースしない。検証済みの変更をmainへ入れ、リポジトリの4ファイルは公開版のまま据え置いてタグも作らない。`pnpm desktop:build` は実行時だけローカル用の版番号（`X.Y.(Z+1)-local.<日時>`）を自動で付けてインストーラーを生成するため、そのまま手元で上書き更新して使える。
+- 普段はリリースしない。検証済みの変更をmainへ入れ、リポジトリの4ファイルは公開版のまま据え置いてタグも作らない。`pnpm desktop:build` は実行時だけローカル用の版番号（`X.Y.(Z+1)-local.<日時>`）を自動で付けてインストーラーを生成するため、ビルド後は生成したインストーラーのサイレント実行（`/S`）で手元のインストール版（`%LOCALAPPDATA%\StudyPlan`）まで上書き置換する。
 - GitHub Releasesへの公開は依頼された場合だけ、[配布手順](docs/RELEASING.md)に従い、4か所の版番号（`package.json`・`src-tauri/tauri.conf.json`・`src-tauri/Cargo.toml`・`src-tauri/Cargo.lock`）と `CHANGELOG.md`・`README.md`・`docs/VALIDATION.md` を揃えて行う。配布物はインストーラー（setup.exe）だけにする。

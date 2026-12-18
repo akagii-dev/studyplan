@@ -139,7 +139,7 @@ export function Materials({ state, update, onAdd }: Props & { onAdd: () => void 
             </Field>
             <Field
               label="取り組む順序"
-              hint="同じ試験の中で小さい番号を先に学習。タームを使う場合は試験をまたいで区切ります"
+              hint="同じ試験の中では小さい番号から先に学習します。タームを使う場合は試験をまたいで区切ります。"
             >
               <input
                 type="number"
@@ -172,7 +172,7 @@ export function Materials({ state, update, onAdd }: Props & { onAdd: () => void 
               <Field
                 draftKey={`completed-${form.id}-${i}`}
                 label="初期完了数"
-                hint="記録画面から追加した数は含めません"
+                hint="記録画面から追加した数は含めません。"
               >
                 <input
                   type="number"
@@ -377,7 +377,7 @@ function ParallelMaterials({ state, update }: Props) {
     <div className="card compact grid gap-2 [&_li]:wrap-anywhere [&_ol]:m-0 [&_ol]:grid [&_ol]:list-none [&_ol]:gap-1 [&_ol]:p-0">
       <Field
         label="同時に進める教材数"
-        hint="取り組む順序（同じ番号は一覧の順）で区切ってタームにします。前のタームが全て終わってから次へ進みます。"
+        hint="取り組む順序（同じ番号は一覧の順）で区切ってタームにします。前のタームがすべて終わってから次へ進みます。"
       >
         <select
           value={limit ?? ''}
@@ -426,7 +426,7 @@ function ParallelMaterials({ state, update }: Props) {
             ))}
           </ol>
           {rounds > 1 && (
-            <p className="hint">周回ごとに、1周目のターム1から同じ順で繰り返します。</p>
+            <p className="hint">周回ごとに1周目のターム1から同じ順で繰り返します。</p>
           )}
         </>
       )}

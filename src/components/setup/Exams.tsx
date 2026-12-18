@@ -46,7 +46,7 @@ export function Exams({
     <div className={form.id ? 'split' : ''}>
       {form.id && (
         <section className="card">
-          <h2>試験・目標を設定してください。</h2>
+          <h2>試験・目標を設定してください</h2>
           <Field label="試験名">
             <input
               data-settings-edit="exam"

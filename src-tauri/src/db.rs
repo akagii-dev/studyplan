@@ -18,7 +18,7 @@ pub fn open(path: &Path) -> Result<Connection, String> {
         .map_err(|e| e.to_string())?;
     if version != 0 && version != 1 {
         return Err(
-            "この保存データは、このバージョンでは開けません。新しいStudyPlanで開いてください。"
+            "この保存データはこのバージョンでは開けません。新しいStudyPlanで開いてください。"
                 .into(),
         );
     }

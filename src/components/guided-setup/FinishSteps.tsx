@@ -39,7 +39,7 @@ export function FinishSteps(ctx: StepContext): QuestionView | undefined {
           {state.plan && (
             <div className={statusBox}>
               <h3>計画に未反映</h3>
-              <p>確定した変更は保存済みです。計画の更新は案を確認した後に行います。</p>
+              <p>確定した変更は保存済みです。計画案を確認してから計画を更新します。</p>
             </div>
           )}
           <button className="primary" onClick={onGenerate}>
@@ -60,7 +60,7 @@ export function FinishSteps(ctx: StepContext): QuestionView | undefined {
             </div>
           )}
           {mode === 'addExam' && !state.settings.materials.some((m) => m.examId === w.exam.id) && (
-            <p className="hint">この試験の学習予定は、教材を追加してから作成できます。</p>
+            <p className="hint">この試験の学習予定は教材を追加してから作成できます。</p>
           )}
           <RegistrationStatus
             state={state}
@@ -162,7 +162,7 @@ export function FocusSteps(ctx: StepContext): QuestionView | undefined {
       valid = state.settings.block > 0 && state.settings.block <= 1440;
       break;
     case 'focus.rest':
-      title = '間に何分、休憩しますか？';
+      title = '間に何分休憩しますか？';
       content = (
         <PresetNumberField
           presets={[5, 10, 15]}

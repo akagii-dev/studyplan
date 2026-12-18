@@ -66,7 +66,7 @@ export function refreshProposal(state: AppState, from = today()): AppState {
       throw new Error('設定が変わっています。現在の設定から見直してください。');
     return proposeSettings(state, state.proposal.plan.settingsSnapshot!, from);
   }
-  return propose(state, from, '現在の時刻と残数で、計画案を更新しました。');
+  return propose(state, from, '現在の時刻と残数で計画案を更新しました。');
 }
 export function releaseFixedAndRefresh(
   state: AppState,

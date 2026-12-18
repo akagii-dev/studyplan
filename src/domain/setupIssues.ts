@@ -117,7 +117,7 @@ export function setupIssues(s: Settings, from?: string): SetupIssue[] {
       title: '食事時間が未設定です',
       impact:
         missingMeals.map((key) => mealNames[key]).join('・') +
-        'の時間を除外できず、可処分時間を多く見積もる可能性があります。',
+        'の時間を除外できず、勉強できる時間を多く見積もる可能性があります。',
       action: '「時間枠・時間割」の食事の質問に回答するか、対話式の再計画で設定してください。',
     });
   for (const kind of scheduleKinds) {

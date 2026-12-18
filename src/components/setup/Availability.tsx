@@ -85,7 +85,7 @@ export function Availability({ state, update, focusTarget }: Props & { focusTarg
     <>
       <div className={split}>
         <section className="card">
-          <h2>いつ、勉強できそうですか？</h2>
+          <h2>いつ勉強できそうですか？</h2>
           <p>
             「勉強できる時間」は学習予定を置いてよい範囲です。開始から終了までずっと勉強する指定ではありません。授業・予定を除き、連続学習の長さと休憩・余裕率を適用して予定を作ります。
           </p>

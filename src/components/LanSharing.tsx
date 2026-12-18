@@ -131,14 +131,14 @@ export function LanSharing() {
       <div className="mt-4 grid gap-4 [&_p]:m-0 [&_p]:wrap-anywhere" aria-busy={pending !== null}>
         <p id="lan-sharing-warning" className="text-warning">
           <strong>注意：</strong>同じWi-Fiの信頼できる端末で使用してください。HTTP通信は暗号化されません。
-          {!status?.active && 'キーを知る人は学習データを閲覧・変更できます。'}
+          {!status?.active && 'キーを知っている人は学習データを閲覧・変更できます。'}
         </p>
         {error && <p id="lan-sharing-error" className="error" role="alert">{error}</p>}
         {status?.active ? (
           <>
             <p>LAN公開先：{activeCandidate ? lanAddressLabel(activeCandidate) : status.address}</p>
             <p id="lan-sharing-key-warning" className="text-warning">
-              キーを知る人は学習データを閲覧・変更できます。接続リンク・QRコードにもキーを含みます。共有しないでください。
+              キーを知っている人は学習データを閲覧・変更できます。接続リンクやQRコードにもキーが含まれます。共有しないでください。
             </p>
             {connectionLink && (
               <figure className="m-0 grid gap-2 [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-full">
@@ -189,7 +189,7 @@ export function LanSharing() {
           ) : status.addresses.length === 1 ? <p>LANアドレス：{lanAddressLabel(status.addresses[0])}</p> :
             <p>LANが見つかりません。Wi-Fiまたは有線LANに接続して、状態を再確認してください。</p>
         )}
-        <p className="text-muted">アプリ終了で公開を停止します。開始するたびにキーが変わります。</p>
+        <p className="text-muted">アプリを終了すると公開を停止します。開始するたびにキーが変わります。</p>
         <div className="flex flex-wrap gap-2">
           {status?.active ? (
             <button type="button" onClick={() => void changeSharing('stop')} disabled={!!pending}>

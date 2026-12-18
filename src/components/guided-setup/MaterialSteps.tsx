@@ -71,7 +71,7 @@ export function MaterialSteps(ctx: StepContext): QuestionView | undefined {
       break;
     case 'material.completed': {
       const i = Math.min(w.roundIndex, w.material.rounds.length - 1);
-      title = `${i + 1}周目は、すでに何問終わっていますか？`;
+      title = `${i + 1}周目はすでに何問終わっていますか？`;
       content = (
         <Field label={`${i + 1}周目の初期完了数`} hint="記録画面から追加した問題数は含めません。">
           <input
@@ -115,7 +115,7 @@ export function MaterialSteps(ctx: StepContext): QuestionView | undefined {
         w.material.rounds[0].minutes > 0 && w.material.rounds[0].minutes <= MAX_MINUTES_PER_UNIT;
       break;
     case 'material.custom':
-      title = '周回ごとに、所要時間を変えますか？';
+      title = '周回ごとに所要時間を変えますか？';
       content = (
         <div className={wizardOptions}>
           <button

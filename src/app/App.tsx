@@ -136,7 +136,7 @@ function CloseSyncErrorDialog({
           <p className="m-0 text-[0.9375rem] text-ink" role="status" aria-live="polite">
             {authenticating
               ? 'ブラウザーが開きます。Googleアカウントで許可を完了してください。'
-              : '「再認証」でGoogleにログインし直すと、同期してから終了します。'}
+              : '再認証が完了すると、同期してから終了します。'}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2 pt-1">

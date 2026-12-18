@@ -360,10 +360,10 @@ export function TodayWorkspace({
         <h1 tabIndex={-1} className="mb-2">
           今日
         </h1>
-        <p className="mb-6">試験日・教材・学習できる時間を入れると、毎日の予定を自動で組み立てます。</p>
+        <p className="mb-6">試験日・教材・勉強できる時間を入れると、毎日の予定を自動で組み立てます。</p>
         <div className="liquid-glass rounded-[22px] bg-surface p-7 [box-shadow:var(--dusk-pane-shadow)]">
           <h2 className="mb-2">学習計画をつくる</h2>
-          <p className="mb-5">最初の設定を終えると、今日の記録と 1 日のタイムラインがここに並びます。</p>
+          <p className="mb-5">最初の設定を終えると、今日の記録と1日のタイムラインがここに並びます。</p>
           <button type="button" className="primary" onClick={() => navigate('setup')}>
             設定を始める <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>

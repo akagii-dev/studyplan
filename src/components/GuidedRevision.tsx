@@ -325,7 +325,7 @@ export function GuidedRevision({ state, update, onClose }: Props & { onClose: ()
       set: () => {},
     });
     add({
-      label: study ? '何時から勉強できる状態ですか？' : '授業・予定は何時に始まりますか？',
+      label: study ? '何時から勉強できますか？' : '授業・予定は何時に始まりますか？',
 
       value: clock(w.start),
       type: 'time',
@@ -419,11 +419,11 @@ export function GuidedRevision({ state, update, onClose }: Props & { onClose: ()
       scope={`revision/${d.id}/${d.topic}/${d.itemId}/${d.index}`}
     >
       <section className={`card ${questionCard} [&_.wizard-options]:mx-0 [&_.wizard-options]:mt-4 [&_.wizard-options]:mb-6 [&_.wizard-options_button]:flex-col [&_.wizard-options_button]:items-start [&_.wizard-options_button]:text-left [&_li]:mx-0 [&_li]:my-2.5`} aria-label="対話式の再計画">
-        <p>変更は、最後に承認すると反映されます。</p>
+        <p>変更は最後に承認すると反映されます。</p>
         {stale && (
           <Warning
             id="guidedrevision-0"
-            title="下書きの元の設定が変更されています"
+            title="下書きの作成後に設定が変更されています"
             version={[d.id, state.settings]}
           >
             <button type="button" onClick={() => void update(beginRevision)}>

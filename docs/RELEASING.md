@@ -1,10 +1,20 @@
 # リリース手順
 
-版番号は、不具合・不便の修正ではpatch、UI変更ではminorを上げる。
+個人開発・個人利用のため、普段はリリースせず、手元でビルドしたインストーラーで使う。GitHub Releasesへの公開は、依頼された場合だけ「GitHub Releasesへの公開」の手順で行う。
 
-公開を依頼された場合に実施する。公開済みリリースの内容とタグは書き換えない。古いリリースはユーザーの指示があれば削除してよい（タグは残す）。配布物はWindows用インストーラー`StudyPlan-X.Y.Z-setup.exe`の1点だけとする。
+## 普段の運用（ローカルビルド）
 
-1. `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`のアプリ版を揃え、仕様・境界・UI契約に影響する変更がある場合は`CLAUDE.md`・`docs/SPEC.md`・`docs/ARCHITECTURE.md`を同期し、`CHANGELOG.md`の「## vX.Y.Z の変更」と`README.md`の最新版リンクを更新する。検証の要点は`docs/VALIDATION.md`へ記録する。デスクトップ配布版に含まれる任意のGoogleカレンダー同期機能は、ユーザーが設定・操作しない限り外部通信を行わない。
+1. 変更ごとに`pnpm verify`と変更に応じた検証を行い、mainへコミットする（pushしてよい）。版番号は上げず、タグも作らない。
+2. 変更点は`CHANGELOG.md`の「## 未リリースの変更」へ追記する。`README.md`の最新版リンクと`docs/VALIDATION.md`の版ごとの記録は、リリースするときにまとめて更新する。
+3. 手元で使うときは`pnpm desktop:build`でインストーラーを作り、`src-tauri/target/release/bundle/nsis/StudyPlan_X.Y.Z_x64-setup.exe`を実行する。版番号が同じため「既にインストールされています」の画面が出るので、「コンポーネントの追加・再インストール」を選ぶ。学習データ（`%APPDATA%\jp.local.studyplan\`）は変わらない。
+
+## GitHub Releasesへの公開（依頼時のみ）
+
+版番号は、前回のリリースからの変更に不具合・不便の修正だけならpatch、UI変更を含むならminorを上げる。
+
+公開済みリリースの内容とタグは書き換えない。古いリリースはユーザーの指示があれば削除してよい（タグは残す）。配布物はWindows用インストーラー`StudyPlan-X.Y.Z-setup.exe`の1点だけとする。
+
+1. `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`のアプリ版を揃え、仕様・境界・UI契約に影響する変更がある場合は`CLAUDE.md`・`docs/SPEC.md`・`docs/ARCHITECTURE.md`を同期し、`CHANGELOG.md`の「## vX.Y.Z の変更」と`README.md`の最新版リンクを更新する。`CHANGELOG.md`は「## 未リリースの変更」の見出しを「## vX.Y.Z の変更」へ改める。検証の要点は`docs/VALIDATION.md`へ記録する。デスクトップ配布版に含まれる任意のGoogleカレンダー同期機能は、ユーザーが設定・操作しない限り外部通信を行わない。
 2. `pnpm verify`と変更に応じた検証を行い、mainへコミットする。
 3. `pnpm release`でインストーラーを作成する。版番号の一致・CHANGELOGの対象版・未コミット変更なしを確認し、`release/StudyPlan-X.Y.Z-setup.exe`と公開文`.test-data/release-notes.md`を作る。
 4. `pnpm release -Publish`でタグ付け・main/タグのpush・GitHub Releasesへの公開・添付の確認まで行う。mainのpushでデモ配信が走るため、その結果も確認する。

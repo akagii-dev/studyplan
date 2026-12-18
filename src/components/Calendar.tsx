@@ -291,7 +291,7 @@ export function Calendar({
     calendarRef.current?.querySelector<HTMLButtonElement>('.date-number[aria-pressed="true"]')?.focus({ preventScroll: true });
   };
   const selectedDayPanel = showDay && (
-    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-[22px] border-0 bg-surface p-4 [box-shadow:var(--dusk-pane-shadow),var(--shadow-dialog)] bottom-20 right-4 z-30 h-max max-h-[min(48dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))] liquid-glass" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
+    <aside className="card day-panel fixed m-0 overflow-auto overscroll-contain rounded-[22px] border-0 bg-surface-solid p-4 [box-shadow:var(--dusk-pane-shadow),var(--shadow-dialog)] bottom-20 right-4 z-30 h-max max-h-[min(48dvh,calc(100dvh-160px))] w-[min(26rem,calc(100vw-32px))] liquid-glass" aria-label="選択した日の学習詳細" ref={detailRef} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDay(); } }}>
       <div className={panelHeading}>
       <button
         className={panelClose}
@@ -391,7 +391,7 @@ export function Calendar({
       )}
       {settingsOpen && (
         <div ref={settingsPanelRef} id={settingsId} role="dialog" aria-labelledby={settingsId + '-title'}
-          className="card compact calendar-display-settings fixed m-0 overflow-auto overscroll-contain rounded-[22px] border-0 bg-surface p-4 [box-shadow:var(--dusk-pane-shadow),var(--shadow-popover)] z-30 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))] liquid-glass" style={settingsPosition}
+          className="card compact calendar-display-settings fixed m-0 overflow-auto overscroll-contain rounded-[22px] border-0 bg-surface-solid p-4 [box-shadow:var(--dusk-pane-shadow),var(--shadow-popover)] z-30 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))] liquid-glass" style={settingsPosition}
           onKeyDown={event => {
             if (event.key === 'Tab') {
               const controls = settingsPanelRef.current?.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('button, select');

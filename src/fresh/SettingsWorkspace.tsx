@@ -357,7 +357,7 @@ export function SettingsWorkspace({
 
             <div
               id="settings-plan-check"
-              className="scroll-mt-24 pt-3 [&_.error]:mb-2 [&_li]:mt-2 [&_li_button]:ms-2 [&_ul]:mx-0 [&_ul]:mt-2 [&_ul]:mb-0 [&_ul]:ps-5"
+              className="scroll-mt-24 pt-3 empty:pt-0 [&_.error]:mb-2 [&_li]:mt-2 [&_li_button]:ms-2 [&_ul]:mx-0 [&_ul]:mt-2 [&_ul]:mb-0 [&_ul]:ps-5"
             >
               {attempted && missing.length > 0 && (
                 <p className="error" role="alert">
@@ -382,7 +382,7 @@ export function SettingsWorkspace({
             </div>
           </section>
 
-          <details className="settings-extra mt-6 border-t border-line pt-4 [&_summary]:cursor-pointer [&_summary]:text-[15px] [&_summary]:font-medium [&_summary]:text-ink open:[&_summary]:mb-3">
+          <details className="settings-extra mt-4 [&_summary]:cursor-pointer [&_summary]:text-[15px] [&_summary]:font-medium [&_summary]:text-ink open:[&_summary]:mb-3">
             <summary>追加の条件{attentionCount ? `（要確認 ${attentionCount}件）` : ''}</summary>
             <div className="divide-y divide-line border-t border-line">
               <div className={rowClass()}>
@@ -576,7 +576,7 @@ export function SettingsWorkspace({
                     )}
                   </div>
                   <span className="text-[12px] text-muted">
-                    値を下げると、各パネルやダイアログの透過とガラス質感が強まります。
+                    値を下げると、各画面のパネルの透過とガラス質感が強まります。ダイアログや通知は透過しません。
                   </span>
                 </div>
                 <div className="flex items-center gap-3">

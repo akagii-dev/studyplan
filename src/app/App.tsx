@@ -22,6 +22,8 @@ import { propose, proposeRestart } from '../domain/planning';
 import { currentPlanReconciliation, currentProgressAdjustment } from '../domain/progressAdjustment';
 import { requirePlanningInputs } from '../domain/setupIssues';
 import { usePersistentAppState } from '../hooks/usePersistentAppState';
+import type { CloseSyncError } from '../hooks/useCloseAfterSave';
+import { authenticateGoogleCalendar } from '../desktopGoogleCalendar';
 import { runBusyTask, useBusyTask } from '../hooks/busyTask';
 import { Page, pageNames } from './navigation';
 import { Warning } from '../components/common';
@@ -68,33 +70,55 @@ function BusyIndicator() {
 
 /** Native dialog shown when auto-sync fails on close so recovery choices keep focus trapped. */
 function CloseSyncErrorDialog({
-  message,
+  error,
+  onRetry,
   onCloseWithoutSync,
   onDismiss,
 }: {
-  message: string;
+  error: CloseSyncError;
+  onRetry: () => void;
   onCloseWithoutSync: () => void;
   onDismiss: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
+  const firstRef = useRef<HTMLButtonElement>(null);
+  const mounted = useRef(true);
+  const [authenticating, setAuthenticating] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   useEffect(() => {
+    mounted.current = true;
     const dialog = dialogRef.current;
     if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
       dialog.showModal();
     }
-    cancelRef.current?.focus({ preventScroll: true });
+    firstRef.current?.focus({ preventScroll: true });
     return () => {
+      mounted.current = false;
       if (dialog?.open) dialog.close();
     };
   }, []);
+
+  const reauthenticate = async () => {
+    if (authenticating) return;
+    setAuthError('');
+    setAuthenticating(true);
+    try {
+      await authenticateGoogleCalendar();
+      // Going back while the browser is open cancels the exit, so only retry from an open dialog.
+      if (mounted.current) onRetry();
+    } catch (cause) {
+      if (mounted.current) setAuthError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      if (mounted.current) setAuthenticating(false);
+    }
+  };
 
   return (
     <dialog
       ref={dialogRef}
       aria-label="終了時の同期に失敗しました"
-      className="fixed inset-0 m-auto w-[min(30rem,calc(100vw-32px))] rounded-card border-0 bg-surface p-0 text-ink [box-shadow:var(--shadow-dialog)] backdrop:bg-backdrop"
+      className="fixed inset-0 m-auto w-[min(30rem,calc(100vw-32px))] rounded-card border-0 bg-surface-solid p-0 text-ink [box-shadow:var(--shadow-dialog)] backdrop:bg-backdrop"
       onCancel={(event) => {
         event.preventDefault();
         onDismiss();
@@ -106,13 +130,31 @@ function CloseSyncErrorDialog({
         </h2>
         <p className="m-0 text-[0.9375rem] text-ink">StudyPlan本体の学習データは保存済みです。</p>
         <p className="error m-0 whitespace-pre-wrap" role="alert">
-          {message}
+          {authError || error.message}
         </p>
+        {error.authRequired && (
+          <p className="m-0 text-[0.9375rem] text-ink" role="status" aria-live="polite">
+            {authenticating
+              ? 'ブラウザーが開きます。Googleアカウントで許可を完了してください。'
+              : '「再認証」でGoogleにログインし直すと、同期してから終了します。'}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2 pt-1">
+          {error.authRequired && (
+            <button
+              ref={firstRef}
+              type="button"
+              className="primary min-h-11 whitespace-nowrap"
+              disabled={authenticating}
+              onClick={() => void reauthenticate()}
+            >
+              {authenticating ? '認証中…' : '再認証'}
+            </button>
+          )}
           <button
-            ref={cancelRef}
+            ref={error.authRequired ? undefined : firstRef}
             type="button"
-            className="primary min-h-11 whitespace-nowrap"
+            className={`min-h-11 whitespace-nowrap ${error.authRequired ? '' : 'primary'}`}
             onClick={onDismiss}
           >
             終了を中止して戻る
@@ -218,6 +260,7 @@ export default function App() {
     dismissCloseSyncError,
     closeWithoutSaving,
     closeWithoutSync,
+    retryCloseSync,
     readSavedState,
     restore,
     exportSaved,
@@ -403,7 +446,8 @@ export default function App() {
       )}
       {closeSyncError && !closing && !restoring && !recovery && (
         <CloseSyncErrorDialog
-          message={closeSyncError}
+          error={closeSyncError}
+          onRetry={() => void retryCloseSync().catch((cause) => setError(String(cause)))}
           onCloseWithoutSync={() => void closeWithoutSync().catch((cause) => setError(String(cause)))}
           onDismiss={dismissCloseSyncError}
         />

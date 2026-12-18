@@ -109,7 +109,7 @@ Desktopの通常保存・復元はバックアップと同じスキーマ・参�
 | `src/fresh/DuskShell.tsx`            | 上部ガラスバー（狭幅は下部ドック）、見出し、保存状態表示、配色・文字サイズ・表示ダイヤル反映と切替時トランジション抑止、入力方法に応じた画面移動時のフォーカス |
 | `src/app/navigation.ts`              | ページ型とナビゲーション定義                                                           |
 | `src/fresh/TodayWorkspace.tsx`       | ホーム（Fresh-UI Dusk）の表示（記録行最優先配置、ターム・メモ、コンパクトタイムライン） |
-| `src/hooks/usePersistentAppState.ts` | SQLite読込、保存キュー、リビジョン競合、保存失敗後の再読込、復元、保存完了を待つ書出し（終了時Googleカレンダー自動同期の連携を含む） |
+| `src/hooks/usePersistentAppState.ts` | SQLite読込、保存キュー、リビジョン競合、保存失敗後の再読込、復元、保存完了を待つ書出し（終了時Googleカレンダー自動同期の連携と、認証切れ時の再認証からの終了やり直しを含む） |
 | `src/hooks/useCloseAfterSave.ts`     | サイズを含む未完了の保存を待ってウィンドウを閉じる処理                                 |
 | `src-tauri/src/window_state.rs`      | ネイティブのサイズ・最大化状態の監視、終了前保存、表示前の復元と作業領域への補正       |
 | `src/domain/googleCalendarSync.ts`   | Googleカレンダー片方向同期向けの予定抽出・時刻整形・管理タグ差分計算（純粋処理）       |

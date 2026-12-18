@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { GoogleCalendarAuthError } from '../desktopGoogleCalendar';
 
 export type ClosingPhase = false | 'saving' | 'syncing';
+/** Why close-time sync failed; `authRequired` lets the dialog offer signing in again. */
+export type CloseSyncError = { message: string; authRequired: boolean };
 
 export function useCloseAfterSave(
   queue: RefObject<Promise<void>>,
@@ -13,7 +16,7 @@ export function useCloseAfterSave(
   syncOnClose?: (onBeginSync: () => void) => Promise<void>,
 ) {
   const [closing, setClosing] = useState<ClosingPhase>(false);
-  const [closeSyncError, setCloseSyncError] = useState('');
+  const [closeSyncError, setCloseSyncError] = useState<CloseSyncError | null>(null);
   const inFlight = useRef(false);
   const syncRef = useRef(syncOnClose);
   syncRef.current = syncOnClose;
@@ -36,7 +39,7 @@ export function useCloseAfterSave(
           return;
         }
         inFlight.current = true;
-        setCloseSyncError('');
+        setCloseSyncError(null);
         const started = generation.current;
         try {
           await invoke('save_window_state');
@@ -73,9 +76,10 @@ export function useCloseAfterSave(
                   '保存に失敗したため終了を中止しました。保存済みの内容を確認し、最後の変更を入力し直してください。',
                 );
               } else {
-                setCloseSyncError(
-                  syncError instanceof Error ? syncError.message : String(syncError),
-                );
+                setCloseSyncError({
+                  message: syncError instanceof Error ? syncError.message : String(syncError),
+                  authRequired: syncError instanceof GoogleCalendarAuthError,
+                });
               }
             }
           }
@@ -104,7 +108,7 @@ export function useCloseAfterSave(
     };
   }, [queue, pending, generation, unconfirmed, onError]);
 
-  const dismissCloseSyncError = useCallback(() => setCloseSyncError(''), []);
+  const dismissCloseSyncError = useCallback(() => setCloseSyncError(null), []);
 
   return {
     closing,
@@ -119,8 +123,13 @@ export function useCloseAfterSave(
     closeWithoutSync: async () => {
       if (pending.current || unconfirmed.current)
         throw new Error('保存処理が終わるまでお待ちください。');
-      setCloseSyncError('');
+      setCloseSyncError(null);
       await getCurrentWindow().destroy();
+    },
+    /** Ask to close again, so the save and sync above run once more (after signing in again). */
+    retryCloseSync: async () => {
+      setCloseSyncError(null);
+      await getCurrentWindow().close();
     },
   };
 }

@@ -69,6 +69,7 @@ export function usePersistentAppState() {
     dismissCloseSyncError,
     closeWithoutSaving,
     closeWithoutSync,
+    retryCloseSync,
   } = useCloseAfterSave(
     queue,
     pendingSaves,
@@ -405,6 +406,7 @@ export function usePersistentAppState() {
     dismissCloseSyncError,
     closeWithoutSaving,
     closeWithoutSync,
+    retryCloseSync,
     readSavedState: reloadLatest,
     restore,
     exportSaved,

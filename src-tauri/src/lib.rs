@@ -60,7 +60,7 @@ async fn google_calendar_fetch_snapshot(
     time_zone: String,
     create_if_missing: bool,
     time_min: String,
-) -> Result<google_calendar::CalendarRemoteSnapshot, String> {
+) -> Result<google_calendar::CalendarRemoteSnapshot, google_calendar::SyncError> {
     gcal.fetch_snapshot(&calendar_summary, &time_zone, create_if_missing, &time_min)
         .await
 }
@@ -70,7 +70,7 @@ async fn google_calendar_apply_mutations(
     calendar_id: String,
     operations: Vec<google_calendar::CalendarEventMutation>,
     next_sync_state: google_calendar::CalendarSyncState,
-) -> Result<google_calendar::CalendarApplyMutationsResult, String> {
+) -> Result<google_calendar::CalendarApplyMutationsResult, google_calendar::SyncError> {
     gcal.apply_mutations(&calendar_id, operations, next_sync_state)
         .await
 }

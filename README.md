@@ -20,7 +20,7 @@
 
 「バックアップ」から設定・計画・実績・入力途中を `.studyplan.json` に保存できます。復元は内容の確認後に全体を置き換え、直前の状態に1回分戻せます。
 
-[最新版 v2.16.1](https://github.com/akagii-dev/studyplan/releases/tag/v2.16.1)のインストーラー `StudyPlan-2.16.1-setup.exe` をダウンロードして実行し、画面の案内に沿ってインストールしてください。管理者権限は不要で、スタートメニューから起動できます。Windows + Microsoft Edge WebView2 Runtimeが必要です。外部アカウントは通常不要です（Windowsデスクトップ版のカレンダー画面から任意でGoogleカレンダー専用サブカレンダーへの片方向同期も設定でき、未設定・未操作時は外部通信を行いません）。
+[最新版 v2.16.1](https://github.com/akagii-dev/studyplan/releases/tag/v2.16.1)のインストーラー `StudyPlan-2.16.1-setup.exe` をダウンロードして実行し、画面の案内に沿ってインストールしてください。管理者権限は不要で、スタートメニューから起動できます。Windows + Microsoft Edge WebView2 Runtimeが必要です。リリースは節目だけで、mainの最新の変更は含まれないことがあります（最新の変更は[開発](#開発)の手順で手元でビルドして使います）。外部アカウントは通常不要です（Windowsデスクトップ版のカレンダー画面から任意でGoogleカレンダー専用サブカレンダーへの片方向同期も設定でき、未設定・未操作時は外部通信を行いません）。
 
 設定の「表示」では表示モード（ダーク／ライト／システム）・文字サイズ（標準14px／大きめ16px）・コントラスト・ガラスの不透明度を選べ、その場で表示プレビューを確認できます。
 
@@ -66,7 +66,7 @@ UI・進捗変更の契約と検証範囲は[プロダクト契約](docs/ARCHITE
 
 WebView2の画面データも起動ごとに `.test-data/native-webview-*` へ分離します。`STUDYPLAN_TEST_DATA_DIR`はdebugビルド専用です。配布版の`scripts/release-smoke.mjs`は、別のWindowsテストアカウントで`STUDYPLAN_ISOLATED_WINDOWS_PROFILE=1`を指定した場合のみ実行できます。通常アカウントでは実行しないでください。
 
-`pnpm desktop:build` はNSISのインストーラーを生成します（`src-tauri/target/release/bundle/nsis/`）。実行ファイルは `src-tauri/target/release/studyplan.exe`。配布用のインストーラーは `pnpm release` で `release/StudyPlan-X.Y.Z-setup.exe` に作ります。
+`pnpm desktop:build` はNSISのインストーラーを生成します（`src-tauri/target/release/bundle/nsis/`）。実行ファイルは `src-tauri/target/release/studyplan.exe`。普段はこのインストーラーを手元で実行して使います（版番号が同じため、「コンポーネントの追加・再インストール」を選びます）。公開用のインストーラーは、リリースするときだけ `pnpm release` で `release/StudyPlan-X.Y.Z-setup.exe` に作ります。
 
 ## 実装の構成
 

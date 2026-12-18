@@ -20,11 +20,11 @@ function toastRoot() {
 
 const tones = {
   error: {
-    className: 'liquid-glass rounded-[14px] bg-glass text-ink [box-shadow:var(--dusk-pane-shadow)]',
+    className: 'liquid-glass rounded-[14px] bg-surface-solid text-ink [box-shadow:var(--dusk-pane-shadow)]',
     dot: 'bg-error',
   },
   warning: {
-    className: 'liquid-glass rounded-[14px] bg-glass text-ink [box-shadow:var(--dusk-pane-shadow)]',
+    className: 'liquid-glass rounded-[14px] bg-surface-solid text-ink [box-shadow:var(--dusk-pane-shadow)]',
     dot: 'bg-warning',
   },
 };

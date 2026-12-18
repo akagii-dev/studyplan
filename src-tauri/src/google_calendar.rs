@@ -529,7 +529,7 @@ impl GoogleCalendarService {
         time_zone: &str,
         create_if_missing: bool,
         time_min: &str,
-    ) -> Result<CalendarRemoteSnapshot, String> {
+    ) -> Result<CalendarRemoteSnapshot, SyncError> {
         let _guard = self.lock.lock().await;
         let sync_state = self.read_sync_state()?;
         let normalized_summary = if calendar_summary.trim().is_empty() {
@@ -549,7 +549,7 @@ impl GoogleCalendarService {
             .filter(|id| !id.is_empty() && *id != "primary")
         {
             if sync_state.calendar_summary.as_deref().map(str::trim) == Some(normalized_summary) {
-                match self.list_calendar_events_inner(cached_id, time_min).await {
+                match self.list_calendar_events(cached_id, time_min).await {
                     Ok(events) => {
                         return Ok(CalendarRemoteSnapshot {
                             calendar_id: Some(cached_id.to_string()),
@@ -566,7 +566,7 @@ impl GoogleCalendarService {
                     {
                         // Cached calendar disappeared remotely; fall back to full discovery.
                     }
-                    Err(err) => return Err(err.message),
+                    Err(err) => return Err(err),
                 }
             }
         }
@@ -626,7 +626,7 @@ impl GoogleCalendarService {
         calendar_id: &str,
         operations: Vec<CalendarEventMutation>,
         mut next_sync_state: CalendarSyncState,
-    ) -> Result<CalendarApplyMutationsResult, String> {
+    ) -> Result<CalendarApplyMutationsResult, SyncError> {
         let _guard = self.lock.lock().await;
         let mut created_ids = HashMap::new();
         if !operations.is_empty() {
@@ -634,7 +634,7 @@ impl GoogleCalendarService {
             self.get_valid_access_token(None).await?;
 
             // Each event is one API call; sending a few at once keeps close-time sync within its limit.
-            let results: Vec<Result<Option<(String, String)>, String>> = stream::iter(operations)
+            let results: Vec<Result<Option<(String, String)>, SyncError>> = stream::iter(operations)
                 .map(|op| self.apply_mutation(calendar_id, op))
                 .buffer_unordered(MAX_CONCURRENT_MUTATIONS)
                 .collect()
@@ -664,7 +664,7 @@ impl GoogleCalendarService {
         &self,
         calendar_id: &str,
         op: CalendarEventMutation,
-    ) -> Result<Option<(String, String)>, String> {
+    ) -> Result<Option<(String, String)>, SyncError> {
         match op {
                 CalendarEventMutation::Insert {
                     key,
@@ -748,10 +748,8 @@ impl GoogleCalendarService {
         }
     }
 
-    async fn get_valid_access_token(&self, failed_token: Option<&str>) -> Result<String, String> {
-        let token = self.read_token()?.ok_or_else(|| {
-            "Google アカウントに未ログインです。「Google にログイン」から認証してください。".to_string()
-        })?;
+    async fn get_valid_access_token(&self, failed_token: Option<&str>) -> Result<String, SyncError> {
+        let token = self.read_token()?.ok_or_else(not_signed_in)?;
         let now = now_millis();
         if failed_token.is_none()
             && !token.access_token.is_empty()
@@ -761,9 +759,7 @@ impl GoogleCalendarService {
         }
 
         let _token_guard = self.token_lock.lock().await;
-        let token = self.read_token()?.ok_or_else(|| {
-            "Google アカウントに未ログインです。「Google にログイン」から認証してください。".to_string()
-        })?;
+        let token = self.read_token()?.ok_or_else(not_signed_in)?;
         let now = now_millis();
         if !token.access_token.is_empty()
             && now < token.expires_at - 60_000
@@ -776,8 +772,9 @@ impl GoogleCalendarService {
             .as_deref()
             .filter(|s| !s.is_empty())
             .ok_or_else(|| {
-                "更新用リフレッシュトークンがありません。「Google にログイン」から再認証してください。"
-                    .to_string()
+                SyncError::auth(
+                    "更新用リフレッシュトークンがありません。「再認証」から Google にログインし直してください。",
+                )
             })?;
 
         let client = self.read_client_config()?;
@@ -798,10 +795,11 @@ impl GoogleCalendarService {
             .await
             .map_err(|e| {
                 if e.oauth_error.as_deref() == Some("invalid_grant") {
-                    "Google 認証の有効期限が切れたか無効になりました（テスト公開モードでは 7 日間で失効します）。「Google にログイン」ボタンから再認証してください。"
-                        .to_string()
+                    SyncError::auth(
+                        "Google 認証の有効期限が切れたか無効になりました（テスト公開モードでは 7 日間で失効します）。「再認証」から Google にログインし直してください。",
+                    )
                 } else {
-                    e.message
+                    SyncError::from(e.message)
                 }
             })?;
 
@@ -909,7 +907,7 @@ impl GoogleCalendarService {
         Ok(data)
     }
 
-    async fn list_calendars(&self) -> Result<Vec<CalendarListEntry>, String> {
+    async fn list_calendars(&self) -> Result<Vec<CalendarListEntry>, SyncError> {
         let mut items = Vec::new();
         let mut page_token: Option<String> = None;
         loop {
@@ -941,7 +939,7 @@ impl GoogleCalendarService {
         &self,
         summary: &str,
         time_zone: &str,
-    ) -> Result<CreatedCalendarResponse, String> {
+    ) -> Result<CreatedCalendarResponse, SyncError> {
         let val = self
             .api_json(
                 Method::POST,
@@ -952,24 +950,14 @@ impl GoogleCalendarService {
             )
             .await?;
         serde_json::from_value(val)
-            .map_err(|e| format!("作成した Google カレンダーの解析に失敗しました: {e}"))
+            .map_err(|e| format!("作成した Google カレンダーの解析に失敗しました: {e}").into())
     }
 
     async fn list_calendar_events(
         &self,
         calendar_id: &str,
         time_min: &str,
-    ) -> Result<Vec<RemoteCalendarEvent>, String> {
-        self.list_calendar_events_inner(calendar_id, time_min)
-            .await
-            .map_err(|e| e.message)
-    }
-
-    async fn list_calendar_events_inner(
-        &self,
-        calendar_id: &str,
-        time_min: &str,
-    ) -> Result<Vec<RemoteCalendarEvent>, ApiError> {
+    ) -> Result<Vec<RemoteCalendarEvent>, SyncError> {
         let mut items = Vec::new();
         let mut page_token: Option<String> = None;
         loop {
@@ -985,7 +973,7 @@ impl GoogleCalendarService {
                 query.push(("pageToken", token.clone()));
             }
             let val = self
-                .api_json_raw(
+                .api_json(
                     Method::GET,
                     &["calendars", calendar_id, "events"],
                     &query,
@@ -993,11 +981,8 @@ impl GoogleCalendarService {
                     false,
                 )
                 .await?;
-            let parsed: CalendarEventsListResponse =
-                serde_json::from_value(val).map_err(|e| ApiError {
-                    status: None,
-                    message: format!("Google カレンダー予定一覧の解析に失敗しました: {e}"),
-                })?;
+            let parsed: CalendarEventsListResponse = serde_json::from_value(val)
+                .map_err(|e| format!("Google カレンダー予定一覧の解析に失敗しました: {e}"))?;
             for raw in parsed.items {
                 let studyplan_key = raw
                     .extended_properties
@@ -1029,37 +1014,13 @@ impl GoogleCalendarService {
         query: &[(&str, String)],
         body: Option<Value>,
         ignore_not_found: bool,
-    ) -> Result<Value, String> {
-        self.api_json_raw(method, segments, query, body, ignore_not_found)
-            .await
-            .map_err(|e| e.message)
-    }
-
-    async fn api_json_raw(
-        &self,
-        method: Method,
-        segments: &[&str],
-        query: &[(&str, String)],
-        body: Option<Value>,
-        ignore_not_found: bool,
-    ) -> Result<Value, ApiError> {
+    ) -> Result<Value, SyncError> {
         let mut auth_retried = false;
         let mut failed_token: Option<String> = None;
         let mut transient_attempts: u32 = 0;
         loop {
-            let token = self
-                .get_valid_access_token(failed_token.as_deref())
-                .await
-                .map_err(|message| ApiError {
-                    status: None,
-                    message,
-                })?;
-            let url = build_api_url(&self.api_base_url, segments, query).map_err(|message| {
-                ApiError {
-                    status: None,
-                    message,
-                }
-            })?;
+            let token = self.get_valid_access_token(failed_token.as_deref()).await?;
+            let url = build_api_url(&self.api_base_url, segments, query)?;
 
             let mut req = self.http.request(method.clone(), url).bearer_auth(&token);
             if let Some(ref payload) = body {
@@ -1080,10 +1041,7 @@ impl GoogleCalendarService {
                     continue;
                 }
                 Err(e) => {
-                    return Err(ApiError {
-                        status: None,
-                        message: format!("Google Calendar API への接続に失敗しました: {e}"),
-                    });
+                    return Err(format!("Google Calendar API への接続に失敗しました: {e}").into());
                 }
             };
             let status = res.status();
@@ -1135,45 +1093,85 @@ impl GoogleCalendarService {
                     .await;
                     continue;
                 }
+                if status == StatusCode::UNAUTHORIZED {
+                    // Still rejected after refreshing the token once: only signing in again helps.
+                    return Err(SyncError::auth(
+                        "Google の認証を確認できませんでした。「再認証」から Google にログインし直してください。",
+                    ));
+                }
                 if status == StatusCode::FORBIDDEN {
                     if reason == "accessNotConfigured"
                         || msg.contains("has not been used")
                         || msg.contains("is disabled")
                     {
-                        return Err(ApiError {
-                            status: Some(status),
-                            message: "Google Calendar API が有効になっていません。Google Cloud Console の「API とサービス」から Google Calendar API を有効化してください。"
-                                .to_string(),
-                        });
+                        return Err(SyncError::status(
+                            status,
+                            "Google Calendar API が有効になっていません。Google Cloud Console の「API とサービス」から Google Calendar API を有効化してください。",
+                        ));
                     }
                     if reason == "insufficientPermissions"
                         || msg.to_ascii_lowercase().contains("insufficient")
                         || msg.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT")
                     {
-                        return Err(ApiError {
-                            status: Some(status),
-                            message: "Google カレンダーのアクセス権限が不足しています。「再認証」ボタンから権限を許可し直してください。"
-                                .to_string(),
-                        });
+                        return Err(SyncError::auth(
+                            "Google カレンダーのアクセス権限が不足しています。「再認証」から権限を許可し直してください。",
+                        ));
                     }
                 }
-                return Err(ApiError {
-                    status: Some(status),
-                    message: format!(
+                return Err(SyncError::status(
+                    status,
+                    &format!(
                         "Google Calendar API エラー ({method} /{} -> {}): {msg}",
                         segments.join("/"),
                         status.as_u16()
                     ),
-                });
+                ));
             }
             return Ok(parsed);
         }
     }
 }
 
-struct ApiError {
+/// Error from the sync commands. `auth_required` tells the UI that signing in again can fix it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncError {
+    #[serde(skip)]
     status: Option<StatusCode>,
-    message: String,
+    pub auth_required: bool,
+    pub message: String,
+}
+
+impl SyncError {
+    fn auth(message: &str) -> Self {
+        Self {
+            status: None,
+            auth_required: true,
+            message: message.to_string(),
+        }
+    }
+
+    fn status(status: StatusCode, message: &str) -> Self {
+        Self {
+            status: Some(status),
+            auth_required: false,
+            message: message.to_string(),
+        }
+    }
+}
+
+impl From<String> for SyncError {
+    fn from(message: String) -> Self {
+        Self {
+            status: None,
+            auth_required: false,
+            message,
+        }
+    }
+}
+
+fn not_signed_in() -> SyncError {
+    SyncError::auth("Google アカウントに未ログインです。「Googleにログイン」から認証してください。")
 }
 
 fn parse_retry_after_ms(header: Option<&reqwest::header::HeaderValue>) -> Option<u64> {
@@ -1802,7 +1800,9 @@ mod tests {
             .fetch_snapshot("StudyPlan", "Asia/Tokyo", true, "2026-12-08T00:00:00Z")
             .await
             .unwrap_err();
-        assert!(err.contains("7 日間"), "actual error: {err}");
+        assert!(err.message.contains("7 日間"), "actual error: {}", err.message);
+        // 失効は再ログインで直るため、終了時の同期エラーから再認証を出せるよう種別を付ける。
+        assert!(err.auth_required);
         let _ = stop_tx.send(());
     }
 
@@ -2161,9 +2161,12 @@ mod tests {
             .await
             .unwrap_err();
         assert!(
-            err_disabled.contains("有効になっていません"),
-            "actual: {err_disabled}"
+            err_disabled.message.contains("有効になっていません"),
+            "actual: {}",
+            err_disabled.message
         );
+        // API の無効化は再ログインでは直らないので、再認証の対象にしない。
+        assert!(!err_disabled.auth_required);
 
         *mode.lock().await = "scope";
         let err_scope = service
@@ -2171,9 +2174,11 @@ mod tests {
             .await
             .unwrap_err();
         assert!(
-            err_scope.contains("再認証"),
-            "actual: {err_scope}"
+            err_scope.message.contains("再認証"),
+            "actual: {}",
+            err_scope.message
         );
+        assert!(err_scope.auth_required);
 
         let _ = stop_tx.send(());
     }

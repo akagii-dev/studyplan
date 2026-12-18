@@ -3,7 +3,7 @@ import { lanMode } from '../runtime';
 
 /** Dimmed full-window layer that keeps a save dialog in front of the app. */
 export const saveOverlay =
-  'fixed inset-0 z-1000 grid place-items-center bg-backdrop p-4 [&>section]:w-[min(500px,calc(100vw-32px))] [&>section]:rounded-card [&>section]:border [&>section]:border-line [&>section]:bg-surface [&>section]:p-6 [&>section]:text-ink [&>section]:[box-shadow:var(--shadow-dialog)] [&>section]:overscroll-contain';
+  'fixed inset-0 z-1000 grid place-items-center bg-backdrop p-4 [&>section]:w-[min(500px,calc(100vw-32px))] [&>section]:rounded-card [&>section]:border [&>section]:border-line [&>section]:bg-surface-solid [&>section]:p-6 [&>section]:text-ink [&>section]:[box-shadow:var(--shadow-dialog)] [&>section]:overscroll-contain';
 
 export function SaveRecovery({
   checking,

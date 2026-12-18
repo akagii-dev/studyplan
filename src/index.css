@@ -34,6 +34,8 @@
   --color-muted: var(--muted);
   --color-page: var(--page);
   --color-surface: var(--surface);
+  /* Dialogs, popovers and toasts stay opaque whatever the glass opacity, so text over content stays legible. */
+  --color-surface-solid: var(--surface-solid);
   --color-soft: var(--soft);
   --color-glass: var(--glass);
   --color-line: var(--border);

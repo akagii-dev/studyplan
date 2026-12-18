@@ -86,6 +86,19 @@ export interface CalendarApplyMutationsResult {
 
 export const desktopGoogleCalendarAvailable = () => isTauri();
 
+/** A sync failure that signing in to Google again can fix (expired or missing grant). */
+export class GoogleCalendarAuthError extends Error {}
+
+/** Sync commands reject with `{ authRequired, message }`; turn that into an Error callers can test. */
+function syncError(cause: unknown): Error {
+  if (cause instanceof Error) return cause;
+  if (cause && typeof cause === 'object' && typeof (cause as { message?: unknown }).message === 'string') {
+    const { message, authRequired } = cause as { message: string; authRequired?: unknown };
+    return authRequired === true ? new GoogleCalendarAuthError(message) : new Error(message);
+  }
+  return new Error(String(cause));
+}
+
 export async function pickGoogleClientSecretFile(): Promise<string | null> {
   if (!isTauri()) return null;
   const selected = await open({
@@ -119,6 +132,8 @@ export const fetchGoogleCalendarSnapshot = (
     timeZone,
     createIfMissing,
     timeMin,
+  }).catch((cause: unknown) => {
+    throw syncError(cause);
   });
 
 export const applyGoogleCalendarMutations = (
@@ -130,6 +145,8 @@ export const applyGoogleCalendarMutations = (
     calendarId,
     operations,
     nextSyncState,
+  }).catch((cause: unknown) => {
+    throw syncError(cause);
   });
 
 export const resetGoogleCalendarState = () =>

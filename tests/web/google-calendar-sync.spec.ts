@@ -3,10 +3,18 @@ import AxeBuilder from '@axe-core/playwright';
 import { contractDay, progressContractFixture } from '../fixtures/progressContract';
 import type { AppState } from '../../src/domain/model';
 
+type MockGcal = {
+  hasClientSecret: boolean;
+  hasToken: boolean;
+  syncOnClose?: boolean;
+  /** The stored grant is expired: sync commands reject as auth-required until signing in again. */
+  expired?: boolean;
+};
+
 async function seedDesktopCalendarMock(
   page: Page,
   state: AppState,
-  initialGcal = { hasClientSecret: false, hasToken: false },
+  initialGcal: MockGcal = { hasClientSecret: false, hasToken: false },
 ) {
   await page.clock.install({ time: new Date(`${contractDay}T12:00:00+09:00`) });
   await page.addInitScript(
@@ -28,8 +36,12 @@ async function seedDesktopCalendarMock(
         lastSyncedAt: null as string | null,
         trackedCount: 0,
         days: 3 as number | null,
-        syncOnClose: false,
+        syncOnClose: Boolean(initialGcal.syncOnClose),
       };
+      let expired = Boolean(initialGcal.expired);
+      const callbacks = new Map<number, (event: unknown) => unknown>();
+      const closeListeners: number[] = [];
+      let nextCallback = 1;
       let eventsState: Record<string, { eventId: string; date: string }> = {};
       const remoteEvents: Array<Record<string, unknown>> = [];
 
@@ -43,11 +55,16 @@ async function seedDesktopCalendarMock(
       const w = window as unknown as {
         isTauri?: boolean;
         __TAURI_INTERNALS__?: Record<string, unknown>;
+        __windowDestroyed?: boolean;
       };
       w.isTauri = true;
       w.__TAURI_INTERNALS__ = {
         metadata: { currentWindow: { label: 'main' } },
-        transformCallback: () => Math.floor(Math.random() * 1_000_000),
+        transformCallback: (callback: (event: unknown) => unknown) => {
+          const id = nextCallback++;
+          callbacks.set(id, callback);
+          return id;
+        },
         invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
           if (cmd === 'load_state') return readEnv();
           if (cmd === 'revision') return readEnv().revision;
@@ -61,7 +78,30 @@ async function seedDesktopCalendarMock(
             localStorage.setItem('studyplan-demo-state-v1', JSON.stringify(nextEnv));
             return nextEnv.revision;
           }
-          if (cmd === 'plugin:event|listen') return 1;
+          if (cmd === 'plugin:event|listen') {
+            if (args.event === 'tauri://close-requested') closeListeners.push(Number(args.handler));
+            return 1;
+          }
+          // Like Tauri, asking the window to close runs the close-requested handlers.
+          if (cmd === 'plugin:window|close') {
+            for (const id of closeListeners) {
+              void callbacks.get(id)?.({ event: 'tauri://close-requested', id: 1 });
+            }
+            return null;
+          }
+          if (cmd === 'plugin:window|destroy') {
+            w.__windowDestroyed = true;
+            return null;
+          }
+          if (
+            expired &&
+            (cmd === 'google_calendar_fetch_snapshot' || cmd === 'google_calendar_apply_mutations')
+          ) {
+            throw {
+              authRequired: true,
+              message: 'Google 認証の有効期限が切れたか無効になりました。「再認証」から Google にログインし直してください。',
+            };
+          }
           if (
             cmd === 'plugin:event|unlisten' ||
             cmd === 'save_window_state' ||
@@ -80,6 +120,7 @@ async function seedDesktopCalendarMock(
           }
           if (cmd === 'google_calendar_auth') {
             await new Promise((r) => setTimeout(r, 80));
+            expired = false;
             gcal.hasToken = true;
             gcal.tokenExpiresAt = Date.now() + 3_600_000;
             return snapshotStatus();
@@ -271,4 +312,65 @@ test('Googleカレンダー同期ダイアログは設定→同期→確認を�
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+test('終了時の同期が認証切れで失敗したら、エラーダイアログの「再認証」から同期して終了できる', async ({
+  page,
+}) => {
+  await seedDesktopCalendarMock(page, progressContractFixture(), {
+    hasClientSecret: true,
+    hasToken: true,
+    syncOnClose: true,
+    expired: true,
+  });
+
+  await page.evaluate(() =>
+    (
+      window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string) => Promise<unknown> } }
+    ).__TAURI_INTERNALS__.invoke('plugin:window|close'),
+  );
+  const dialog = page.getByRole('dialog', { name: '終了時の同期に失敗しました' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('alert')).toContainText('有効期限が切れたか無効になりました');
+  const reauth = dialog.getByRole('button', { name: '再認証', exact: true });
+  await expect(reauth).toHaveClass(/\bprimary\b/);
+  await expect(dialog.locator('button.primary')).toHaveCount(1);
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('dialog')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+
+  await reauth.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { __windowDestroyed?: boolean }).__windowDestroyed),
+    )
+    .toBe(true);
+  await expect(dialog).toBeHidden();
+});
+
+test('ガラスの不透明度を最小にしても、Googleカレンダー同期ダイアログとカレンダーの表示設定は透けない', async ({
+  page,
+}) => {
+  await seedDesktopCalendarMock(page, { ...progressContractFixture(), glassOpacity: 30 });
+  const alphaOf = (locator: ReturnType<Page['locator']>) =>
+    locator.evaluate((el) => {
+      const probe = document.createElement('canvas').getContext('2d')!;
+      probe.fillStyle = getComputedStyle(el).backgroundColor;
+      probe.fillRect(0, 0, 1, 1);
+      return probe.getImageData(0, 0, 1, 1).data[3];
+    });
+
+  await page.getByRole('button', { name: 'カレンダーの表示設定' }).click();
+  await expect.poll(() => alphaOf(page.locator('.calendar-display-settings'))).toBe(255);
+  await page.getByRole('button', { name: 'カレンダーの表示設定' }).click();
+
+  await page.getByRole('button', { name: 'Googleカレンダー', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Googleカレンダー同期' });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => alphaOf(dialog)).toBe(255);
 });

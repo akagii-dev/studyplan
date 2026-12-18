@@ -422,7 +422,7 @@ export function ScheduleOrganizer({
           id={settingsId}
           role="dialog"
           aria-labelledby={`${settingsId}-title`}
-          className="card compact organizer-display-settings fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-surface p-4 [box-shadow:var(--shadow-popover)] z-13 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))]"
+          className="card compact organizer-display-settings fixed m-0 overflow-auto overscroll-contain rounded-card border border-line bg-surface-solid p-4 [box-shadow:var(--shadow-popover)] z-13 max-h-[calc(100dvh-24px)] w-[min(322px,calc(100vw-24px))]"
           style={settingsPosition}
           onKeyDown={(event) => {
             if (event.key === 'Tab') {

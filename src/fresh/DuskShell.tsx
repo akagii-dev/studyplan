@@ -1,6 +1,7 @@
 import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, CalendarRange, CheckCircle2, Clock, SlidersHorizontal } from 'lucide-react';
-import { version } from '../../package.json';
+import { version as packageVersion } from '../../package.json';
+const version = import.meta.env.VITE_APP_VERSION || packageVersion;
 import { Props } from '../components/common';
 import { clock, weekday } from '../domain/model';
 import { usePlanningClock } from '../hooks/usePlanningClock';

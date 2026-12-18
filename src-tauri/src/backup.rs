@@ -6,6 +6,13 @@ use std::{collections::HashSet, io::Write, path::Path, sync::OnceLock};
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 static SCHEMA: OnceLock<jsonschema::Validator> = OnceLock::new();
 
+/// Version recorded in exported backups; local builds override Cargo's version at build time.
+fn app_version() -> &'static str {
+    option_env!("STUDYPLAN_APP_VERSION")
+        .filter(|v| !v.is_empty())
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
 /// The bundled backup schema. Repeated definitions are shared through `#/$defs/*` references.
 pub(crate) fn raw_schema() -> &'static Value {
     static RAW: OnceLock<Value> = OnceLock::new();
@@ -134,7 +141,7 @@ pub fn check_data_known(data: &Value, known_history: usize) -> Result<(), String
         format: "StudyPlanBackup",
         version: 1,
         created_at: "2026-09-25T00:00:00Z",
-        app_version: env!("CARGO_PKG_VERSION"),
+        app_version: app_version(),
         data,
     };
     serde_json::to_writer_pretty(&mut size, &packet).map_err(|e| e.to_string())?;
@@ -308,7 +315,7 @@ pub fn packet(db: &Connection) -> Result<Value, String> {
             r.get(0)
         })
         .map_err(|e| e.to_string())?;
-    let file = json!({"format":"StudyPlanBackup","version":1,"createdAt":created_at,"appVersion":env!("CARGO_PKG_VERSION"),"data":data});
+    let file = json!({"format":"StudyPlanBackup","version":1,"createdAt":created_at,"appVersion":app_version(),"data":data});
     check(&file)?;
     Ok(file)
 }

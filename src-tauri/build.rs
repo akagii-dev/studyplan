@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=STUDYPLAN_APP_VERSION");
     embed_lan();
     tauri_build::build()
 }

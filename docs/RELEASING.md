@@ -1,20 +1,20 @@
 # リリース手順
 
-個人開発・個人利用のため、普段はリリースせず、手元でビルドしたインストーラーで使う。GitHub Releasesへの公開は、依頼された場合だけ「GitHub Releasesへの公開」の手順で行う。
+個人開発・個人利用のため、普段はリリースせず、手元でビルドしたインストーラーをインストールして使う。GitHub Releasesへの公開は、依頼された場合だけ以下の手順で行う。
 
 ## 普段の運用（ローカルビルド）
 
-1. 変更ごとに`pnpm verify`と変更に応じた検証を行い、mainへコミットする（pushしてよい）。版番号は上げず、タグも作らない。
+1. 変更ごとに`pnpm verify`と変更に応じた検証を行い、mainへコミットする（pushしてよい）。リポジトリの4ファイル（`package.json`・`src-tauri/tauri.conf.json`・`src-tauri/Cargo.toml`・`src-tauri/Cargo.lock`）の版番号は公開版のまま据え置き、タグも作らない。
 2. 変更点は`CHANGELOG.md`の「## 未リリースの変更」へ追記する。`README.md`の最新版リンクと`docs/VALIDATION.md`の版ごとの記録は、リリースするときにまとめて更新する。
-3. 手元で使うときは`pnpm desktop:build`でインストーラーを作り、`src-tauri/target/release/bundle/nsis/StudyPlan_X.Y.Z_x64-setup.exe`を実行する。版番号が同じため「既にインストールされています」の画面が出るので、「コンポーネントの追加・再インストール」を選ぶ。学習データ（`%APPDATA%\jp.local.studyplan\`）は変わらない。
+3. 手元で使うときは`pnpm desktop:build`を実行する。ビルド時だけ自動でローカル用版番号（`X.Y.(Z+1)-local.<YYYYMMDDHHmmss>`）を付け、`src-tauri/target/release/bundle/nsis/StudyPlan_X.Y.(Z+1)-local.<日時>_x64-setup.exe`を生成する（アプリ下部の版表示とバックアップの`appVersion`にも同じ番号が入る）。SemVer上、直前の公開版および前回のローカルビルドより常に新しく、将来の正式リリース（`X.Y.(Z+1)`や`X.(Y+1).0`）より前とみなされるため、通常の更新としてそのまま上書きインストールでき、後の正式リリース時もダウングレード拒否に引っかからない。学習データ（`%APPDATA%\jp.local.studyplan\`）は保持される。
 
 ## GitHub Releasesへの公開（依頼時のみ）
 
-版番号は、前回のリリースからの変更に不具合・不便の修正だけならpatch、UI変更を含むならminorを上げる。
+版番号は、前回のリリースからの変更が不具合・不便の修正だけならpatch、UI変更を含むならminorを上げる。
 
 公開済みリリースの内容とタグは書き換えない。古いリリースはユーザーの指示があれば削除してよい（タグは残す）。配布物はWindows用インストーラー`StudyPlan-X.Y.Z-setup.exe`の1点だけとする。
 
-1. `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`のアプリ版を揃え、仕様・境界・UI契約に影響する変更がある場合は`CLAUDE.md`・`docs/SPEC.md`・`docs/ARCHITECTURE.md`を同期し、`CHANGELOG.md`の「## vX.Y.Z の変更」と`README.md`の最新版リンクを更新する。`CHANGELOG.md`は「## 未リリースの変更」の見出しを「## vX.Y.Z の変更」へ改める。検証の要点は`docs/VALIDATION.md`へ記録する。デスクトップ配布版に含まれる任意のGoogleカレンダー同期機能は、ユーザーが設定・操作しない限り外部通信を行わない。
+1. `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`のアプリ版を揃え、仕様・境界・UI契約に影響する変更がある場合は`CLAUDE.md`・`docs/SPEC.md`・`docs/ARCHITECTURE.md`を同期する。あわせて`CHANGELOG.md`の「## 未リリースの変更」を「## vX.Y.Z の変更」へ改め、`README.md`の最新版リンクと`docs/VALIDATION.md`の検証記録を更新する。デスクトップ配布版に含まれる任意のGoogleカレンダー同期機能は、ユーザーが設定・操作しない限り外部通信を行わない。
 2. `pnpm verify`と変更に応じた検証を行い、mainへコミットする。
 3. `pnpm release`でインストーラーを作成する。版番号の一致・CHANGELOGの対象版・未コミット変更なしを確認し、`release/StudyPlan-X.Y.Z-setup.exe`と公開文`.test-data/release-notes.md`を作る。
 4. `pnpm release -Publish`でタグ付け・main/タグのpush・GitHub Releasesへの公開・添付の確認まで行う。mainのpushでデモ配信が走るため、その結果も確認する。

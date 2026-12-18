@@ -34,7 +34,7 @@ $notes = Join-Path $root '.test-data/release-notes.md'
 if (git status --porcelain --untracked-files=no) { Fail '未コミットの変更があります。コミットしてから実行してください。' }
 
 # 4. インストーラーを作成し release/ へ置く。
-Invoke-Checked 'pnpm' @('desktop:build')
+Invoke-Checked 'node' @('scripts/desktop-build.mjs', '--exact')
 $built = "src-tauri/target/release/bundle/nsis/StudyPlan_${version}_x64-setup.exe"
 if (-not (Test-Path -LiteralPath $built)) { Fail "インストーラーが見つかりません: $built" }
 New-Item -ItemType Directory -Path 'release' -Force | Out-Null

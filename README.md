@@ -66,7 +66,7 @@ UI・進捗変更の契約と検証範囲は[プロダクト契約](docs/ARCHITE
 
 WebView2の画面データも起動ごとに `.test-data/native-webview-*` へ分離します。`STUDYPLAN_TEST_DATA_DIR`はdebugビルド専用です。配布版の`scripts/release-smoke.mjs`は、別のWindowsテストアカウントで`STUDYPLAN_ISOLATED_WINDOWS_PROFILE=1`を指定した場合のみ実行できます。通常アカウントでは実行しないでください。
 
-`pnpm desktop:build` はビルド時だけローカル用の版番号（`X.Y.(Z+1)-local.<日時>`）を自動で付け、NSIS インストーラーを `src-tauri/target/release/bundle/nsis/` へ生成します（実行ファイルは `src-tauri/target/release/studyplan.exe`）。普段はこのインストーラーを実行して通常どおり上書き更新します。公開用のインストーラーは、リリースするときだけ `pnpm release` でリポジトリの正式な版番号のまま `release/StudyPlan-X.Y.Z-setup.exe` に作ります。
+`pnpm desktop:build` はビルド時だけローカル用の版番号（`X.Y.(Z+1)-local.<日時>`）を自動で付け、NSIS インストーラーを `src-tauri/target/release/bundle/nsis/` へ生成します（実行ファイルは `src-tauri/target/release/studyplan.exe`）。普段はこのインストーラーを実行して通常どおり上書き更新します。`pnpm desktop:install` ならビルド後にそのままサイレントで上書きインストールします（StudyPlan の起動中は中止）。公開用のインストーラーは、リリースするときだけ `pnpm release` でリポジトリの正式な版番号のまま `release/StudyPlan-X.Y.Z-setup.exe` に作ります。
 
 `pnpm clean` は、Rust の debug ビルド（差分ビルドのキャッシュで数十GBまで膨らむ）、古いインストーラー（ローカルビルドは最新の1つ、`release/` は現在の版だけ残す）、テスト出力（`test-results/`・`playwright-report/`・`.test-data/` 内の一時フォルダー）を消します。release のビルドキャッシュは `pnpm desktop:build` を速く保つため残し、`pnpm clean --all` のときだけ `src-tauri/target` ごと消します。debug 版を消したあとは、`pnpm test:ui` の前に `cargo build` で作り直してください。
 

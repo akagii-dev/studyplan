@@ -14,7 +14,26 @@ if (!match) {
 }
 
 const exact = process.argv.includes('--exact');
+// --install: ビルド後にインストーラーをサイレント実行し、手元のインストール版を置き換える。
+const install = process.argv.includes('--install');
 const tauriCli = resolve(root, 'node_modules/@tauri-apps/cli/tauri.js');
+
+// 起動中は置き換えない。強制終了すると終了時の保存・同期が飛ぶため、利用者に閉じてもらう。
+function assertAppClosed() {
+  const { stdout } = spawnSync(
+    'tasklist',
+    ['/FI', 'IMAGENAME eq studyplan.exe', '/FO', 'CSV', '/NH'],
+    { encoding: 'latin1' },
+  );
+  if (/"studyplan\.exe"/i.test(stdout ?? '')) {
+    console.error('StudyPlan が起動中です。終了してから再実行してください。');
+    process.exit(1);
+  }
+}
+
+if (install) {
+  assertAppClosed();
+}
 
 function localStamp(now) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -75,3 +94,28 @@ if (!existsSync(installerPath)) {
 
 console.log(`ローカルビルド完了: v${buildVersion}`);
 console.log(`インストーラー: ${installerPath}`);
+
+if (install) {
+  assertAppClosed();
+  console.log('インストール中…');
+  const installed = spawnSync(installerPath, ['/S'], { stdio: 'inherit' });
+  // NSIS がアンインストール情報へ書く版で、置き換わったことを確かめる。
+  const { stdout } = spawnSync(
+    'reg',
+    [
+      'query',
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\StudyPlan',
+      '/v',
+      'DisplayVersion',
+    ],
+    { encoding: 'latin1' },
+  );
+  const installedVersion = /DisplayVersion\s+REG_SZ\s+(\S+)/.exec(stdout ?? '')?.[1];
+  if (installed.status !== 0 || installedVersion !== buildVersion) {
+    console.error(
+      `インストールを確認できません（終了コード ${installed.status ?? installed.error}、登録版 ${installedVersion ?? 'なし'}）`,
+    );
+    process.exit(1);
+  }
+  console.log(`インストール完了: v${buildVersion}（%LOCALAPPDATA%\\StudyPlan）`);
+}

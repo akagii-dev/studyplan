@@ -7,6 +7,7 @@
 1. 変更ごとに`pnpm verify`と変更に応じた検証を行い、mainへコミットする（pushしてよい）。リポジトリの4ファイル（`package.json`・`src-tauri/tauri.conf.json`・`src-tauri/Cargo.toml`・`src-tauri/Cargo.lock`）の版番号は公開版のまま据え置き、タグも作らない。
 2. 変更点は`CHANGELOG.md`の「## 未リリースの変更」へ追記する。`README.md`の最新版リンクと`docs/VALIDATION.md`の版ごとの記録は、リリースするときにまとめて更新する。
 3. 手元で使うときは`pnpm desktop:build`を実行する。ビルド時だけ自動でローカル用版番号（`X.Y.(Z+1)-local.<YYYYMMDDHHmmss>`）を付け、`src-tauri/target/release/bundle/nsis/StudyPlan_X.Y.(Z+1)-local.<日時>_x64-setup.exe`を生成する（アプリ下部の版表示とバックアップの`appVersion`にも同じ番号が入る）。SemVer上、直前の公開版および前回のローカルビルドより常に新しく、将来の正式リリース（`X.Y.(Z+1)`や`X.(Y+1).0`）より前とみなされるため、通常の更新としてそのまま上書きインストールでき、後の正式リリース時もダウングレード拒否に引っかからない。学習データ（`%APPDATA%\jp.local.studyplan\`）は保持される。
+4. ビルドから手元のインストール版（`%LOCALAPPDATA%\StudyPlan`）の置き換えまでを一度に行うときは`pnpm desktop:install`を使う。ビルド後にインストーラーを`/S`でサイレント実行し、アンインストール情報の版が今回の版になったことを確かめる。StudyPlanの起動中は、終了時の保存・同期を飛ばさないよう強制終了せずに中止する。
 
 ## GitHub Releasesへの公開（依頼時のみ）
 

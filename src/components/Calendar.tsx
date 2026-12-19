@@ -430,14 +430,6 @@ export function Calendar({
           actionLabel="再計画で期間を見直す"
         />
       )}
-      <div className="legend mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        {state.settings.exams.map((e) => (
-          <span key={e.id} className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted">
-            <i aria-hidden="true" className="block size-2.5 rounded-full" style={{ background: e.color }} />
-            {e.name}
-          </span>
-        ))}
-      </div>
       {!!collisions.length && (
         <Warning
           id="calendar-0"

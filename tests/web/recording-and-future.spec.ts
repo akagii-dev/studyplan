@@ -386,9 +386,6 @@ for (const scenario of ['通常', '空', '未配置', '競合', '長い教材名
           await expect(view.locator('.future-reconciliation')).not.toContainText('調整未反映・要確認');
         }
         if (scenario === '通常') expect((await view.locator('.calendar-grid').boundingBox())!.y).toBeLessThan(500);
-        if (scenario === '長い教材名') {
-          await expect(view.locator('.legend')).toContainText(state.settings.exams[0].name);
-        }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await expect(page.locator('.page-transition:visible')).toHaveCSS('opacity', '1');

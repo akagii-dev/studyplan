@@ -1694,6 +1694,22 @@
           ],
           "additionalProperties": false
         },
+        "todayOffsetUsed": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "$ref": "#/$defs/__schema2"
+            },
+            "tenths": {
+              "$ref": "#/$defs/__schema4"
+            }
+          },
+          "required": [
+            "date",
+            "tenths"
+          ],
+          "additionalProperties": false
+        },
         "compacted": {
           "type": "boolean",
           "const": true

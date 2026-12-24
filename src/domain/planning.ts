@@ -12,6 +12,7 @@ import { removeFinishedExams } from './finishedExams';
 import { simulateArrangement as simulate } from './scheduleOrganizer';
 import {
   addTodayUnplannedStudy as addTodayUnplannedStudyWithContext,
+  applyRecordedOffsets as applyRecordedOffsetsWithContext,
   recordUnplannedWithOffsets as recordUnplannedWithOffsetsWithContext,
   type AddTodayUnplannedInput,
   type PartialOffsetSpec,
@@ -100,4 +101,11 @@ export function recordUnplannedWithOffsets(
   offsets: readonly PartialOffsetSpec[],
 ) {
   return recordUnplannedWithOffsetsWithContext(state, entry, offsets, context());
+}
+export function applyRecordedOffsets(
+  state: AppState,
+  date: string,
+  offsets: readonly PartialOffsetSpec[],
+) {
+  return applyRecordedOffsetsWithContext(state, date, offsets, context());
 }

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { AppState, Plan, initialState } from '../src/domain/model';
 import { stalePlan } from '../src/domain/planAudit';
 import { capacityForDate } from '../src/domain/planner/capacity';
+import { undoPlan } from '../src/domain/planner/proposal';
+import { recordAndAdjust } from '../src/domain/progressAdjustment';
 import { createProgressBaseline } from '../src/domain/progressReflection';
 import { assertRemainingBalance } from '../src/domain/remainingAllocation';
 import { remainingWork } from '../src/domain/remainingWork';
@@ -9,12 +11,14 @@ import { PLAN_CALCULATION_VERSION } from '../src/domain/sessionPolicy';
 import {
   addTodayException,
   addTodayUnplannedStudy,
+  applyRecordedOffsets,
   deleteTodayException,
   evaluatePartialOffsets,
   moveTodaySession,
   moveTodaySessions,
   recordUnplannedWithOffsets,
   todayOffsetTargets,
+  todayRecordedSurplus,
   updateTodayException,
 } from '../src/domain/todayScheduleEdit';
 
@@ -688,5 +692,154 @@ describe('当日スケジュールのドラッグ編集・勉強できない時�
         [JSON.stringify(['m4', 0])]: '2',
       }).summaryLabel,
     ).toBe('憲法問題集（1周目） 2問・憲法問題集（2周目） 1問・商法判例 2ページ');
+  });
+
+  it('記録済みの予定超過分から後付け相殺でき、消費済み相殺枠の二重使用防止と元戻しを保つ', () => {
+    const ctx = { timestamp: `${DAY}T09:00:00+09:00`, date: DAY, minute: 540, idPrefix: 'surplus' };
+    const base = unplannedOffsetFixture();
+    // m3 にも当日予定 2問（10分）を置く：m3 に 5問記録 -> +3問(15分)超過
+    base.plan!.sessions.push({
+      id: 's-m3-today',
+      date: DAY,
+      start: 600,
+      end: 610,
+      examId: 'exam1',
+      materialId: 'm3',
+      round: 0,
+      count: 2,
+      fixed: false,
+      kind: 'study',
+    });
+    const nextM3 = base.plan!.sessions.find((s) => s.id === 's-m3-next')!;
+    nextM3.count = 8;
+    nextM3.end = 640;
+    base.plan!.progressBaseline = createProgressBaseline(base.plan!, [], DAY, 0);
+    base.plan!.adjustmentBasis = { date: DAY, records: {}, sessions: structuredClone(base.plan!.sessions) };
+
+    const recorded = recordAndAdjust(
+      base,
+      {
+        id: 'rec-m3-over',
+        date: DAY,
+        materialId: 'm3',
+        round: 0,
+        count: 5,
+        cancelled: false,
+        createdAt: ctx.timestamp,
+        updatedAt: ctx.timestamp,
+      },
+      ctx,
+    );
+
+    const surplusBefore = todayRecordedSurplus(recorded, DAY);
+    expect(surplusBefore.totalTenths).toBe(150);
+    expect(surplusBefore.usedTenths).toBe(0);
+    expect(surplusBefore.remainingTenths).toBe(150);
+    expect(surplusBefore.sources).toHaveLength(1);
+    expect(surplusBefore.sources[0]).toMatchObject({ materialId: 'm3', extraCount: 3, minutesTenths: 150 });
+
+    // 1回目の後付け相殺：m2（3分/問）を 3問(9分) 相殺
+    const afterFirst = applyRecordedOffsets(
+      recorded,
+      DAY,
+      [{ materialId: 'm2', round: 0, count: 3 }],
+      { ...ctx, idPrefix: 'surplus-1' },
+    );
+    expect(afterFirst.plan!.sessions.find((s) => s.date === DAY && s.materialId === 'm2')).toMatchObject({
+      count: 7,
+      start: 540,
+      end: 561,
+    });
+    expect(todayRecordedSurplus(afterFirst, DAY)).toMatchObject({
+      totalTenths: 150,
+      usedTenths: 90,
+      remainingTenths: 60,
+    });
+    expect(() => assertRemainingBalance(afterFirst, DAY)).not.toThrow();
+
+    // 残り6分を超える 3問(9分) の2回目相殺は拒否される（二重相殺防止）
+    expect(() =>
+      applyRecordedOffsets(
+        afterFirst,
+        DAY,
+        [{ materialId: 'm2', round: 0, count: 3 }],
+        { ...ctx, idPrefix: 'surplus-over' },
+      ),
+    ).toThrow('超えています');
+
+    // 残り6分ちょうど（2問=6分）の2回目相殺は通り、相殺枠が 0 になる
+    const afterSecond = applyRecordedOffsets(
+      afterFirst,
+      DAY,
+      [{ materialId: 'm2', round: 0, count: 2 }],
+      { ...ctx, idPrefix: 'surplus-2' },
+    );
+    expect(afterSecond.plan!.sessions.find((s) => s.date === DAY && s.materialId === 'm2')).toMatchObject({
+      count: 5,
+      start: 540,
+      end: 555,
+    });
+    expect(
+      afterSecond.plan!.sessions
+        .filter((s) => s.date >= DAY_NEXT && s.materialId === 'm2')
+        .reduce((n, s) => n + s.count, 0),
+    ).toBe(15);
+    expect(todayRecordedSurplus(afterSecond, DAY).remainingTenths).toBe(0);
+    expect(() => assertRemainingBalance(afterSecond, DAY)).not.toThrow();
+    expect(
+      remainingWork(afterSecond, DAY, 0).every(
+        (row) => !row.needsReview && row.unavailable.length === 0,
+      ),
+    ).toBe(true);
+
+    // 前の計画へ戻すと、2回目の消費済み相殺枠も元に戻る
+    const undone = undoPlan(afterSecond, DAY);
+    expect(todayRecordedSurplus(undone, DAY)).toMatchObject({
+      totalTenths: 150,
+      usedTenths: 90,
+      remainingTenths: 60,
+    });
+  });
+
+  it('記録と同時の相殺で使った分を差し引いた残り枠だけ後付け相殺に使える', () => {
+    const ctx = { timestamp: `${DAY}T09:00:00+09:00`, date: DAY, minute: 540, idPrefix: 'mix' };
+    const base = unplannedOffsetFixture();
+
+    // 予定外 m3 を 3問(15分)記録しつつ m2 を 3問(9分)同時相殺 -> 残り枠 6分
+    const recorded = recordUnplannedWithOffsets(
+      base,
+      {
+        id: 'rec-mix',
+        date: DAY,
+        materialId: 'm3',
+        round: 0,
+        count: 3,
+        cancelled: false,
+        createdAt: ctx.timestamp,
+        updatedAt: ctx.timestamp,
+      },
+      [{ materialId: 'm2', round: 0, count: 3 }],
+      ctx,
+    );
+    expect(todayRecordedSurplus(recorded, DAY)).toMatchObject({
+      totalTenths: 150,
+      usedTenths: 90,
+      remainingTenths: 60,
+    });
+
+    // 残り6分で m2 をさらに 2問(6分)後付け相殺できる
+    const afterFollowUp = applyRecordedOffsets(
+      recorded,
+      DAY,
+      [{ materialId: 'm2', round: 0, count: 2 }],
+      { ...ctx, idPrefix: 'mix-2' },
+    );
+    expect(afterFollowUp.plan!.sessions.find((s) => s.date === DAY && s.materialId === 'm2')).toMatchObject({
+      count: 5,
+      start: 540,
+      end: 555,
+    });
+    expect(todayRecordedSurplus(afterFollowUp, DAY).remainingTenths).toBe(0);
+    expect(() => assertRemainingBalance(afterFollowUp, DAY)).not.toThrow();
   });
 });

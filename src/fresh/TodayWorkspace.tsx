@@ -21,6 +21,7 @@ export interface RecordTarget {
 import { Session, remaining, weekday } from '../domain/model';
 import { todayScheduleItems } from '../domain/nowSchedule';
 import { stalePlan } from '../domain/planAudit';
+import { applyRecordedOffsets } from '../domain/planning';
 import { currentPlanReconciliation, currentProgressAdjustment } from '../domain/progressAdjustment';
 import { latestReceipt } from '../domain/progressReceipt';
 import { studyInputLabel } from '../domain/studyProgress';
@@ -30,6 +31,7 @@ import {
   evaluatePartialOffsets,
   offsetMinutesTenths,
   todayOffsetTargets,
+  todayRecordedSurplus,
   type PartialOffsetSpec,
 } from '../domain/todayScheduleEdit';
 import { usePlanningClock } from '../hooks/usePlanningClock';
@@ -230,8 +232,17 @@ export function TodayWorkspace({
   );
   const [outsideRound, setOutsideRound] = useRecordInput('today/round', 0);
   const [outsideOffsets, setOutsideOffsets] = useState<Record<string, string>>({});
+  const [rowOffsets, setRowOffsets] = useState<Record<string, Record<string, string>>>({});
+  const [recordedOffsets, setRecordedOffsets] = useState<Record<string, string>>({});
+  const [offsetBusy, setOffsetBusy] = useState(false);
+  const [offsetError, setOffsetError] = useState('');
+  const [offsetNotice, setOffsetNotice] = useState<{
+    summary: string;
+    shortfallCount: number;
+  } | null>(null);
   const [additionalInputs, setAdditionalInputs] = useState<Record<string, boolean>>({});
-  const { busy, save: record } = useStudyRecord(update, `today/${date}`);
+  const { busy: recordBusy, save: record } = useStudyRecord(update, `today/${date}`);
+  const busy = recordBusy || offsetBusy;
 
   const key = (materialId: string, round: number) => JSON.stringify([materialId, round]);
   const savedReceipt = savedRecord ? latestReceipt(state, savedRecord.id) : undefined;
@@ -300,9 +311,11 @@ export function TodayWorkspace({
     offsetSummary?: string,
   ) {
     event?.preventDefault();
+    if (offsetBusy) return;
     const id = key(materialId, round);
     setErrors((current) => ({ ...current, [id]: '' }));
     setSavedRecord(null);
+    setOffsetNotice(null);
     const text = drafts[id] ?? '';
     const hadFocus = !!event && !!inputRefs.current.get(id)?.form?.contains(document.activeElement);
     try {
@@ -311,6 +324,12 @@ export function TodayWorkspace({
       setDrafts((current) => (current[id] === text ? { ...current, [id]: '' } : current));
       setAdditionalInputs((current) => ({ ...current, [id]: false }));
       if (offsets?.length) setOutsideOffsets({});
+      setRowOffsets((current) => {
+        if (!(id in current)) return current;
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
       setSavedRecord({ ...result, ...(offsets?.length && offsetSummary ? { offsetSummary } : {}) });
     } catch (err) {
       setErrors((current) => ({
@@ -322,14 +341,90 @@ export function TodayWorkspace({
     }
   }
 
+  const canPartialOffset =
+    !!state.plan && !state.proposal && !stalePlan(state.plan, state.settings);
+
+  const allOffsetTargets = useMemo(() => todayOffsetTargets(state, date), [state, date]);
+  const recordedSurplus = useMemo(() => todayRecordedSurplus(state, date), [state, date]);
+
+  const recordedOffsetPlan = useMemo(() => {
+    if (!canPartialOffset || recordedSurplus.remainingTenths <= 0 || allOffsetTargets.length === 0) {
+      return null;
+    }
+    return evaluatePartialOffsets(
+      allOffsetTargets,
+      recordedSurplus.remainingTenths,
+      recordedOffsets,
+    );
+  }, [canPartialOffset, recordedSurplus, allOffsetTargets, recordedOffsets]);
+
+  const rowOffsetPlans = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof evaluatePartialOffsets>>();
+    if (!canPartialOffset || allOffsetTargets.length === 0) return map;
+    for (const row of rows) {
+      const id = key(row.materialId, row.round);
+      const editable = !row.progress.complete || (additionalInputs[id] ?? false);
+      if (!editable || row.minutesPerUnit <= 0) continue;
+      const rawText = (drafts[id] ?? '').trim();
+      const parsed = /^\d+$/.test(rawText) ? Number(rawText) : 0;
+      const rem = remaining(state, row.materialId, row.round);
+      const validTyped = parsed >= 1 && parsed <= rem ? parsed : 0;
+      const ownLeft = Math.max(0, row.progress.left ?? 0);
+      const extraCount = Math.max(0, validTyped - ownLeft);
+      const budgetTenths = offsetMinutesTenths(extraCount, row.minutesPerUnit);
+      if (budgetTenths <= 0) continue;
+      const targets = allOffsetTargets.filter(
+        (target) => !(target.materialId === row.materialId && target.round === row.round),
+      );
+      if (targets.length === 0) continue;
+      map.set(id, evaluatePartialOffsets(targets, budgetTenths, rowOffsets[id] ?? {}));
+    }
+    return map;
+  }, [canPartialOffset, allOffsetTargets, rows, additionalInputs, drafts, state, rowOffsets]);
+
+  async function applySurplusOffset(event: FormEvent) {
+    event.preventDefault();
+    if (
+      busy ||
+      !recordedOffsetPlan ||
+      recordedOffsetPlan.error ||
+      recordedOffsetPlan.activeOffsets.length === 0
+    ) {
+      return;
+    }
+    const activeOffsets = recordedOffsetPlan.activeOffsets;
+    const summary = recordedOffsetPlan.summaryLabel;
+    setOffsetBusy(true);
+    setOffsetError('');
+    setOffsetNotice(null);
+    setSavedRecord(null);
+    let shortfallCount = 0;
+    try {
+      await update((current) => {
+        const next = applyRecordedOffsets(current, date, activeOffsets);
+        shortfallCount = next.plan?.shortfalls.reduce((n, s) => n + s.count, 0) ?? 0;
+        return next;
+      });
+      setRecordedOffsets({});
+      setOffsetNotice({ summary, shortfallCount });
+    } catch (err) {
+      setOffsetError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setOffsetBusy(false);
+    }
+  }
+
   const materialExamColor = (materialId: string) => {
     const material = state.settings.materials.find((item) => item.id === materialId);
     return state.settings.exams.find((exam) => exam.id === material?.examId)?.color ?? 'var(--accent)';
   };
 
   const outsideOffsetTargets = useMemo(
-    () => todayOffsetTargets(state, date, { materialId: outsideMaterial, round: outsideRound }),
-    [state, date, outsideMaterial, outsideRound],
+    () =>
+      allOffsetTargets.filter(
+        (target) => !(target.materialId === outsideMaterial && target.round === outsideRound),
+      ),
+    [allOffsetTargets, outsideMaterial, outsideRound],
   );
 
   const outsideOffsetPlan = useMemo(() => {
@@ -437,87 +532,127 @@ export function TodayWorkspace({
               <div className="daily-record-list divide-y divide-line" role="list">
                 {rows.map((row) => {
                   const id = key(row.materialId, row.round);
+                  const rowOffsetPlan = rowOffsetPlans.get(id);
                   return (
-                    <div
-                      role="listitem"
-                      key={id}
-                      className={`daily-record-row${row.progress.complete ? ' is-complete' : ''} grid min-w-0 grid-cols-[minmax(120px,1.3fr)_minmax(96px,auto)_minmax(175px,auto)] items-center gap-x-4 gap-y-2 py-3.5 first:pt-0 @max-[560px]:grid-cols-[minmax(0,1fr)_auto] @max-[430px]:grid-cols-[minmax(0,1fr)_auto] @max-[430px]:gap-y-2.5`}
-                    >
-                      <div className="daily-record-name flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 wrap-anywhere">
-                        <span
-                          aria-hidden="true"
-                          className="inline-block size-2.5 shrink-0 rounded-full"
-                          style={{ background: materialExamColor(row.materialId) }}
-                        />
-                        <strong
-                          className={`text-[15px] font-medium ${
-                            row.progress.complete ? 'text-muted' : 'text-ink'
-                          }`}
-                        >
-                          {row.materialName}
-                        </strong>
-                        <span className="text-[12px] text-muted">{row.round + 1}周目</span>
-                      </div>
-
-                      <div className="daily-record-amounts flex min-w-0 flex-wrap justify-end gap-x-2 gap-y-1 text-right">
-                        <ProgressValue
-                          value={row.progress}
-                          className="justify-end [&>span]:text-muted"
-                          strongClassName="text-[15px] font-semibold"
-                          tone={row.progress.complete ? 'text-accent' : 'text-ink'}
-                        />
-                      </div>
-
-                      <div className="min-w-0 @max-[560px]:col-span-full">
-                        <RecordDisclosure
-                          complete={row.progress.complete}
-                          expanded={additionalInputs[id] ?? false}
-                          unit={row.unit}
-                          onExpandedChange={(open) =>
-                            setAdditionalInputs((current) => ({ ...current, [id]: open }))
-                          }
-                        >
-                          <form
-                            className="daily-record-form flex min-w-0 items-center justify-end gap-2 @max-[560px]:justify-start"
-                            onSubmit={(event) => void save(event, row.materialId, row.round)}
+                    <div role="listitem" key={id} className="py-3.5 first:pt-0">
+                      <div
+                        className={`daily-record-row${row.progress.complete ? ' is-complete' : ''} grid min-w-0 grid-cols-[minmax(120px,1.3fr)_minmax(96px,auto)_minmax(175px,auto)] items-center gap-x-4 gap-y-2 @max-[560px]:grid-cols-[minmax(0,1fr)_auto] @max-[430px]:grid-cols-[minmax(0,1fr)_auto] @max-[430px]:gap-y-2.5`}
+                      >
+                        <div className="daily-record-name flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 wrap-anywhere">
+                          <span
+                            aria-hidden="true"
+                            className="inline-block size-2.5 shrink-0 rounded-full"
+                            style={{ background: materialExamColor(row.materialId) }}
+                          />
+                          <strong
+                            className={`text-[15px] font-medium ${
+                              row.progress.complete ? 'text-muted' : 'text-ink'
+                            }`}
                           >
-                            <StudyCountInput
-                              ref={(node) => {
-                                if (node) inputRefs.current.set(id, node);
-                                else inputRefs.current.delete(id);
+                            {row.materialName}
+                          </strong>
+                          <span className="text-[12px] text-muted">{row.round + 1}周目</span>
+                        </div>
+
+                        <div className="daily-record-amounts flex min-w-0 flex-wrap justify-end gap-x-2 gap-y-1 text-right">
+                          <ProgressValue
+                            value={row.progress}
+                            className="justify-end [&>span]:text-muted"
+                            strongClassName="text-[15px] font-semibold"
+                            tone={row.progress.complete ? 'text-accent' : 'text-ink'}
+                          />
+                        </div>
+
+                        <div className="min-w-0 @max-[560px]:col-span-full">
+                          <RecordDisclosure
+                            complete={row.progress.complete}
+                            expanded={additionalInputs[id] ?? false}
+                            unit={row.unit}
+                            onExpandedChange={(open) =>
+                              setAdditionalInputs((current) => ({ ...current, [id]: open }))
+                            }
+                          >
+                            <form
+                              className="daily-record-form flex min-w-0 items-center justify-end gap-2 @max-[560px]:justify-start"
+                              onSubmit={(event) => {
+                                if (rowOffsetPlan?.error) {
+                                  event.preventDefault();
+                                  return;
+                                }
+                                void save(
+                                  event,
+                                  row.materialId,
+                                  row.round,
+                                  rowOffsetPlan?.activeOffsets,
+                                  rowOffsetPlan?.summaryLabel,
+                                );
                               }}
-                              type="text"
-                              inputMode="numeric"
-                              autoComplete="off"
-                              className="min-h-10 w-[68px] px-2.5 py-1.5 text-right tabular-nums"
-                              value={drafts[id] ?? ''}
-                              disabled={busy}
-                              aria-label={`${row.materialName} ${row.round + 1}周目の${studyInputLabel(row.unit)}（${row.unit}）`}
-                              onChange={(event) => {
-                                setDrafts((current) => ({ ...current, [id]: event.target.value }));
-                                setErrors((current) => ({ ...current, [id]: '' }));
-                              }}
-                            />
-                            <span className="text-[13px] whitespace-nowrap text-muted">{row.unit}</span>
-                            <button
-                              data-submit
-                              type="submit"
-                              disabled={busy}
-                              className="primary min-h-10 px-4 py-1.5 text-[13px] whitespace-nowrap"
                             >
-                              記録
-                            </button>
-                          </form>
-                        </RecordDisclosure>
+                              <StudyCountInput
+                                ref={(node) => {
+                                  if (node) inputRefs.current.set(id, node);
+                                  else inputRefs.current.delete(id);
+                                }}
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete="off"
+                                className="min-h-10 w-[68px] px-2.5 py-1.5 text-right tabular-nums"
+                                value={drafts[id] ?? ''}
+                                disabled={busy}
+                                aria-label={`${row.materialName} ${row.round + 1}周目の${studyInputLabel(row.unit)}（${row.unit}）`}
+                                onChange={(event) => {
+                                  const nextVal = event.target.value;
+                                  setDrafts((current) => ({ ...current, [id]: nextVal }));
+                                  setErrors((current) => ({ ...current, [id]: '' }));
+                                  const parsed = /^\d+$/.test(nextVal.trim())
+                                    ? Number(nextVal.trim())
+                                    : 0;
+                                  if (parsed <= Math.max(0, row.progress.left ?? 0)) {
+                                    setRowOffsets((current) => {
+                                      if (!(id in current)) return current;
+                                      const next = { ...current };
+                                      delete next[id];
+                                      return next;
+                                    });
+                                  }
+                                }}
+                              />
+                              <span className="text-[13px] whitespace-nowrap text-muted">{row.unit}</span>
+                              <button
+                                data-submit
+                                type="submit"
+                                disabled={busy || !!rowOffsetPlan?.error}
+                                className="primary min-h-10 px-4 py-1.5 text-[13px] whitespace-nowrap"
+                              >
+                                記録
+                              </button>
+                            </form>
+                          </RecordDisclosure>
+                        </div>
+
+                        {errors[id] && (
+                          <p
+                            className="daily-record-error col-span-full m-0 text-[13px] text-error @max-[430px]:mt-1.5"
+                            role="alert"
+                          >
+                            {errors[id]}
+                          </p>
+                        )}
                       </div>
 
-                      {errors[id] && (
-                        <p
-                          className="daily-record-error col-span-full m-0 text-[13px] text-error @max-[430px]:mt-1.5"
-                          role="alert"
-                        >
-                          {errors[id]}
-                        </p>
+                      {rowOffsetPlan && (
+                        <div className="daily-row-offset mt-2.5">
+                          <PartialOffsetPicker
+                            evaluation={rowOffsetPlan}
+                            busy={busy}
+                            onChange={(k, v) =>
+                              setRowOffsets((current) => ({
+                                ...current,
+                                [id]: { ...(current[id] ?? {}), [k]: v },
+                              }))
+                            }
+                          />
+                        </div>
                       )}
                     </div>
                   );
@@ -605,6 +740,74 @@ export function TodayWorkspace({
                   </details>
                 )}
               </div>
+            )}
+
+            {offsetNotice && (
+              <div className="daily-record-saved mt-4 rounded-[10px] bg-soft px-4 py-3 text-[13px] text-ink" role="status">
+                <p className="m-0 text-ink">
+                  {offsetNotice.summary}を一部相殺し、明日以降へ繰り越しました。
+                  {offsetNotice.shortfallCount > 0 ? '（翌日以降に収まらない分があります）' : ''}
+                </p>
+              </div>
+            )}
+
+            {recordedOffsetPlan && (
+              <details className="recorded-offset mt-4 border-t border-line pt-2">
+                <summary className="min-h-11 content-center text-[13px] font-medium text-accent hover:text-ink tabular-nums">
+                  今日の追加分（{recordedSurplus.remainingTenths / 10}分）で残りの予定を相殺
+                </summary>
+                <form
+                  className="mt-2.5 grid gap-3"
+                  onSubmit={(event) => void applySurplusOffset(event)}
+                >
+                  <p className="m-0 text-[12px] text-muted tabular-nums">
+                    追加分：
+                    {(() => {
+                      const counts = new Map<string, number>();
+                      for (const s of recordedSurplus.sources) {
+                        counts.set(s.materialId, (counts.get(s.materialId) ?? 0) + 1);
+                      }
+                      return recordedSurplus.sources
+                        .map((s) => {
+                          const label =
+                            (counts.get(s.materialId) ?? 0) > 1
+                              ? `${s.name}（${s.round + 1}周目）`
+                              : s.name;
+                          return `${label} +${s.extraCount}${s.unit}（${s.minutesTenths / 10}分）`;
+                        })
+                        .join('・');
+                    })()}
+                    {recordedSurplus.usedTenths > 0
+                      ? `／相殺済み ${recordedSurplus.usedTenths / 10}分`
+                      : ''}
+                  </p>
+                  <PartialOffsetPicker
+                    title="相殺する今日の予定"
+                    evaluation={recordedOffsetPlan}
+                    busy={busy}
+                    onChange={(k, v) => {
+                      setRecordedOffsets((prev) => ({ ...prev, [k]: v }));
+                      setOffsetError('');
+                    }}
+                  />
+                  {offsetError && (
+                    <p className="m-0 text-[13px] text-error" role="alert">
+                      {offsetError}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    className="primary min-h-10 justify-self-start px-4 py-1.5 text-[13px]"
+                    disabled={
+                      busy ||
+                      !!recordedOffsetPlan.error ||
+                      recordedOffsetPlan.activeOffsets.length === 0
+                    }
+                  >
+                    {offsetBusy ? '相殺中…' : '選択した分を相殺して繰越'}
+                  </button>
+                </form>
+              </details>
             )}
 
             <details

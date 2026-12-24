@@ -181,6 +181,11 @@ export interface Plan {
     records: Record<string, number>;
     sessions: Session[];
   };
+  /** Tenth-minutes of today's recorded surplus already spent on partial offsets on `date`. */
+  todayOffsetUsed?: {
+    date: DateKey;
+    tenths: number;
+  };
   /** A history plan reduced to the days still needed; it cannot be restored. */
   compacted?: true;
 }

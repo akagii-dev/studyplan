@@ -436,6 +436,9 @@ export function allocateProgress(
   plan.allocationStart = source.allocationStart;
   if (source.keepsTodayBeforeStart) plan.keepsTodayBeforeStart = true;
   if (source.dailyBalanceMaterialIds) plan.dailyBalanceMaterialIds = [...source.dailyBalanceMaterialIds];
+  if (source.todayOffsetUsed?.date === context.date && source.todayOffsetUsed.tenths > 0) {
+    plan.todayOffsetUsed = { ...source.todayOffsetUsed };
+  }
   plan.adjustmentBasis = basis;
   plan.progressBaseline = createProgressBaseline(plan, state.records, from);
   plan.approvedAt = context.timestamp;

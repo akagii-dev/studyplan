@@ -1,4 +1,4 @@
-import { materialUnit } from './calendarQuantity';
+import { calendarDisplayQuantity, materialUnit } from './calendarQuantity';
 import { commuteErrors } from './commute';
 import {
   AppState,
@@ -1342,7 +1342,7 @@ export function evaluatePartialOffsets(
   const error = hasInvalid
     ? '相殺数は各教材ごとに今日の残数以内の整数にしてください。'
     : overBudget
-      ? `相殺する合計時間（${usedTenths / 10}分）が予定外の学習時間（${budgetTenths / 10}分）を超えています。`
+      ? `相殺する合計時間（${usedTenths / 10}分）が相殺枠（${budgetTenths / 10}分）を超えています。`
       : '';
 
   const activeEntries = entries.filter((e) => e.count > 0);
@@ -1421,18 +1421,96 @@ export function todayOffsetTargets(
   });
 }
 
+export interface TodayRecordedSurplusSource {
+  materialId: string;
+  round: number;
+  name: string;
+  unit: string;
+  extraCount: number;
+  minutesTenths: number;
+}
+
+export interface TodayRecordedSurplus {
+  totalTenths: number;
+  usedTenths: number;
+  remainingTenths: number;
+  sources: TodayRecordedSurplusSource[];
+}
+
+/**
+ * Extra study time recorded on `date` (over-planned completions plus unplanned records)
+ * minus the tenth-minutes already spent on partial offsets on `date`.
+ */
+export function todayRecordedSurplus(state: AppState, date: DateKey): TodayRecordedSurplus {
+  if (!state.plan || state.proposal || stalePlan(state.plan, state.settings)) {
+    return { totalTenths: 0, usedTenths: 0, remainingTenths: 0, sources: [] };
+  }
+  const plannedRows = todayStudyRows(state, date, false);
+  const plannedKeys = new Set(
+    plannedRows.map((row) => JSON.stringify([row.materialId, row.round])),
+  );
+  const sources: TodayRecordedSurplusSource[] = [];
+  let totalTenths = 0;
+
+  for (const row of plannedRows) {
+    const target = row.progress.target;
+    if (target === null || row.progress.recorded <= target || row.minutesPerUnit <= 0) continue;
+    const extraCount = row.progress.recorded - target;
+    const minutesTenths = tenths(extraCount, row.minutesPerUnit);
+    if (minutesTenths <= 0) continue;
+    totalTenths += minutesTenths;
+    sources.push({
+      materialId: row.materialId,
+      round: row.round,
+      name: row.materialName,
+      unit: row.unit,
+      extraCount,
+      minutesTenths,
+    });
+  }
+
+  for (const row of calendarDisplayQuantity(state, date, date).rows) {
+    if (plannedKeys.has(JSON.stringify([row.materialId, row.round]))) continue;
+    if (!row.reported || row.actual <= 0) continue;
+    const unitMin = unitMinutesOf(state, row.materialId, row.round);
+    if (unitMin <= 0) continue;
+    const minutesTenths = tenths(row.actual, unitMin);
+    if (minutesTenths <= 0) continue;
+    totalTenths += minutesTenths;
+    sources.push({
+      materialId: row.materialId,
+      round: row.round,
+      name: row.name,
+      unit: row.unit,
+      extraCount: row.actual,
+      minutesTenths,
+    });
+  }
+
+  const usedTenths =
+    state.plan.todayOffsetUsed?.date === date
+      ? Math.max(0, state.plan.todayOffsetUsed.tenths)
+      : 0;
+  return {
+    totalTenths,
+    usedTenths,
+    remainingTenths: Math.max(0, totalTenths - usedTenths),
+    sources,
+  };
+}
+
 function normalizeAndValidateOffsets(
   state: AppState,
   date: DateKey,
   budgetTenths: number,
   offsets: readonly PartialOffsetSpec[],
   exclude?: { materialId: string; round: number },
-): { normalized: PartialOffsetSpec[]; error?: string } {
+): { normalized: PartialOffsetSpec[]; usedTenths: number; error?: string } {
   const merged = new Map<string, PartialOffsetSpec>();
   for (const spec of offsets) {
     if (spec.count === 0) continue;
     if (!Number.isInteger(spec.count) || spec.count < 0) {
-      return { normalized: [], error: '相殺する量は0以上の整数にしてください。' };
+      return { normalized: [], usedTenths: 0, error: '相殺する量は0以上の整数にしてください。' };
     }
     const key = JSON.stringify([spec.materialId, spec.round]);
     const prev = merged.get(key);
@@ -1442,7 +1520,7 @@ function normalizeAndValidateOffsets(
       count: (prev?.count ?? 0) + spec.count,
     });
   }
-  if (merged.size === 0) return { normalized: [] };
+  if (merged.size === 0) return { normalized: [], usedTenths: 0 };
 
   const targets = todayOffsetTargets(state, date, exclude);
   let usedTenths = 0;
@@ -1453,6 +1531,7 @@ function normalizeAndValidateOffsets(
     if (!target || spec.count > target.remainingToday) {
       return {
         normalized: [],
+        usedTenths: 0,
         error: '相殺する数量が今日の残り予定数を超えています。',
       };
     }
@@ -1461,16 +1540,18 @@ function normalizeAndValidateOffsets(
   if (usedTenths > budgetTenths) {
     return {
       normalized: [],
-      error: '相殺する合計時間が予定外の学習時間を超えています。',
+      usedTenths: 0,
+      error: '相殺する合計時間が相殺枠を超えています。',
     };
   }
-  return { normalized: [...merged.values()] };
+  return { normalized: [...merged.values()], usedTenths };
 }
 
 function applyOffsetsToTodayPlan(
   state: AppState,
   date: DateKey,
   offsets: readonly PartialOffsetSpec[],
+  recordUsedTenths = 0,
 ): { state: AppState; moves: SessionMove[]; offsetTotalCount: number } {
   if (!state.plan || offsets.length === 0) {
     return { state, moves: [], offsetTotalCount: 0 };
@@ -1567,6 +1648,12 @@ function applyOffsetsToTodayPlan(
       ...nextBaselines,
       [date]: { ...nextBaselines[date], rows: nextRows },
     };
+  }
+
+  if (recordUsedTenths > 0) {
+    const prevUsed =
+      plan.todayOffsetUsed?.date === date ? Math.max(0, plan.todayOffsetUsed.tenths) : 0;
+    plan.todayOffsetUsed = { date, tenths: prevUsed + recordUsedTenths };
   }
 
   return {
@@ -1849,7 +1936,7 @@ export function recordUnplannedWithOffsets(
   const extraCount = Math.max(0, entry.count - ownLeft);
   const budgetTenths = tenths(extraCount, unitMinutesOf(state, entry.materialId, entry.round));
 
-  const { normalized, error } = normalizeAndValidateOffsets(
+  const { normalized, usedTenths, error } = normalizeAndValidateOffsets(
     state,
     entry.date,
     budgetTenths,
@@ -1862,11 +1949,61 @@ export function recordUnplannedWithOffsets(
   if (prepared.plan?.adjustmentBasis?.date !== entry.date) {
     throw new Error('再計画してから相殺してください。');
   }
-  const offsetPrepared = applyOffsetsToTodayPlan(prepared, entry.date, normalized).state;
+  const offsetPrepared = applyOffsetsToTodayPlan(
+    prepared,
+    entry.date,
+    normalized,
+    usedTenths,
+  ).state;
   const adjusted = recordAndAdjustWithContext(offsetPrepared, entry, context);
   const status = currentProgressAdjustment(adjusted);
   if (status?.status === 'failed' || status?.status === 'review') {
     throw new Error(status.detail || '相殺分を翌日以降へ繰り越せませんでした。');
   }
   return settleRewards(adjusted, context.date);
+}
+
+/**
+ * Spend already-recorded surplus study time on `date` to trim and defer selected remaining
+ * today items into future days (atomic: throws without mutating state on failure).
+ */
+export function applyRecordedOffsets(
+  state: AppState,
+  date: DateKey,
+  offsets: readonly PartialOffsetSpec[],
+  context: PlanningContext,
+): AppState {
+  const activeOffsets = offsets.filter((o) => o.count !== 0);
+  if (activeOffsets.length === 0) return state;
+  if (!state.plan || state.proposal || stalePlan(state.plan, state.settings)) {
+    throw new Error('計画が最新でないため相殺できません。先に再計画してください。');
+  }
+  const surplus = todayRecordedSurplus(state, date);
+  if (surplus.remainingTenths <= 0) {
+    throw new Error('相殺に使える今日の追加分がありません。');
+  }
+
+  const { normalized, usedTenths, error } = normalizeAndValidateOffsets(
+    state,
+    date,
+    surplus.remainingTenths,
+    activeOffsets,
+  );
+  if (error) throw new Error(error);
+  if (normalized.length === 0) return state;
+
+  const prepared = prepareAdjustment(state, context);
+  if (prepared.plan?.adjustmentBasis?.date !== date) {
+    throw new Error('再計画してから相殺してください。');
+  }
+  const trimmed = applyOffsetsToTodayPlan(prepared, date, normalized, usedTenths).state;
+  const allocatedPlan = allocateProgress(trimmed, context).plan;
+  return compactHistory(
+    {
+      ...trimmed,
+      plan: allocatedPlan,
+      history: [...state.history, state.plan],
+    },
+    date,
+  );
 }

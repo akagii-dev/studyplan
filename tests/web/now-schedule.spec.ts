@@ -667,3 +667,77 @@ test('予定外の学習の記録と予定追加の双方で他教材を一部�
   );
   await expect(scheduleTimeline.getByRole('button', { name: /判例百選/ })).toHaveCount(0);
 });
+
+test('今日画面の通常行で予定を超えて記録する同時相殺と、記録済み追加分からの後付け相殺が連動する', async ({
+  page,
+}) => {
+  const state = unplannedOffsetE2EFixture();
+  // 商法（5分/問）の当日予定2問を追加（残数10問のうち2問が今日、8問が翌日以降）
+  state.settings.materials.push({
+    id: 'planned-b',
+    examId: 'exam',
+    name: '商法',
+    total: 10,
+    order: 3,
+    rounds: [{ completed: 0, minutes: 5 }],
+  });
+  state.plan!.settingsSnapshot = structuredClone(state.settings);
+  state.plan!.sessions.push(
+    { id: 'today-b', date: contractDay, materialId: 'planned-b', examId: 'exam', round: 0, count: 2, kind: 'study', fixed: false, start: 600, end: 610 },
+    { id: 'next-b', date: contractFuture, materialId: 'planned-b', examId: 'exam', round: 0, count: 8, kind: 'study', fixed: false, start: 800, end: 840 },
+  );
+  state.plan!.progressBaseline = createProgressBaseline(state.plan!, [], contractDay, 0);
+  state.plan!.adjustmentBasis = { date: contractDay, records: {}, sessions: structuredClone(state.plan!.sessions) };
+
+  await seedCustom(page, state, 2);
+
+  // (a) 通常行（商法: あと2問）に 5問 を入力すると、超過3問(15分)ぶんの一部相殺ピッカーがその行に出る
+  const shohoItem = page.locator('.daily-record-list [role="listitem"]').filter({ hasText: '商法' });
+  const shohoRow = shohoItem.locator('.daily-record-row');
+  await shohoRow.getByRole('textbox', { name: '商法 1周目の今回解いた問題数（問）' }).fill('5');
+  const rowPicker = shohoItem.locator('.daily-row-offset');
+  await expect(rowPicker).toContainText('相殺枠 残り 15分 / 15分');
+  await rowPicker.getByRole('textbox', { name: '民法 1周目の相殺数（問）' }).fill('2');
+  await expect(rowPicker).toContainText('今日 10→8問（2問を明日以降へ繰越）');
+  await shohoRow.getByRole('button', { name: '記録', exact: true }).click();
+
+  await expect(page.locator('.daily-record-saved')).toContainText('5問を記録しました（民法 2問を一部相殺し明日以降へ繰越）');
+  await expect(page.locator('.daily-record-row').filter({ hasText: '民法' })).toContainText('あと8問');
+  await expect(
+    page.locator('.dashboard-timeline').getByRole('button', { name: /民法 09:00–09:24/ }),
+  ).toBeVisible();
+
+  // (b) 15分のうち6分使用済みなので、残り9分の後付け相殺パネルが自動で出る
+  const recordedOffset = page.locator('.recorded-offset');
+  await expect(recordedOffset.locator('> summary')).toContainText('今日の追加分（9分）で残りの予定を相殺');
+  await recordedOffset.locator('> summary').click();
+  await expect(recordedOffset).toContainText('商法 +3問（15分）／相殺済み 6分');
+  await recordedOffset.getByRole('button', { name: '上限（3問）', exact: true }).click();
+
+  for (const appearance of ['dark', 'light'] as const) {
+    await page.evaluate((mode) => {
+      document.documentElement.dataset.appearance = mode;
+    }, appearance);
+    await settleVisuals(page);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('main')
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
+      true,
+    );
+  }
+
+  await recordedOffset.getByRole('button', { name: '選択した分を相殺して繰越', exact: true }).click();
+  await expect(page.locator('.daily-record-saved')).toContainText('民法 3問を一部相殺し、明日以降へ繰り越しました。');
+  await expect(page.locator('.daily-record-row').filter({ hasText: '民法' })).toContainText('あと5問');
+  await expect(
+    page.locator('.dashboard-timeline').getByRole('button', { name: /民法 09:00–09:15/ }),
+  ).toBeVisible();
+  // 相殺枠を使い切ったので後付け相殺パネルは消える
+  await expect(recordedOffset).toHaveCount(0);
+});

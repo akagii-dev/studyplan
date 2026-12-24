@@ -5,15 +5,17 @@ export function PartialOffsetPicker({
   evaluation,
   busy,
   onChange,
+  title = '今日の予定を一部相殺（任意）',
 }: {
   evaluation: PartialOffsetEvaluation;
   busy: boolean;
   onChange: (key: string, value: string) => void;
+  title?: string;
 }) {
   return (
     <div className="grid gap-2 rounded-[12px] bg-soft/65 p-3 text-[12px]">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-medium text-ink">今日の予定を一部相殺（任意）</span>
+        <span className="font-medium text-ink">{title}</span>
         <span className="text-muted tabular-nums">
           相殺枠 残り {evaluation.remainingTenths / 10}分 / {evaluation.budgetTenths / 10}分
         </span>

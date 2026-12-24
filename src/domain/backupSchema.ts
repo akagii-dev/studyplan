@@ -143,6 +143,12 @@ const plan = z.looseObject({
       sessions: z.array(session),
     })
     .optional(),
+  todayOffsetUsed: z
+    .object({
+      date,
+      tenths: count,
+    })
+    .optional(),
   compacted: z.literal(true).optional(),
   progressBaseline: z
     .object({

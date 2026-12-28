@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  GoogleCalendarCancelledError,
   GoogleCalendarStatus,
   authenticateGoogleCalendar,
+  cancelGoogleCalendarAuth,
   executeGoogleCalendarSync,
   importGoogleClientSecret,
   loadGoogleCalendarStatus,
@@ -72,6 +74,9 @@ export function GoogleCalendarSync({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const settingsInitialized = useRef(false);
+  const mountedRef = useRef(true);
+  const pendingRef = useRef<PendingAction>('load');
+  const syncAbortRef = useRef<AbortController | null>(null);
 
   const [status, setStatus] = useState<GoogleCalendarStatus | null>(null);
   const [days, setDays] = useState<number>(DEFAULT_SYNC_DAYS);
@@ -81,6 +86,17 @@ export function GoogleCalendarSync({
   const [pending, setPending] = useState<PendingAction>('load');
   const [error, setError] = useState<string>('');
   const [report, setReport] = useState<CalendarSyncExecutionResult | null>(null);
+
+  pendingRef.current = pending;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (pendingRef.current === 'auth') void cancelGoogleCalendarAuth();
+      syncAbortRef.current?.abort();
+    };
+  }, []);
 
   const applyStatus = useCallback((next: GoogleCalendarStatus) => {
     setStatus(next);
@@ -101,11 +117,11 @@ export function GoogleCalendarSync({
     setError('');
     try {
       const next = await loadGoogleCalendarStatus();
-      applyStatus(next);
+      if (mountedRef.current) applyStatus(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (mountedRef.current) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setPending(null);
+      if (mountedRef.current) setPending(null);
     }
   }, [applyStatus]);
 
@@ -154,6 +170,7 @@ export function GoogleCalendarSync({
   );
 
   const busy = pending !== null;
+  const closeBlocked = pending === 'secret' || pending === 'signout' || pending === 'reset';
   const isReady = !!status?.hasClientSecret && !!status?.hasToken;
   const canSync = isReady && !busy;
 
@@ -165,11 +182,11 @@ export function GoogleCalendarSync({
       const path = await pickGoogleClientSecretFile();
       if (!path) return;
       const next = await importGoogleClientSecret(path);
-      applyStatus(next);
+      if (mountedRef.current) applyStatus(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (mountedRef.current) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setPending(null);
+      if (mountedRef.current) setPending(null);
     }
   }
 
@@ -179,12 +196,18 @@ export function GoogleCalendarSync({
     setPending('auth');
     try {
       const next = await authenticateGoogleCalendar();
-      applyStatus(next);
+      if (mountedRef.current) applyStatus(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (cause instanceof GoogleCalendarCancelledError) return;
+      if (mountedRef.current) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setPending(null);
+      if (mountedRef.current) setPending(null);
     }
+  }
+
+  function handleCancelAuth() {
+    if (pendingRef.current !== 'auth') return;
+    void cancelGoogleCalendarAuth();
   }
 
   async function handleSignOut() {
@@ -194,12 +217,14 @@ export function GoogleCalendarSync({
     setPending('signout');
     try {
       const next = await signOutGoogleCalendar();
-      applyStatus(next);
-      setReport(null);
+      if (mountedRef.current) {
+        applyStatus(next);
+        setReport(null);
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (mountedRef.current) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setPending(null);
+      if (mountedRef.current) setPending(null);
     }
   }
 
@@ -209,13 +234,15 @@ export function GoogleCalendarSync({
     setPending('reset');
     try {
       const next = await resetGoogleCalendarState();
-      applyStatus(next);
-      setReport(null);
-      setConfirmReset(false);
+      if (mountedRef.current) {
+        applyStatus(next);
+        setReport(null);
+        setConfirmReset(false);
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (mountedRef.current) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setPending(null);
+      if (mountedRef.current) setPending(null);
     }
   }
 
@@ -227,9 +254,9 @@ export function GoogleCalendarSync({
         nextDays,
         nextSummary.trim() || 'StudyPlan',
       );
-      applyStatus(next);
+      if (mountedRef.current) applyStatus(next);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (mountedRef.current) setError(cause instanceof Error ? cause.message : String(cause));
     }
   }
 
@@ -238,6 +265,8 @@ export function GoogleCalendarSync({
     setError('');
     setReport(null);
     setPending('sync');
+    const controller = new AbortController();
+    syncAbortRef.current = controller;
     try {
       const now = new Date();
       const result = await executeGoogleCalendarSync({
@@ -247,16 +276,25 @@ export function GoogleCalendarSync({
         days,
         calendarSummary,
         dryRun: false,
+        timeoutMs: 45_000,
+        signal: controller.signal,
       });
+      if (!mountedRef.current) return;
       if (result.status) {
         applyStatus(result.status);
       }
       setReport(result);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (cause instanceof GoogleCalendarCancelledError) return;
+      if (mountedRef.current) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setPending(null);
+      if (syncAbortRef.current === controller) syncAbortRef.current = null;
+      if (mountedRef.current) setPending(null);
     }
+  }
+
+  function handleCancelSync() {
+    syncAbortRef.current?.abort();
   }
 
   const resolvedCalendarSummary =
@@ -297,7 +335,15 @@ export function GoogleCalendarSync({
   );
 
   const requestClose = (restoreFocus: boolean) => {
-    if (busy) return;
+    if (closeBlocked) return;
+    if (pendingRef.current === 'auth') {
+      pendingRef.current = null;
+      void cancelGoogleCalendarAuth();
+    }
+    if (pendingRef.current === 'sync') {
+      pendingRef.current = null;
+      syncAbortRef.current?.abort();
+    }
     if (dialogRef.current?.open) dialogRef.current.close();
     onClose(restoreFocus);
   };
@@ -369,7 +415,7 @@ export function GoogleCalendarSync({
             ref={closeButtonRef}
             type="button"
             className="min-h-11 shrink-0 whitespace-nowrap"
-            disabled={busy}
+            disabled={closeBlocked}
             onClick={(event) => requestClose(event.detail === 0)}
           >
             閉じる
@@ -446,14 +492,24 @@ export function GoogleCalendarSync({
                     >
                       {pending === 'auth' ? '認証中…' : 'Googleにログイン'}
                     </button>
-                    <button
-                      type="button"
-                      className="min-h-11 whitespace-nowrap"
-                      disabled={busy}
-                      onClick={() => void handleSelectSecret()}
-                    >
-                      JSONを再選択
-                    </button>
+                    {pending === 'auth' ? (
+                      <button
+                        type="button"
+                        className="min-h-11 whitespace-nowrap"
+                        onClick={handleCancelAuth}
+                      >
+                        キャンセル
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="min-h-11 whitespace-nowrap"
+                        disabled={busy}
+                        onClick={() => void handleSelectSecret()}
+                      >
+                        JSONを再選択
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -543,6 +599,15 @@ export function GoogleCalendarSync({
                 >
                   {pending === 'sync' ? '同期中…' : '今すぐ同期'}
                 </button>
+                {pending === 'sync' && (
+                  <button
+                    type="button"
+                    className="min-h-11 whitespace-nowrap"
+                    onClick={handleCancelSync}
+                  >
+                    キャンセル
+                  </button>
+                )}
               </div>
 
               <div
@@ -743,6 +808,15 @@ export function GoogleCalendarSync({
                   >
                     {pending === 'auth' ? '認証中…' : '再認証'}
                   </button>
+                  {pending === 'auth' && (
+                    <button
+                      type="button"
+                      className="min-h-11 whitespace-nowrap"
+                      onClick={handleCancelAuth}
+                    >
+                      キャンセル
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="min-h-11 whitespace-nowrap"

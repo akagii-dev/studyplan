@@ -9,6 +9,10 @@ type MockGcal = {
   syncOnClose?: boolean;
   /** The stored grant is expired: sync commands reject as auth-required until signing in again. */
   expired?: boolean;
+  /** Keep google_calendar_auth pending until google_calendar_cancel_auth is invoked. */
+  hangAuth?: boolean;
+  /** Keep google_calendar_fetch_snapshot pending until google_calendar_cancel_sync is invoked. */
+  hangSync?: boolean;
 };
 
 async function seedDesktopCalendarMock(
@@ -44,6 +48,8 @@ async function seedDesktopCalendarMock(
       let nextCallback = 1;
       let eventsState: Record<string, { eventId: string; date: string }> = {};
       const remoteEvents: Array<Record<string, unknown>> = [];
+      let cancelAuthReject: ((err: unknown) => void) | null = null;
+      const cancelSyncRejects: Array<(err: unknown) => void> = [];
 
       const snapshotStatus = () => ({ ...gcal, trackedCount: Object.keys(eventsState).length });
 
@@ -56,8 +62,10 @@ async function seedDesktopCalendarMock(
         isTauri?: boolean;
         __TAURI_INTERNALS__?: Record<string, unknown>;
         __windowDestroyed?: boolean;
+        __gcalCancels?: { auth: number; sync: number };
       };
       w.isTauri = true;
+      w.__gcalCancels = { auth: 0, sync: 0 };
       w.__TAURI_INTERNALS__ = {
         metadata: { currentWindow: { label: 'main' } },
         transformCallback: (callback: (event: unknown) => unknown) => {
@@ -118,7 +126,34 @@ async function seedDesktopCalendarMock(
             gcal.clientIdHint = 'client-123456...';
             return snapshotStatus();
           }
+          if (cmd === 'google_calendar_cancel_auth') {
+            w.__gcalCancels!.auth += 1;
+            const reject = cancelAuthReject;
+            cancelAuthReject = null;
+            reject?.({
+              authRequired: false,
+              cancelled: true,
+              message: 'Google 認証をキャンセルしました。',
+            });
+            return null;
+          }
+          if (cmd === 'google_calendar_cancel_sync') {
+            w.__gcalCancels!.sync += 1;
+            while (cancelSyncRejects.length > 0) {
+              cancelSyncRejects.shift()?.({
+                authRequired: false,
+                cancelled: true,
+                message: 'Google カレンダー同期をキャンセルしました。',
+              });
+            }
+            return null;
+          }
           if (cmd === 'google_calendar_auth') {
+            if (initialGcal.hangAuth) {
+              return await new Promise((_resolve, reject) => {
+                cancelAuthReject = reject;
+              });
+            }
             await new Promise((r) => setTimeout(r, 80));
             expired = false;
             gcal.hasToken = true;
@@ -142,6 +177,11 @@ async function seedDesktopCalendarMock(
             return snapshotStatus();
           }
           if (cmd === 'google_calendar_fetch_snapshot') {
+            if (initialGcal.hangSync) {
+              return await new Promise((_resolve, reject) => {
+                cancelSyncRejects.push(reject);
+              });
+            }
             if (!gcal.calendarId && args.createIfMissing) {
               gcal.calendarId = 'cal-studyplan';
               gcal.calendarSummary = String(args.calendarSummary || 'StudyPlan');
@@ -373,4 +413,88 @@ test('ガラスの不透明度を最小にしても、Googleカレンダー同�
   const dialog = page.getByRole('dialog', { name: 'Googleカレンダー同期' });
   await expect(dialog).toBeVisible();
   await expect.poll(() => alphaOf(dialog)).toBe(255);
+});
+
+test('認証待ちや同期中でもキャンセル・閉じるで即座に操作へ戻れる', async ({ page }) => {
+  await seedDesktopCalendarMock(page, progressContractFixture(), {
+    hasClientSecret: true,
+    hasToken: false,
+    hangAuth: true,
+  });
+
+  await page.getByRole('button', { name: 'Googleカレンダー', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Googleカレンダー同期' });
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Googleにログイン', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: '認証中…', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Googleにログイン', exact: true })).toBeEnabled();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+
+  await dialog.getByRole('button', { name: 'Googleにログイン', exact: true }).click();
+  await dialog.getByRole('button', { name: '閉じる', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __gcalCancels?: { auth: number } }).__gcalCancels?.auth,
+    ),
+  ).toBe(2);
+});
+
+test('終了時の同期が滞留してもオーバーレイから中止・同期せず終了でき、手動同期もキャンセルできる', async ({
+  page,
+}) => {
+  await seedDesktopCalendarMock(page, progressContractFixture(), {
+    hasClientSecret: true,
+    hasToken: true,
+    syncOnClose: true,
+    hangSync: true,
+  });
+
+  await page.getByRole('button', { name: 'Googleカレンダー', exact: true }).click();
+  const syncDialog = page.getByRole('dialog', { name: 'Googleカレンダー同期' });
+  await syncDialog.getByRole('button', { name: '今すぐ同期', exact: true }).click();
+  await expect(syncDialog.getByRole('button', { name: '同期中…', exact: true })).toBeDisabled();
+  await syncDialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+  await expect(syncDialog.getByRole('button', { name: '今すぐ同期', exact: true })).toBeEnabled();
+  await expect(syncDialog.getByRole('alert')).toHaveCount(0);
+  await syncDialog.getByRole('button', { name: '閉じる', exact: true }).click();
+  await expect(syncDialog).toBeHidden();
+
+  await page.evaluate(() =>
+    (
+      window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string) => Promise<unknown> } }
+    ).__TAURI_INTERNALS__.invoke('plugin:window|close'),
+  );
+  const overlay = page.getByRole('dialog', { name: 'Google カレンダーと同期して終了' });
+  await expect(overlay).toBeVisible();
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('[aria-label="Google カレンダーと同期して終了"]')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+
+  await overlay.getByRole('button', { name: '終了を中止して戻る', exact: true }).click();
+  await expect(overlay).toBeHidden();
+  await expect(page.getByRole('dialog', { name: '終了時の同期に失敗しました' })).toHaveCount(0);
+  expect(
+    await page.evaluate(() => (window as unknown as { __windowDestroyed?: boolean }).__windowDestroyed),
+  ).toBeUndefined();
+
+  await page.evaluate(() =>
+    (
+      window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string) => Promise<unknown> } }
+    ).__TAURI_INTERNALS__.invoke('plugin:window|close'),
+  );
+  await expect(overlay).toBeVisible();
+  await overlay.getByRole('button', { name: '同期せずに終了', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { __windowDestroyed?: boolean }).__windowDestroyed),
+    )
+    .toBe(true);
 });

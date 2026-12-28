@@ -89,11 +89,19 @@ export const desktopGoogleCalendarAvailable = () => isTauri();
 /** A sync failure that signing in to Google again can fix (expired or missing grant). */
 export class GoogleCalendarAuthError extends Error {}
 
-/** Sync commands reject with `{ authRequired, message }`; turn that into an Error callers can test. */
+/** An auth or sync run that the user cancelled. */
+export class GoogleCalendarCancelledError extends Error {}
+
+/** Sync/auth commands reject with `{ authRequired, cancelled, message }`; turn that into an Error callers can test. */
 function syncError(cause: unknown): Error {
   if (cause instanceof Error) return cause;
   if (cause && typeof cause === 'object' && typeof (cause as { message?: unknown }).message === 'string') {
-    const { message, authRequired } = cause as { message: string; authRequired?: unknown };
+    const { message, authRequired, cancelled } = cause as {
+      message: string;
+      authRequired?: unknown;
+      cancelled?: unknown;
+    };
+    if (cancelled === true) return new GoogleCalendarCancelledError(message);
     return authRequired === true ? new GoogleCalendarAuthError(message) : new Error(message);
   }
   return new Error(String(cause));
@@ -116,7 +124,15 @@ export const importGoogleClientSecret = (path: string) =>
   invoke<GoogleCalendarStatus>('google_calendar_import_secret', { path });
 
 export const authenticateGoogleCalendar = () =>
-  invoke<GoogleCalendarStatus>('google_calendar_auth');
+  invoke<GoogleCalendarStatus>('google_calendar_auth').catch((cause: unknown) => {
+    throw syncError(cause);
+  });
+
+export const cancelGoogleCalendarAuth = () =>
+  invoke<void>('google_calendar_cancel_auth').catch(() => {});
+
+export const cancelGoogleCalendarSync = () =>
+  invoke<void>('google_calendar_cancel_sync').catch(() => {});
 
 export const signOutGoogleCalendar = () =>
   invoke<GoogleCalendarStatus>('google_calendar_sign_out');
@@ -171,6 +187,7 @@ export interface ExecuteCalendarSyncOptions {
   calendarSummary: string;
   dryRun: boolean;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface CalendarSyncExecutionResult {
@@ -186,32 +203,34 @@ export interface CalendarSyncExecutionResult {
 
 let activeSync: Promise<void> = Promise.resolve();
 
-async function runWithTimeout<T>(work: () => Promise<T>, timeoutMs?: number): Promise<T> {
-  if (!timeoutMs || timeoutMs <= 0) return work();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      work(),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          reject(
-            new Error(
-              '通信に時間がかかり、同期を完了できませんでした。同期せずに終了しても、次回の同期でまとめて反映されます。',
-            ),
-          );
-        }, timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
-}
+/** Extra time per event write: writes are paced to stay under Google's rate limit. */
+const TIMEOUT_PER_WRITE_MS = 300;
+const CANCELLED_MESSAGE = 'Google カレンダー同期をキャンセルしました。';
+const TIMEOUT_MESSAGE =
+  '通信に時間がかかり、同期を完了できませんでした。同期せずに終了しても、次回の同期でまとめて反映されます。';
 
-/** Execute one-way Google Calendar sync, serializing concurrent runs. */
+/** Execute one-way Google Calendar sync, serializing concurrent runs and supporting abort/timeout. */
 export async function executeGoogleCalendarSync(
   options: ExecuteCalendarSyncOptions,
 ): Promise<CalendarSyncExecutionResult> {
+  if (options.signal?.aborted) {
+    throw new GoogleCalendarCancelledError(CANCELLED_MESSAGE);
+  }
+
+  let abortReason: Error | null = null;
+  let started = false;
+  let extendTimeout: ((extraMs: number) => void) | undefined;
+
+  const checkAborted = () => {
+    if (abortReason) throw abortReason;
+    if (options.signal?.aborted) {
+      throw new GoogleCalendarCancelledError(CANCELLED_MESSAGE);
+    }
+  };
+
   const work = async (): Promise<CalendarSyncExecutionResult> => {
+    checkAborted();
+    started = true;
     const trimmedSummary = options.calendarSummary.trim() || 'StudyPlan';
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Tokyo';
     const timeMin = `${addDays(options.date, -1)}T00:00:00Z`;
@@ -227,6 +246,7 @@ export async function executeGoogleCalendarSync(
       !options.dryRun,
       timeMin,
     );
+    checkAborted();
 
     const outbound = planOutboundGoogleCalendar(
       options.state,
@@ -254,6 +274,8 @@ export async function executeGoogleCalendarSync(
       throw new Error('Google カレンダーの同期先カレンダーを用意できませんでした。');
     }
 
+    checkAborted();
+    extendTimeout?.(outbound.mutations.length * TIMEOUT_PER_WRITE_MS);
     const applied = await applyGoogleCalendarMutations(
       snapshot.calendarId,
       outbound.mutations,
@@ -276,5 +298,48 @@ export async function executeGoogleCalendarSync(
     () => undefined,
     () => undefined,
   );
-  return runWithTimeout(() => runWork, options.timeoutMs);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  try {
+    const guards: Promise<never>[] = [];
+    const { timeoutMs } = options;
+    if (timeoutMs && timeoutMs > 0) {
+      guards.push(
+        new Promise<never>((_, reject) => {
+          const expire = () => {
+            abortReason = new Error(TIMEOUT_MESSAGE);
+            void cancelGoogleCalendarSync();
+            reject(abortReason);
+          };
+          timer = setTimeout(expire, timeoutMs);
+          // Restart the clock once the number of writes is known.
+          extendTimeout = (extraMs) => {
+            clearTimeout(timer);
+            timer = setTimeout(expire, timeoutMs + extraMs);
+          };
+        }),
+      );
+    }
+    if (options.signal) {
+      guards.push(
+        new Promise<never>((_, reject) => {
+          onAbort = () => {
+            abortReason = new GoogleCalendarCancelledError(CANCELLED_MESSAGE);
+            if (started) void cancelGoogleCalendarSync();
+            reject(abortReason);
+          };
+          if (options.signal!.aborted) onAbort();
+          else options.signal!.addEventListener('abort', onAbort, { once: true });
+        }),
+      );
+    }
+    if (!guards.length) return await runWork;
+    return await Promise.race([runWork, ...guards]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (options.signal && onAbort) {
+      options.signal.removeEventListener('abort', onAbort);
+    }
+  }
 }

@@ -8,18 +8,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     convert::Infallible,
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tempfile::NamedTempFile;
 use tokio::{
     net::TcpListener,
-    sync::{oneshot, Mutex},
+    sync::{oneshot, watch, Mutex},
 };
 use url::{form_urlencoded, Url};
 
@@ -32,12 +35,20 @@ const TOKEN_FILE: &str = "token.json";
 const SYNC_STATE_FILE: &str = "sync-state.json";
 const AUTH_TIMEOUT: Duration = Duration::from_secs(300);
 const CURRENT_SCHEMA_VERSION: u32 = 1;
-/// Event writes sent at once; small enough to stay under Google's per-user rate limit.
+/// Event writes in flight at once. The request rate is set by `WRITE_INTERVAL`, not by this.
 const MAX_CONCURRENT_MUTATIONS: usize = 5;
-/// Attempts for one request that hits transient 5xx, rate-limit (429/403), or safe transport errors.
+/// Minimum gap between two writes: 300/min, half of Google's 600/min per-user quota, and slow
+/// enough for the separate burst limit on writes to a single calendar.
+const WRITE_INTERVAL: Duration = Duration::from_millis(200);
+/// Attempts for one request that hits transient 5xx or safe transport errors.
 const TRANSIENT_ATTEMPTS: u32 = 3;
+/// Attempts for one rate-limited (429/403) request, backing off 1, 2, 4 and 8 seconds.
+const RATE_LIMIT_ATTEMPTS: u32 = 5;
+const RATE_LIMIT_BASE_MS: u64 = if cfg!(test) { 10 } else { 1000 };
 /// Attempts for OAuth token exchange on transient transport failures.
 const OAUTH_TRANSPORT_ATTEMPTS: u32 = 2;
+/// Upper bound on paginated list responses so malformed nextPageToken values cannot loop forever.
+const MAX_LIST_PAGES: usize = 50;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -233,15 +244,42 @@ struct CalendarEventsListResponse {
     next_page_token: Option<String>,
 }
 
+type AuthCancelSlot = Arc<std::sync::Mutex<Option<(u64, oneshot::Sender<()>)>>>;
+
+struct AuthCancelGuard {
+    id: u64,
+    slot: AuthCancelSlot,
+}
+
+impl Drop for AuthCancelGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.slot.lock() {
+            if guard.as_ref().map(|(id, _)| *id) == Some(self.id) {
+                guard.take();
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct GoogleCalendarService {
     dir: Result<PathBuf, String>,
     legacy_secret_dir: Option<PathBuf>,
     http: Client,
-    lock: Arc<Mutex<()>>,
+    /// Guards fast local file reads/writes only (never held across OAuth waits or network I/O).
+    state_lock: Arc<Mutex<()>>,
+    /// Serializes remote calendar sync operations (`fetch_snapshot` / `apply_mutations`).
+    sync_lock: Arc<Mutex<()>>,
     token_lock: Arc<Mutex<()>>,
+    /// Earliest time the next write may be sent; pushed back while Google is rate limiting.
+    next_write: Arc<std::sync::Mutex<tokio::time::Instant>>,
+    auth_cancel: AuthCancelSlot,
+    auth_seq: Arc<AtomicU64>,
+    sync_cancel_tx: Arc<watch::Sender<u64>>,
     api_base_url: String,
     oauth_token_override: Option<String>,
+    #[cfg(test)]
+    skip_browser_open: bool,
 }
 
 impl GoogleCalendarService {
@@ -253,15 +291,36 @@ impl GoogleCalendarService {
             .tcp_keepalive(Duration::from_secs(30))
             .build()
             .expect("HTTPクライアントを初期化できませんでした");
+        let (sync_cancel_tx, _) = watch::channel(0u64);
         Self {
             dir,
             legacy_secret_dir,
             http,
-            lock: Arc::new(Mutex::new(())),
+            state_lock: Arc::new(Mutex::new(())),
+            sync_lock: Arc::new(Mutex::new(())),
             token_lock: Arc::new(Mutex::new(())),
+            next_write: Arc::new(std::sync::Mutex::new(tokio::time::Instant::now())),
+            auth_cancel: Arc::new(std::sync::Mutex::new(None)),
+            auth_seq: Arc::new(AtomicU64::new(0)),
+            sync_cancel_tx: Arc::new(sync_cancel_tx),
             api_base_url: DEFAULT_CALENDAR_API_BASE.to_string(),
             oauth_token_override: None,
+            #[cfg(test)]
+            skip_browser_open: false,
         }
+    }
+
+    pub fn cancel_auth(&self) {
+        if let Ok(mut slot) = self.auth_cancel.lock() {
+            if let Some((_, tx)) = slot.take() {
+                let _ = tx.send(());
+            }
+        }
+    }
+
+    pub fn cancel_sync(&self) {
+        self.sync_cancel_tx
+            .send_modify(|gen| *gen = gen.wrapping_add(1));
     }
 
     #[cfg(test)]
@@ -371,12 +430,12 @@ impl GoogleCalendarService {
     }
 
     pub async fn status(&self) -> Result<GoogleCalendarStatus, String> {
-        let _guard = self.lock.lock().await;
+        let _guard = self.state_lock.lock().await;
         self.build_status()
     }
 
     pub async fn import_secret(&self, path: &str) -> Result<GoogleCalendarStatus, String> {
-        let _guard = self.lock.lock().await;
+        let _guard = self.state_lock.lock().await;
         let raw = fs::read_to_string(path)
             .map_err(|e| format!("選択した JSON ファイルを読み取れません: {e}"))?;
         let _parsed = parse_client_secret_json(&raw)?;
@@ -386,7 +445,8 @@ impl GoogleCalendarService {
     }
 
     pub async fn sign_out(&self) -> Result<GoogleCalendarStatus, String> {
-        let _guard = self.lock.lock().await;
+        self.cancel_auth();
+        let _guard = self.state_lock.lock().await;
         let path = self.file_path(TOKEN_FILE)?;
         if path.exists() {
             fs::remove_file(&path)
@@ -396,7 +456,7 @@ impl GoogleCalendarService {
     }
 
     pub async fn reset_state(&self) -> Result<GoogleCalendarStatus, String> {
-        let _guard = self.lock.lock().await;
+        let _guard = self.state_lock.lock().await;
         let path = self.file_path(SYNC_STATE_FILE)?;
         if path.exists() {
             fs::remove_file(&path)
@@ -411,7 +471,7 @@ impl GoogleCalendarService {
         days: u32,
         calendar_summary: &str,
     ) -> Result<GoogleCalendarStatus, String> {
-        let _guard = self.lock.lock().await;
+        let _guard = self.state_lock.lock().await;
         if !(1..=180).contains(&days) {
             return Err("同期日数は 1〜180 日の範囲で指定してください。".to_string());
         }
@@ -431,9 +491,24 @@ impl GoogleCalendarService {
         self.build_status()
     }
 
-    pub async fn authenticate(&self) -> Result<GoogleCalendarStatus, String> {
-        let _guard = self.lock.lock().await;
-        let client = self.read_client_config()?;
+    pub async fn authenticate(&self) -> Result<GoogleCalendarStatus, SyncError> {
+        let client = {
+            let _guard = self.state_lock.lock().await;
+            self.read_client_config()?
+        };
+
+        let auth_id = self.auth_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        let (cancel_tx, mut cancel_rx) = oneshot::channel::<()>();
+        if let Ok(mut slot) = self.auth_cancel.lock() {
+            if let Some((_, prev_tx)) = slot.replace((auth_id, cancel_tx)) {
+                let _ = prev_tx.send(());
+            }
+        }
+        let _auth_guard = AuthCancelGuard {
+            id: auth_id,
+            slot: self.auth_cancel.clone(),
+        };
+
         let (code_verifier, code_challenge) = generate_pkce()?;
         let state = random_base64_url(16)?;
 
@@ -449,7 +524,7 @@ impl GoogleCalendarService {
         let mut auth_url = Url::parse(&client.auth_uri)
             .map_err(|e| format!("認可エンドポイント URL が不正です: {e}"))?;
         if auth_url.scheme() != "https" {
-            return Err("認可エンドポイントは https のみ許可されています。".to_string());
+            return Err("認可エンドポイントは https のみ許可されています。".to_string().into());
         }
         auth_url
             .query_pairs_mut()
@@ -463,26 +538,45 @@ impl GoogleCalendarService {
             .append_pair("code_challenge_method", "S256")
             .append_pair("state", &state);
 
-        let code = wait_for_oauth_callback(listener, &state, auth_url.as_str()).await?;
+        #[cfg(test)]
+        let skip_browser_open = self.skip_browser_open;
+        #[cfg(not(test))]
+        let skip_browser_open = false;
+
+        let code = wait_for_oauth_callback(
+            listener,
+            &state,
+            auth_url.as_str(),
+            &mut cancel_rx,
+            skip_browser_open,
+        )
+        .await?;
 
         let token_uri = self
             .oauth_token_override
             .as_deref()
             .unwrap_or(&client.token_uri);
-        let token_data = self
-            .exchange_token(
-                token_uri,
-                &[
-                    ("code", code.as_str()),
-                    ("client_id", client.client_id.as_str()),
-                    ("client_secret", client.client_secret.as_str()),
-                    ("redirect_uri", redirect_uri.as_str()),
-                    ("grant_type", "authorization_code"),
-                    ("code_verifier", code_verifier.as_str()),
-                ],
-            )
-            .await
-            .map_err(|e| e.message)?;
+        let token_params = [
+            ("code", code.as_str()),
+            ("client_id", client.client_id.as_str()),
+            ("client_secret", client.client_secret.as_str()),
+            ("redirect_uri", redirect_uri.as_str()),
+            ("grant_type", "authorization_code"),
+            ("code_verifier", code_verifier.as_str()),
+        ];
+        let token_data = tokio::select! {
+            biased;
+            _ = &mut cancel_rx => {
+                return Err(SyncError::cancelled("Google 認証をキャンセルしました。"));
+            }
+            res = self.exchange_token(token_uri, &token_params) => {
+                res.map_err(|e| SyncError::from(e.message))?
+            }
+        };
+
+        if cancel_rx.try_recv().is_ok() {
+            return Err(SyncError::cancelled("Google 認証をキャンセルしました。"));
+        }
 
         let now = now_millis();
         let access_token = token_data
@@ -517,10 +611,11 @@ impl GoogleCalendarService {
                 .to_string(),
             obtained_at_ms: now,
         };
+        let _guard = self.state_lock.lock().await;
         let dest = self.file_path(TOKEN_FILE)?;
         let json_bytes = serde_json::to_vec_pretty(&stored).map_err(|e| e.to_string())?;
         write_atomic(&dest, &json_bytes)?;
-        self.build_status()
+        Ok(self.build_status()?)
     }
 
     pub async fn fetch_snapshot(
@@ -530,8 +625,39 @@ impl GoogleCalendarService {
         create_if_missing: bool,
         time_min: &str,
     ) -> Result<CalendarRemoteSnapshot, SyncError> {
-        let _guard = self.lock.lock().await;
-        let sync_state = self.read_sync_state()?;
+        let mut cancel_rx = self.sync_cancel_tx.subscribe();
+        let _guard = tokio::select! {
+            biased;
+            _ = cancel_rx.changed() => {
+                return Err(SyncError::cancelled("Google カレンダー同期をキャンセルしました。"));
+            }
+            guard = self.sync_lock.lock() => guard,
+        };
+        tokio::select! {
+            biased;
+            _ = cancel_rx.changed() => {
+                Err(SyncError::cancelled("Google カレンダー同期をキャンセルしました。"))
+            }
+            res = self.fetch_snapshot_inner(
+                calendar_summary,
+                time_zone,
+                create_if_missing,
+                time_min,
+            ) => res,
+        }
+    }
+
+    async fn fetch_snapshot_inner(
+        &self,
+        calendar_summary: &str,
+        time_zone: &str,
+        create_if_missing: bool,
+        time_min: &str,
+    ) -> Result<CalendarRemoteSnapshot, SyncError> {
+        let sync_state = {
+            let _guard = self.state_lock.lock().await;
+            self.read_sync_state()?
+        };
         let normalized_summary = if calendar_summary.trim().is_empty() {
             "StudyPlan"
         } else {
@@ -625,21 +751,42 @@ impl GoogleCalendarService {
         &self,
         calendar_id: &str,
         operations: Vec<CalendarEventMutation>,
+        next_sync_state: CalendarSyncState,
+    ) -> Result<CalendarApplyMutationsResult, SyncError> {
+        let mut cancel_rx = self.sync_cancel_tx.subscribe();
+        let _guard = tokio::select! {
+            biased;
+            _ = cancel_rx.changed() => {
+                return Err(SyncError::cancelled("Google カレンダー同期をキャンセルしました。"));
+            }
+            guard = self.sync_lock.lock() => guard,
+        };
+        tokio::select! {
+            biased;
+            _ = cancel_rx.changed() => {
+                Err(SyncError::cancelled("Google カレンダー同期をキャンセルしました。"))
+            }
+            res = self.apply_mutations_inner(calendar_id, operations, next_sync_state) => res,
+        }
+    }
+
+    async fn apply_mutations_inner(
+        &self,
+        calendar_id: &str,
+        operations: Vec<CalendarEventMutation>,
         mut next_sync_state: CalendarSyncState,
     ) -> Result<CalendarApplyMutationsResult, SyncError> {
-        let _guard = self.lock.lock().await;
         let mut created_ids = HashMap::new();
         if !operations.is_empty() {
             // Refresh the access token once so the concurrent requests below never race to refresh it.
             self.get_valid_access_token(None).await?;
 
-            // Each event is one API call; sending a few at once keeps close-time sync within its limit.
-            let results: Vec<Result<Option<(String, String)>, SyncError>> = stream::iter(operations)
+            // Each event is one API call; stop dispatching immediately on the first error so a
+            // network outage or rate limit does not stall across dozens of queued writes.
+            let mut pending = stream::iter(operations)
                 .map(|op| self.apply_mutation(calendar_id, op))
-                .buffer_unordered(MAX_CONCURRENT_MUTATIONS)
-                .collect()
-                .await;
-            for result in results {
+                .buffer_unordered(MAX_CONCURRENT_MUTATIONS);
+            while let Some(result) = pending.next().await {
                 if let Some((key, id)) = result? {
                     if let Some(entry) = next_sync_state.events.get_mut(&key) {
                         entry.event_id = id.clone();
@@ -649,6 +796,7 @@ impl GoogleCalendarService {
             }
         }
 
+        let _state_guard = self.state_lock.lock().await;
         let dest = self.file_path(SYNC_STATE_FILE)?;
         let bytes = serde_json::to_vec_pretty(&next_sync_state).map_err(|e| e.to_string())?;
         write_atomic(&dest, &bytes)?;
@@ -837,6 +985,7 @@ impl GoogleCalendarService {
                 .to_string(),
             obtained_at_ms: now_after,
         };
+        let _state_guard = self.state_lock.lock().await;
         let dest = self.file_path(TOKEN_FILE)?;
         let bytes = serde_json::to_vec_pretty(&updated).map_err(|e| e.to_string())?;
         write_atomic(&dest, &bytes)?;
@@ -910,7 +1059,8 @@ impl GoogleCalendarService {
     async fn list_calendars(&self) -> Result<Vec<CalendarListEntry>, SyncError> {
         let mut items = Vec::new();
         let mut page_token: Option<String> = None;
-        loop {
+        let mut seen_tokens = HashSet::new();
+        for _ in 0..MAX_LIST_PAGES {
             let mut query: Vec<(&str, String)> = vec![("maxResults", "250".to_string())];
             if let Some(ref token) = page_token {
                 query.push(("pageToken", token.clone()));
@@ -928,7 +1078,7 @@ impl GoogleCalendarService {
                 .map_err(|e| format!("Google カレンダー一覧の解析に失敗しました: {e}"))?;
             items.extend(parsed.items);
             match parsed.next_page_token {
-                Some(t) if !t.is_empty() => page_token = Some(t),
+                Some(t) if !t.is_empty() && seen_tokens.insert(t.clone()) => page_token = Some(t),
                 _ => break,
             }
         }
@@ -960,7 +1110,8 @@ impl GoogleCalendarService {
     ) -> Result<Vec<RemoteCalendarEvent>, SyncError> {
         let mut items = Vec::new();
         let mut page_token: Option<String> = None;
-        loop {
+        let mut seen_tokens = HashSet::new();
+        for _ in 0..MAX_LIST_PAGES {
             let mut query: Vec<(&str, String)> = vec![
                 ("showDeleted", "false".to_string()),
                 ("singleEvents", "false".to_string()),
@@ -1000,11 +1151,31 @@ impl GoogleCalendarService {
                 });
             }
             match parsed.next_page_token {
-                Some(t) if !t.is_empty() => page_token = Some(t),
+                Some(t) if !t.is_empty() && seen_tokens.insert(t.clone()) => page_token = Some(t),
                 _ => break,
             }
         }
         Ok(items)
+    }
+
+    async fn wait_for_write_slot(&self) {
+        loop {
+            let until = {
+                let mut next = self.next_write.lock().unwrap_or_else(|e| e.into_inner());
+                let now = tokio::time::Instant::now();
+                if *next <= now {
+                    *next = now + WRITE_INTERVAL;
+                    return;
+                }
+                *next
+            };
+            tokio::time::sleep_until(until).await;
+        }
+    }
+
+    fn defer_writes(&self, delay: Duration) {
+        let mut next = self.next_write.lock().unwrap_or_else(|e| e.into_inner());
+        *next = (*next).max(tokio::time::Instant::now() + delay);
     }
 
     async fn api_json(
@@ -1019,6 +1190,9 @@ impl GoogleCalendarService {
         let mut failed_token: Option<String> = None;
         let mut transient_attempts: u32 = 0;
         loop {
+            if method != Method::GET {
+                self.wait_for_write_slot().await;
+            }
             let token = self.get_valid_access_token(failed_token.as_deref()).await?;
             let url = build_api_url(&self.api_base_url, segments, query)?;
 
@@ -1084,14 +1258,38 @@ impl GoogleCalendarService {
                         | StatusCode::SERVICE_UNAVAILABLE
                         | StatusCode::GATEWAY_TIMEOUT
                 );
-                if (transient_5xx || rate_limit) && transient_attempts + 1 < TRANSIENT_ATTEMPTS {
+                let attempts = if rate_limit {
+                    RATE_LIMIT_ATTEMPTS
+                } else {
+                    TRANSIENT_ATTEMPTS
+                };
+                if (transient_5xx || rate_limit) && transient_attempts + 1 < attempts {
                     transient_attempts += 1;
-                    tokio::time::sleep(Duration::from_millis(
-                        retry_after_ms
-                            .unwrap_or_else(|| transient_backoff_ms(transient_attempts)),
-                    ))
-                    .await;
+                    let backoff_ms = if rate_limit {
+                        RATE_LIMIT_BASE_MS << (transient_attempts - 1)
+                    } else {
+                        transient_backoff_ms(transient_attempts)
+                    };
+                    let delay =
+                        Duration::from_millis(retry_after_ms.unwrap_or(0).max(backoff_ms));
+                    if rate_limit {
+                        // Hold back the other writes too; they would only be rejected as well.
+                        self.defer_writes(delay);
+                    }
+                    tokio::time::sleep(delay).await;
                     continue;
+                }
+                if rate_limit {
+                    return Err(SyncError::status(
+                        status,
+                        "Google カレンダーの利用制限（レート制限）に達しました。数分おいて同期し直すと、続きから反映されます。",
+                    ));
+                }
+                if status == StatusCode::FORBIDDEN && reason == "quotaExceeded" {
+                    return Err(SyncError::status(
+                        status,
+                        "Google カレンダーの利用上限に達しました。時間をおいて同期し直すと、続きから反映されます。",
+                    ));
                 }
                 if status == StatusCode::UNAUTHORIZED {
                     // Still rejected after refreshing the token once: only signing in again helps.
@@ -1132,13 +1330,14 @@ impl GoogleCalendarService {
     }
 }
 
-/// Error from the sync commands. `auth_required` tells the UI that signing in again can fix it.
+/// Error from the sync/auth commands. `auth_required` tells the UI that signing in again can fix it.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncError {
     #[serde(skip)]
     status: Option<StatusCode>,
     pub auth_required: bool,
+    pub cancelled: bool,
     pub message: String,
 }
 
@@ -1147,6 +1346,7 @@ impl SyncError {
         Self {
             status: None,
             auth_required: true,
+            cancelled: false,
             message: message.to_string(),
         }
     }
@@ -1155,6 +1355,16 @@ impl SyncError {
         Self {
             status: Some(status),
             auth_required: false,
+            cancelled: false,
+            message: message.to_string(),
+        }
+    }
+
+    fn cancelled(message: &str) -> Self {
+        Self {
+            status: None,
+            auth_required: false,
+            cancelled: true,
             message: message.to_string(),
         }
     }
@@ -1165,6 +1375,7 @@ impl From<String> for SyncError {
         Self {
             status: None,
             auth_required: false,
+            cancelled: false,
             message,
         }
     }
@@ -1178,7 +1389,7 @@ fn not_signed_in() -> SyncError {
 
 fn parse_retry_after_ms(header: Option<&reqwest::header::HeaderValue>) -> Option<u64> {
     let secs: u64 = header?.to_str().ok()?.trim().parse().ok()?;
-    Some(secs.clamp(1, 5) * 1000)
+    Some(secs.clamp(1, 32) * 1000)
 }
 
 fn transient_backoff_ms(attempt: u32) -> u64 {
@@ -1394,8 +1605,15 @@ async fn wait_for_oauth_callback(
     listener: TcpListener,
     expected_state: &str,
     auth_url: &str,
-) -> Result<String, String> {
-    open_external_url(auth_url)?;
+    cancel_rx: &mut oneshot::Receiver<()>,
+    skip_browser_open: bool,
+) -> Result<String, SyncError> {
+    if !skip_browser_open {
+        let url_for_browser = auth_url.to_string();
+        tokio::task::spawn_blocking(move || open_external_url(&url_for_browser))
+            .await
+            .map_err(|e| format!("ブラウザー起動処理に失敗しました: {e}"))??;
+    }
 
     let (tx, mut rx) = oneshot::channel::<Result<String, String>>();
     let shared_tx = Arc::new(std::sync::Mutex::new(Some(tx)));
@@ -1404,9 +1622,13 @@ async fn wait_for_oauth_callback(
     let server_future = async {
         loop {
             tokio::select! {
+                biased;
+                _ = &mut *cancel_rx => {
+                    break Err(SyncError::cancelled("Google 認証をキャンセルしました。"));
+                }
                 accepted = listener.accept() => {
                     let Ok((stream, _)) = accepted else {
-                        break Err("認証コールバックの受付が中断されました。".to_string());
+                        break Err("認証コールバックの受付が中断されました。".to_string().into());
                     };
                     let tx_clone = shared_tx.clone();
                     let expected_clone = expected.clone();
@@ -1485,7 +1707,11 @@ async fn wait_for_oauth_callback(
                     });
                 }
                 result = &mut rx => {
-                    break result.unwrap_or_else(|_| Err("認証結果を待機できませんでした。".to_string()));
+                    break match result {
+                        Ok(Ok(code)) => Ok(code),
+                        Ok(Err(msg)) => Err(SyncError::from(msg)),
+                        Err(_) => Err(SyncError::from("認証結果を待機できませんでした。".to_string())),
+                    };
                 }
             }
         }
@@ -1493,9 +1719,11 @@ async fn wait_for_oauth_callback(
 
     match tokio::time::timeout(AUTH_TIMEOUT, server_future).await {
         Ok(res) => res,
-        Err(_) => {
-            Err("Google 認証がタイムアウトしました（5分）。もう一度ログインしてください。".to_string())
-        }
+        Err(_) => Err(
+            "Google 認証がタイムアウトしました（5分）。もう一度ログインしてください。"
+                .to_string()
+                .into(),
+        ),
     }
 }
 
@@ -1808,7 +2036,7 @@ mod tests {
         let _ = stop_tx.send(());
     }
 
-    /// A write that Google rejects with a rate limit is retried instead of failing the whole sync.
+    /// A rate-limited write keeps backing off (past the 3 transient attempts) instead of failing.
     #[tokio::test]
     async fn apply_mutations_retries_rate_limited_requests() {
         let dir = tempfile::tempdir().unwrap();
@@ -1834,7 +2062,7 @@ mod tests {
             async move {
                 let mut count = attempts_ref.lock().await;
                 *count += 1;
-                if *count == 1 {
+                if *count <= 3 {
                     return json_resp(
                         HyperStatus::FORBIDDEN,
                         json!({"error":{"code":403,"message":"Rate Limit Exceeded","errors":[{"reason":"rateLimitExceeded"}]}}),
@@ -1873,7 +2101,66 @@ mod tests {
         }];
 
         service.apply_mutations("cal-1", ops, state).await.unwrap();
-        assert_eq!(*attempts.lock().await, 2);
+        assert_eq!(*attempts.lock().await, 4);
+        let _ = stop_tx.send(());
+    }
+
+    /// Writes are spaced out so a large sync does not burst into Google's rate limit.
+    #[tokio::test]
+    async fn apply_mutations_spaces_out_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        write_atomic(
+            &dir.path().join(CLIENT_SECRET_FILE),
+            br#"{"installed":{"client_id":"cid-1","client_secret":"csec-1"}}"#,
+        )
+        .unwrap();
+        let token = StoredToken {
+            access_token: "ok-access".to_string(),
+            refresh_token: Some("rt-ok".to_string()),
+            expires_at: now_millis() + 600_000,
+            scope: DEFAULT_SCOPE.to_string(),
+            token_type: "Bearer".to_string(),
+            obtained_at_ms: now_millis(),
+        };
+        write_atomic(&dir.path().join(TOKEN_FILE), &serde_json::to_vec(&token).unwrap()).unwrap();
+
+        let (base, stop_tx) = start_mock_google_server(|_req| async {
+            json_resp(HyperStatus::OK, json!({"id":"patched"}))
+        })
+        .await;
+        let service = GoogleCalendarService::with_endpoints(
+            dir.path().to_path_buf(),
+            format!("{base}/calendar/v3"),
+            format!("{base}/token"),
+        );
+        let state = CalendarSyncState {
+            schema_version: Some(CURRENT_SCHEMA_VERSION),
+            calendar_id: Some("cal-1".to_string()),
+            calendar_summary: Some("StudyPlan".to_string()),
+            last_synced_at: None,
+            days: Some(3),
+            sync_on_close: false,
+            events: HashMap::new(),
+        };
+        let time = |t: &str| CalendarEventDateTime {
+            date_time: Some(format!("2026-12-09T{t}:00+09:00")),
+            date: None,
+            time_zone: Some("Asia/Tokyo".to_string()),
+        };
+        let ops = (1..=4)
+            .map(|i| CalendarEventMutation::Patch {
+                event_id: format!("ev-{i}"),
+                key: format!("2026-12-09|m1|0|s{i}"),
+                summary: "民法 5問".to_string(),
+                description: format!("[studyplan:v2 key=2026-12-09|m1|0|s{i}]"),
+                start: time("10:00"),
+                end: time("10:50"),
+            })
+            .collect();
+
+        let started = std::time::Instant::now();
+        service.apply_mutations("cal-1", ops, state).await.unwrap();
+        assert!(started.elapsed() >= WRITE_INTERVAL * 3);
         let _ = stop_tx.send(());
     }
 
@@ -2414,6 +2701,220 @@ mod tests {
             ]
         );
 
+        let _ = stop_tx.send(());
+    }
+
+    /// 認証待ち中でも status が即座に応答し、cancel_auth および後続の再認証が前の待受を即座に打ち切る。
+    #[tokio::test]
+    async fn status_does_not_block_during_auth_and_cancel_auth_aborts_listener() {
+        let dir = tempfile::tempdir().unwrap();
+        write_atomic(
+            &dir.path().join(CLIENT_SECRET_FILE),
+            br#"{"installed":{"client_id":"cid-1","client_secret":"csec-1"}}"#,
+        )
+        .unwrap();
+
+        let mut service = GoogleCalendarService::new(Ok(dir.path().to_path_buf()), None);
+        service.skip_browser_open = true;
+
+        let svc_auth = service.clone();
+        let auth_task = tokio::spawn(async move { svc_auth.authenticate().await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        let status = tokio::time::timeout(Duration::from_millis(500), service.status())
+            .await
+            .expect("status() は認証待ち中にブロックしないこと")
+            .unwrap();
+        assert!(status.has_client_secret);
+        assert!(!status.has_token);
+
+        service.cancel_auth();
+        let err = tokio::time::timeout(Duration::from_millis(500), auth_task)
+            .await
+            .expect("cancel_auth() で認証待ちが即座に終了すること")
+            .unwrap()
+            .unwrap_err();
+        assert!(err.cancelled);
+
+        // 2回目の authenticate() を呼ぶと、未完了の1回目を待たずに即座にキャンセルして置き換える
+        let svc_first = service.clone();
+        let first_task = tokio::spawn(async move { svc_first.authenticate().await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        let svc_second = service.clone();
+        let second_task = tokio::spawn(async move { svc_second.authenticate().await });
+        let first_err = tokio::time::timeout(Duration::from_millis(500), first_task)
+            .await
+            .expect("後続の authenticate() が先行の認証待ちを即座に打ち切ること")
+            .unwrap()
+            .unwrap_err();
+        assert!(first_err.cancelled);
+
+        service.cancel_auth();
+        let second_err = tokio::time::timeout(Duration::from_millis(500), second_task)
+            .await
+            .expect("2回目も cancel_auth() で即座に終了すること")
+            .unwrap()
+            .unwrap_err();
+        assert!(second_err.cancelled);
+    }
+
+    /// 応答がない同期通信を cancel_sync() で即座に中断でき、ロック解放後に次の同期が成功する。
+    #[tokio::test]
+    async fn cancel_sync_aborts_inflight_request_and_allows_subsequent_sync() {
+        let dir = tempfile::tempdir().unwrap();
+        write_atomic(
+            &dir.path().join(CLIENT_SECRET_FILE),
+            br#"{"installed":{"client_id":"cid-1","client_secret":"csec-1"}}"#,
+        )
+        .unwrap();
+        let token = StoredToken {
+            access_token: "ok-access".to_string(),
+            refresh_token: Some("rt-ok".to_string()),
+            expires_at: now_millis() + 600_000,
+            scope: DEFAULT_SCOPE.to_string(),
+            token_type: "Bearer".to_string(),
+            obtained_at_ms: now_millis(),
+        };
+        write_atomic(&dir.path().join(TOKEN_FILE), &serde_json::to_vec(&token).unwrap()).unwrap();
+        let initial = CalendarSyncState {
+            schema_version: Some(CURRENT_SCHEMA_VERSION),
+            calendar_id: Some("cal-1".to_string()),
+            calendar_summary: Some("StudyPlan".to_string()),
+            last_synced_at: None,
+            days: Some(3),
+            sync_on_close: true,
+            events: HashMap::new(),
+        };
+        write_atomic(
+            &dir.path().join(SYNC_STATE_FILE),
+            &serde_json::to_vec(&initial).unwrap(),
+        )
+        .unwrap();
+
+        let stall_first = Arc::new(AsyncMutex::new(true));
+        let stall_ref = stall_first.clone();
+        let (base, stop_tx) = start_mock_google_server(move |_req| {
+            let stall_ref = stall_ref.clone();
+            async move {
+                let should_stall = {
+                    let mut guard = stall_ref.lock().await;
+                    let current = *guard;
+                    *guard = false;
+                    current
+                };
+                if should_stall {
+                    tokio::time::sleep(Duration::from_secs(30)).await;
+                }
+                json_resp(HyperStatus::OK, json!({ "items": [] }))
+            }
+        })
+        .await;
+
+        let service = GoogleCalendarService::with_endpoints(
+            dir.path().to_path_buf(),
+            format!("{base}/calendar/v3"),
+            format!("{base}/token"),
+        );
+
+        let svc_sync = service.clone();
+        let sync_task = tokio::spawn(async move {
+            svc_sync
+                .fetch_snapshot("StudyPlan", "Asia/Tokyo", true, "2026-12-08T00:00:00Z")
+                .await
+        });
+        tokio::time::sleep(Duration::from_millis(80)).await;
+
+        service.cancel_sync();
+        let err = tokio::time::timeout(Duration::from_millis(500), sync_task)
+            .await
+            .expect("cancel_sync() で滞留中の同期が即座に中断すること")
+            .unwrap()
+            .unwrap_err();
+        assert!(err.cancelled);
+
+        let next = tokio::time::timeout(
+            Duration::from_secs(2),
+            service.fetch_snapshot("StudyPlan", "Asia/Tokyo", true, "2026-12-08T00:00:00Z"),
+        )
+        .await
+        .expect("中断後の再同期がロックに詰まらず完了すること")
+        .unwrap();
+        assert_eq!(next.calendar_id.as_deref(), Some("cal-1"));
+        let _ = stop_tx.send(());
+    }
+
+    /// apply_mutations は最初のエラーで残りのキュー投入を打ち切り、大量の未送信リクエストを流し続けない。
+    #[tokio::test]
+    async fn apply_mutations_short_circuits_on_first_error() {
+        let dir = tempfile::tempdir().unwrap();
+        write_atomic(
+            &dir.path().join(CLIENT_SECRET_FILE),
+            br#"{"installed":{"client_id":"cid-1","client_secret":"csec-1"}}"#,
+        )
+        .unwrap();
+        let token = StoredToken {
+            access_token: "ok-access".to_string(),
+            refresh_token: Some("rt-ok".to_string()),
+            expires_at: now_millis() + 600_000,
+            scope: DEFAULT_SCOPE.to_string(),
+            token_type: "Bearer".to_string(),
+            obtained_at_ms: now_millis(),
+        };
+        write_atomic(&dir.path().join(TOKEN_FILE), &serde_json::to_vec(&token).unwrap()).unwrap();
+
+        let hits = Arc::new(AsyncMutex::new(0usize));
+        let hits_ref = hits.clone();
+        let (base, stop_tx) = start_mock_google_server(move |_req| {
+            let hits_ref = hits_ref.clone();
+            async move {
+                *hits_ref.lock().await += 1;
+                json_resp(
+                    HyperStatus::BAD_REQUEST,
+                    json!({"error":{"code":400,"message":"Invalid Request"}}),
+                )
+            }
+        })
+        .await;
+
+        let service = GoogleCalendarService::with_endpoints(
+            dir.path().to_path_buf(),
+            format!("{base}/calendar/v3"),
+            format!("{base}/token"),
+        );
+        let ops: Vec<CalendarEventMutation> = (1..=15)
+            .map(|i| CalendarEventMutation::Insert {
+                key: format!("2026-12-09|m1|0|s{i}"),
+                summary: format!("民法 {i}問"),
+                description: format!("[studyplan:v2 key=2026-12-09|m1|0|s{i}]"),
+                start: CalendarEventDateTime {
+                    date_time: Some("2026-12-09T10:00:00+09:00".to_string()),
+                    date: None,
+                    time_zone: Some("Asia/Tokyo".to_string()),
+                },
+                end: CalendarEventDateTime {
+                    date_time: Some("2026-12-09T10:30:00+09:00".to_string()),
+                    date: None,
+                    time_zone: Some("Asia/Tokyo".to_string()),
+                },
+            })
+            .collect();
+        let state = CalendarSyncState {
+            schema_version: Some(CURRENT_SCHEMA_VERSION),
+            calendar_id: Some("cal-1".to_string()),
+            calendar_summary: Some("StudyPlan".to_string()),
+            last_synced_at: None,
+            days: Some(3),
+            sync_on_close: false,
+            events: HashMap::new(),
+        };
+
+        assert!(service.apply_mutations("cal-1", ops, state).await.is_err());
+        let sent = *hits.lock().await;
+        assert!(
+            sent <= MAX_CONCURRENT_MUTATIONS,
+            "初回エラー後も残りの変更を送信し続けています: sent={sent}"
+        );
         let _ = stop_tx.send(());
     }
 }

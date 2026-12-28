@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { GoogleCalendarAuthError } from '../desktopGoogleCalendar';
+import { GoogleCalendarAuthError, GoogleCalendarCancelledError } from '../desktopGoogleCalendar';
 
 export type ClosingPhase = false | 'saving' | 'syncing';
 /** Why close-time sync failed; `authRequired` lets the dialog offer signing in again. */
@@ -13,11 +13,12 @@ export function useCloseAfterSave(
   generation: RefObject<number>,
   unconfirmed: RefObject<boolean>,
   onError: (message: string) => void,
-  syncOnClose?: (onBeginSync: () => void) => Promise<void>,
+  syncOnClose?: (onBeginSync: () => void, signal: AbortSignal) => Promise<void>,
 ) {
   const [closing, setClosing] = useState<ClosingPhase>(false);
   const [closeSyncError, setCloseSyncError] = useState<CloseSyncError | null>(null);
   const inFlight = useRef(false);
+  const syncAbort = useRef<AbortController | null>(null);
   const syncRef = useRef(syncOnClose);
   syncRef.current = syncOnClose;
 
@@ -56,8 +57,10 @@ export function useCloseAfterSave(
             }
           }
           if (syncRef.current) {
+            const controller = new AbortController();
+            syncAbort.current = controller;
             try {
-              await syncRef.current(() => setClosing('syncing'));
+              await syncRef.current(() => setClosing('syncing'), controller.signal);
               if (pending.current) {
                 setClosing('saving');
                 while (pending.current) await queue.current;
@@ -75,12 +78,17 @@ export function useCloseAfterSave(
                 onError(
                   '保存に失敗したため終了を中止しました。保存済みの内容を確認し、最後の変更を入力し直してください。',
                 );
-              } else {
+              } else if (
+                !controller.signal.aborted &&
+                !(syncError instanceof GoogleCalendarCancelledError)
+              ) {
                 setCloseSyncError({
                   message: syncError instanceof Error ? syncError.message : String(syncError),
                   authRequired: syncError instanceof GoogleCalendarAuthError,
                 });
               }
+            } finally {
+              if (syncAbort.current === controller) syncAbort.current = null;
             }
           }
         } catch (error) {
@@ -109,11 +117,15 @@ export function useCloseAfterSave(
   }, [queue, pending, generation, unconfirmed, onError]);
 
   const dismissCloseSyncError = useCallback(() => setCloseSyncError(null), []);
+  const cancelCloseSync = useCallback(() => {
+    syncAbort.current?.abort();
+  }, []);
 
   return {
     closing,
     closeSyncError,
     dismissCloseSyncError,
+    cancelCloseSync,
     closeWithoutSaving: async () => {
       if (!unconfirmed.current || pending.current)
         throw new Error('保存処理が終わるまでお待ちください。');
@@ -123,6 +135,7 @@ export function useCloseAfterSave(
     closeWithoutSync: async () => {
       if (pending.current || unconfirmed.current)
         throw new Error('保存処理が終わるまでお待ちください。');
+      syncAbort.current?.abort();
       setCloseSyncError(null);
       await getCurrentWindow().destroy();
     },

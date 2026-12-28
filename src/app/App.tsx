@@ -23,7 +23,11 @@ import { currentPlanReconciliation, currentProgressAdjustment } from '../domain/
 import { requirePlanningInputs } from '../domain/setupIssues';
 import { usePersistentAppState } from '../hooks/usePersistentAppState';
 import type { CloseSyncError } from '../hooks/useCloseAfterSave';
-import { authenticateGoogleCalendar } from '../desktopGoogleCalendar';
+import {
+  GoogleCalendarCancelledError,
+  authenticateGoogleCalendar,
+  cancelGoogleCalendarAuth,
+} from '../desktopGoogleCalendar';
 import { runBusyTask, useBusyTask } from '../hooks/busyTask';
 import { Page, pageNames } from './navigation';
 import { Warning } from '../components/common';
@@ -83,6 +87,7 @@ function CloseSyncErrorDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const firstRef = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
+  const authenticatingRef = useRef(false);
   const [authenticating, setAuthenticating] = useState(false);
   const [authError, setAuthError] = useState('');
 
@@ -95,23 +100,46 @@ function CloseSyncErrorDialog({
     firstRef.current?.focus({ preventScroll: true });
     return () => {
       mounted.current = false;
+      if (authenticatingRef.current) {
+        authenticatingRef.current = false;
+        void cancelGoogleCalendarAuth();
+      }
       if (dialog?.open) dialog.close();
     };
   }, []);
 
+  const cancelAuth = () => {
+    if (!authenticatingRef.current) return;
+    authenticatingRef.current = false;
+    void cancelGoogleCalendarAuth();
+  };
+
   const reauthenticate = async () => {
-    if (authenticating) return;
+    if (authenticatingRef.current) return;
     setAuthError('');
+    authenticatingRef.current = true;
     setAuthenticating(true);
     try {
       await authenticateGoogleCalendar();
       // Going back while the browser is open cancels the exit, so only retry from an open dialog.
       if (mounted.current) onRetry();
     } catch (cause) {
+      if (cause instanceof GoogleCalendarCancelledError) return;
       if (mounted.current) setAuthError(cause instanceof Error ? cause.message : String(cause));
     } finally {
+      authenticatingRef.current = false;
       if (mounted.current) setAuthenticating(false);
     }
+  };
+
+  const handleDismiss = () => {
+    cancelAuth();
+    onDismiss();
+  };
+
+  const handleCloseWithoutSync = () => {
+    cancelAuth();
+    onCloseWithoutSync();
   };
 
   return (
@@ -121,7 +149,7 @@ function CloseSyncErrorDialog({
       className="fixed inset-0 m-auto w-[min(30rem,calc(100vw-32px))] rounded-card border-0 bg-surface-solid p-0 text-ink [box-shadow:var(--shadow-dialog)] backdrop:bg-backdrop"
       onCancel={(event) => {
         event.preventDefault();
-        onDismiss();
+        handleDismiss();
       }}
     >
       <div className="grid gap-3 p-6 max-[600px]:p-4">
@@ -141,28 +169,39 @@ function CloseSyncErrorDialog({
         )}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {error.authRequired && (
-            <button
-              ref={firstRef}
-              type="button"
-              className="primary min-h-11 whitespace-nowrap"
-              disabled={authenticating}
-              onClick={() => void reauthenticate()}
-            >
-              {authenticating ? '認証中…' : '再認証'}
-            </button>
+            <>
+              <button
+                ref={firstRef}
+                type="button"
+                className="primary min-h-11 whitespace-nowrap"
+                disabled={authenticating}
+                onClick={() => void reauthenticate()}
+              >
+                {authenticating ? '認証中…' : '再認証'}
+              </button>
+              {authenticating && (
+                <button
+                  type="button"
+                  className="min-h-11 whitespace-nowrap"
+                  onClick={cancelAuth}
+                >
+                  認証をキャンセル
+                </button>
+              )}
+            </>
           )}
           <button
             ref={error.authRequired ? undefined : firstRef}
             type="button"
             className={`min-h-11 whitespace-nowrap ${error.authRequired ? '' : 'primary'}`}
-            onClick={onDismiss}
+            onClick={handleDismiss}
           >
             終了を中止して戻る
           </button>
           <button
             type="button"
             className="min-h-11 whitespace-nowrap"
-            onClick={onCloseWithoutSync}
+            onClick={handleCloseWithoutSync}
           >
             同期せずに終了
           </button>
@@ -258,6 +297,7 @@ export default function App() {
     closing,
     closeSyncError,
     dismissCloseSyncError,
+    cancelCloseSync,
     closeWithoutSaving,
     closeWithoutSync,
     retryCloseSync,
@@ -429,6 +469,12 @@ export default function App() {
                 ? '保存して終了'
                 : 'データの復元'
           }
+          onKeyDown={(event) => {
+            if (closing === 'syncing' && event.key === 'Escape') {
+              event.preventDefault();
+              cancelCloseSync();
+            }
+          }}
         >
           <section>
             <h2>
@@ -441,6 +487,25 @@ export default function App() {
             <div aria-hidden="true" className="mt-3 h-0.5 w-full overflow-hidden bg-line">
               <span className="block h-full w-1/3 animate-curtain-bar bg-accent motion-reduce:w-full motion-reduce:animate-none" />
             </div>
+            {closing === 'syncing' && (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  className="min-h-11 whitespace-nowrap"
+                  onClick={cancelCloseSync}
+                >
+                  終了を中止して戻る
+                </button>
+                <button
+                  type="button"
+                  className="min-h-11 whitespace-nowrap"
+                  onClick={() => void closeWithoutSync().catch((cause) => setError(String(cause)))}
+                >
+                  同期せずに終了
+                </button>
+              </div>
+            )}
           </section>
         </div>
       )}

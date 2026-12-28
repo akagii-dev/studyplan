@@ -44,8 +44,20 @@ async fn google_calendar_import_secret(
 #[tauri::command]
 async fn google_calendar_auth(
     gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
-) -> Result<google_calendar::GoogleCalendarStatus, String> {
+) -> Result<google_calendar::GoogleCalendarStatus, google_calendar::SyncError> {
     gcal.authenticate().await
+}
+#[tauri::command]
+fn google_calendar_cancel_auth(
+    gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
+) {
+    gcal.cancel_auth();
+}
+#[tauri::command]
+fn google_calendar_cancel_sync(
+    gcal: tauri::State<'_, google_calendar::GoogleCalendarService>,
+) {
+    gcal.cancel_sync();
 }
 #[tauri::command]
 async fn google_calendar_sign_out(
@@ -359,6 +371,8 @@ pub fn run() {
             google_calendar_status,
             google_calendar_import_secret,
             google_calendar_auth,
+            google_calendar_cancel_auth,
+            google_calendar_cancel_sync,
             google_calendar_sign_out,
             google_calendar_fetch_snapshot,
             google_calendar_apply_mutations,

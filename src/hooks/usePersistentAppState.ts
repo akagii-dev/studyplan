@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { Props } from '../components/common';
-import { executeGoogleCalendarSync, loadGoogleCalendarStatus } from '../desktopGoogleCalendar';
+import {
+  GoogleCalendarCancelledError,
+  executeGoogleCalendarSync,
+  loadGoogleCalendarStatus,
+} from '../desktopGoogleCalendar';
 import { DEFAULT_SYNC_DAYS } from '../domain/googleCalendarSync';
 import { AppState, today } from '../domain/model';
 import { reconcilePlanning } from '../domain/planning';
@@ -67,6 +71,7 @@ export function usePersistentAppState() {
     closing,
     closeSyncError,
     dismissCloseSyncError,
+    cancelCloseSync,
     closeWithoutSaving,
     closeWithoutSync,
     retryCloseSync,
@@ -76,10 +81,13 @@ export function usePersistentAppState() {
     saveGeneration,
     unconfirmed,
     showError,
-    async (onBeginSync) => {
+    async (onBeginSync, signal) => {
       if (!isTauri() || !dataRef.current?.plan) return;
       const status = await loadGoogleCalendarStatus();
       if (!status.syncOnClose || !status.hasClientSecret || !status.hasToken) return;
+      if (signal.aborted) {
+        throw new GoogleCalendarCancelledError('Google カレンダー同期をキャンセルしました。');
+      }
       onBeginSync();
       const now = new Date();
       await executeGoogleCalendarSync({
@@ -90,6 +98,7 @@ export function usePersistentAppState() {
         calendarSummary: status.calendarSummary || 'StudyPlan',
         dryRun: false,
         timeoutMs: 45_000,
+        signal,
       });
     },
   );
@@ -404,6 +413,7 @@ export function usePersistentAppState() {
     closing,
     closeSyncError,
     dismissCloseSyncError,
+    cancelCloseSync,
     closeWithoutSaving,
     closeWithoutSync,
     retryCloseSync,

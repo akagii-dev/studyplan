@@ -1,11 +1,12 @@
 /* Element defaults (Tailwind base layer). Shared parts are in components.css; screens use utilities. */
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border) transparent;
 }
 html,
 body {
   overflow-x: clip;
-  scrollbar-color: var(--control-border) transparent;
 }
 html {
   scroll-padding-top: 84px;

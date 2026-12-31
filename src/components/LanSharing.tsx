@@ -7,6 +7,7 @@ import {
   startDesktopLan,
   stopDesktopLan,
 } from '../desktopLan';
+import { errorMessage } from './common';
 
 /** Desktop process controls only. Credentials never enter AppState or browser storage. *//** A labelled value with its copy button. */
 const field =
@@ -52,7 +53,7 @@ export function LanSharing() {
     } catch (cause) {
       if (mounted.current) {
         setStatus(null);
-        setError(`公開状態を確認できませんでした。状態を再確認してください。 ${String(cause)}`);
+        setError(`公開状態を確認できませんでした。状態を再確認してください。 ${errorMessage(cause)}`);
       }
     } finally {
       busy.current = false;
@@ -95,7 +96,7 @@ export function LanSharing() {
       const next = action === 'start' ? await startDesktopLan(address) : await stopDesktopLan();
       if (mounted.current) applyStatus(next);
     } catch (cause) {
-      if (mounted.current) setError(`公開を${action === 'start' ? '開始' : '停止'}できませんでした。 ${String(cause)}`);
+      if (mounted.current) setError(`公開を${action === 'start' ? '開始' : '停止'}できませんでした。 ${errorMessage(cause)}`);
     } finally {
       busy.current = false;
       if (mounted.current) setPending(null);
@@ -203,7 +204,11 @@ export function LanSharing() {
           )}
           <button type="button" onClick={() => void refresh()} disabled={!!pending}>状態を再確認</button>
         </div>
-        <p className="lan-sharing-copy-result" role="status">{copyMessage}</p>
+        {copyMessage && (
+          <p className="lan-sharing-copy-result" role="status">
+            {copyMessage}
+          </p>
+        )}
       </div>
     </details>
   );

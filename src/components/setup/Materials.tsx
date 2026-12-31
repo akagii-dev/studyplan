@@ -6,7 +6,7 @@ import { MAX_ROUNDS, minimumRetainedRounds, setRoundCounts } from '../../domain/
 import { MAX_MINUTES_PER_UNIT } from '../../domain/materialConstraints';
 import { inTerms, materialTermGroups } from '../../domain/terms';
 import { Empty, Field, Props, useDraft } from '../common';
-import { badge, check, iconButton } from '../ui';
+import { badge, check, iconButton, split } from '../ui';
 function useVisibleProgress<T extends Element>(animate = true) {
   const ref = useRef<T>(null);
   const [visible, setVisible] = useState(false);
@@ -102,7 +102,7 @@ export function Materials({ state, update, onAdd }: Props & { onAdd: () => void 
     err('');
   }
   return (
-    <div className={form.id ? 'split' : ''}>
+    <div className={form.id ? split : ''}>
       {form.id && (
         <section className="card">
           <h2>何を、どのくらい学びますか？</h2>
@@ -172,7 +172,7 @@ export function Materials({ state, update, onAdd }: Props & { onAdd: () => void 
               <Field
                 draftKey={`completed-${form.id}-${i}`}
                 label="初期完了数"
-                hint="記録画面から追加した数は含めません。"
+                hint={i === 0 ? '記録画面から追加した数は含めません。' : undefined}
               >
                 <input
                   type="number"
@@ -216,11 +216,13 @@ export function Materials({ state, update, onAdd }: Props & { onAdd: () => void 
               {error}
             </p>
           )}
-          <button data-submit className="primary" onClick={save}>
-            <Plus size={16} />
-            {form.id ? '教材を更新する' : '教材を追加する'}
-          </button>
-          {form.id && <button onClick={() => set(blank)}>編集を終了</button>}
+          <div className="actions">
+            <button data-submit className="primary" onClick={save}>
+              <Plus size={16} />
+              {form.id ? '教材を更新する' : '教材を追加する'}
+            </button>
+            {form.id && <button onClick={() => set(blank)}>編集を終了</button>}
+          </div>
         </section>
       )}
       <section>

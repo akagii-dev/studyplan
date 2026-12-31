@@ -105,8 +105,8 @@ export function setupIssues(s: Settings, from?: string): SetupIssue[] {
         title: `${gap.examName}：${gap.from}〜${gap.to} の学習枠が未登録です`,
         impact: 'この期間は計算から除外され、登録済みの期間に学習が集中します。',
         action: isLongTermStudyGap(s, gap, from)
-          ? '長期計画の一部が未設定です。登録済みの枠だけで全周回を配置するため、学習枠・周回数・目標日を見直してください。'
-          : '春休みなどの学習枠を追加してください。意図して勉強しない期間なら、そのまま進められます。',
+          ? '目標日までの期間の一部に「勉強できる時間」が未登録です。登録済みの期間だけで全周回を配置するため、勉強できる時間・周回数・目標日を見直してください。'
+          : '休暇中なども勉強する場合は、この期間の「勉強できる時間」を追加してください。勉強しない期間なら、そのまま進められます。',
         studyGap: gap,
         longTerm: isLongTermStudyGap(s, gap, from),
       });

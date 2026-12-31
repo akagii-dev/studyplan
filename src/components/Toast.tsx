@@ -39,19 +39,21 @@ export function Toast({
   children,
   action,
   onDismiss,
+  onAutoClose,
 }: {
   tone: 'error' | 'warning';
   className?: string;
   children: ReactNode;
   action?: ReactNode;
   onDismiss: () => void;
+  onAutoClose?: () => void;
 }) {
   const [paused, setPaused] = useState(false);
   const [fading, setFading] = useState(false);
-  const dismiss = useRef(onDismiss);
+  const autoClose = useRef(onAutoClose ?? onDismiss);
   useEffect(() => {
-    dismiss.current = onDismiss;
-  }, [onDismiss]);
+    autoClose.current = onAutoClose ?? onDismiss;
+  }, [onAutoClose, onDismiss]);
 
   useEffect(() => {
     if (paused) {
@@ -59,7 +61,7 @@ export function Toast({
       return;
     }
     const fade = window.setTimeout(() => setFading(true), VISIBLE_MS);
-    const close = window.setTimeout(() => dismiss.current(), VISIBLE_MS + FADE_MS);
+    const close = window.setTimeout(() => autoClose.current(), VISIBLE_MS + FADE_MS);
     return () => {
       window.clearTimeout(fade);
       window.clearTimeout(close);

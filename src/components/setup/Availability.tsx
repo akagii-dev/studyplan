@@ -14,7 +14,7 @@ function DeleteAction({ label, onDelete }: { label: string; onDelete: () => Prom
   const [confirming, setConfirming] = useState(false);
   if (!confirming)
     return (
-      <button className="text-danger" aria-label={`${label}を削除`} onClick={() => setConfirming(true)}>
+      <button aria-label={`${label}を削除`} onClick={() => setConfirming(true)}>
         削除
       </button>
     );

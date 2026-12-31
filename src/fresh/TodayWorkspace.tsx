@@ -720,7 +720,7 @@ export function TodayWorkspace({
               </div>
             )}
 
-            <ShortfallToast state={state} onReview={onReview} />
+            <ShortfallToast state={state} onReview={() => navigate('future')} />
 
             {savedRecord && (
               <div className="daily-record-saved mt-4 rounded-[10px] bg-soft px-4 py-3 text-[13px] text-ink" role="status">
@@ -871,7 +871,7 @@ export function TodayWorkspace({
                   error={errors[key(outsideMaterial, outsideRound)] ?? ''}
                 />
               ) : (
-                <p className="mb-0">先に問題集を登録してください。</p>
+                <p className="mb-0">先に教材を登録してください。</p>
               )}
             </details>
           </section>

@@ -527,7 +527,11 @@ export function GuidedRevision({ state, update, onClose }: Props & { onClose: ()
             ) : (
               <Field
                 label={q.label}
-                hint={q.type === 'number' ? `${q.min ?? 0}〜${q.max ?? '上限なし'}` : undefined}
+                hint={
+                  q.type === 'number' && typeof q.max === 'number' && q.max <= 1000
+                    ? `${q.min ?? 0}〜${q.max}`
+                    : undefined
+                }
               >
                 {q.choices ? (
                   <select value={q.value} onChange={(e) => change((s) => q.set(s, e.target.value))}>

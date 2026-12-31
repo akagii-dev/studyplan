@@ -1,5 +1,7 @@
 import { AppState, clock } from '../domain/model';
+import { materialUnit } from '../domain/calendarQuantity';
 import { ProgressReceipt, summarizePlanChanges } from '../domain/progressReceipt';
+import { summarizeShortfalls } from '../domain/shortfallGuidance';
 import { duration } from './common';
 import { shortDate } from '../domain/calendar';
 import type { PlanChange } from '../domain/progressReceipt';
@@ -32,7 +34,7 @@ const statusNames = {
 } as const;
 
 export function receiptLabel(receipt: ProgressReceipt) {
-  return `${actionNames[receipt.action]} · ${statusNames[receipt.status]}${['review', 'failed'].includes(receipt.status) ? '（操作時）' : ''}`;
+  return `${actionNames[receipt.action]}：${statusNames[receipt.status]}`;
 }
 export function receiptOutcome(receipt: ProgressReceipt) {
   if (receipt.status === 'unplaced') {
@@ -70,6 +72,10 @@ export function ProgressReceiptView({
 }) {
   const materialName = (id: string) =>
     state.settings.materials.find((item) => item.id === id)?.name ?? id;
+  const unitFor = (id: string) =>
+    materialUnit(state.settings.materials.find((item) => item.id === id)?.unit);
+  const shortfallGuidance =
+    receipt.status === 'unplaced' ? summarizeShortfalls(receipt.shortfalls) : '';
   const slots = (values: string[]) =>
     values.length
       ? values
@@ -114,14 +120,18 @@ export function ProgressReceiptView({
         </ul>
       )}
       {receipt.status === 'unplaced' && (
-        <ul>
-          {receipt.shortfalls.map((item, index) => (
-            <li key={`${item.materialId}/${item.round}/${index}`}>
-              未配置 {materialName(item.materialId)} · {item.round + 1}周目 {item.count}問・
-              {duration(item.minutes)}
-            </li>
-          ))}
-        </ul>
+        <>
+          {shortfallGuidance && <p className="m-0 mt-1 text-[12px] font-medium text-warning">{shortfallGuidance}</p>}
+          <ul>
+            {receipt.shortfalls.map((item, index) => (
+              <li key={`${item.materialId}/${item.round}/${index}`}>
+                未配置 {materialName(item.materialId)}（{item.round + 1}周目） {item.count}
+                {unitFor(item.materialId)}・{duration(item.minutes)}
+                {item.reason && <small className="block">{item.reason}</small>}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {receipt.detail && (
         <small className={receipt.status === 'failed' ? 'error' : ''}>{receipt.detail}</small>

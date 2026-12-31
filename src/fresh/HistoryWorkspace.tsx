@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Empty, Props } from '../components/common';
+import { Empty, Props, errorMessage } from '../components/common';
 import { NumberInput } from '../components/NumberInput';
 import {
   ProgressReceiptView,
@@ -54,7 +54,7 @@ export function HistoryWorkspace({
       setSavedReceiptId(receiptId);
       setResultMessage(cancelled ? '記録を取り消しました。' : '記録を訂正しました。');
     } catch (err) {
-      setError(String(err));
+      setError(errorMessage(err));
     }
   }
 
@@ -98,23 +98,25 @@ export function HistoryWorkspace({
         </p>
       )}
 
-      {['review', 'failed'].includes(currentProgressAdjustment(state)?.status ?? '') && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-control border border-warning-line bg-warning-bg px-4 py-3 text-[13px] text-warning">
-          <span>
-            {currentProgressAdjustment(state)?.status === 'failed'
-              ? '記録は保存済みです。予定調整に失敗しました。'
-              : '記録済み・予定の確認が必要です。'}
-          </span>
-          <button type="button" onClick={onReplan}>
-            {currentProgressAdjustment(state)?.status === 'failed'
-              ? '今後の予定を確認'
-              : '計画全体を見直す'}
-          </button>
-        </div>
-      )}
+      {(() => {
+        const adjustment = currentProgressAdjustment(state);
+        if (!['review', 'failed'].includes(adjustment?.status ?? '')) return null;
+        return (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-control border border-warning-line bg-warning-bg px-4 py-3 text-[13px] text-warning">
+            <span>
+              {adjustment?.status === 'failed'
+                ? `記録は保存済みです。${adjustment.detail || '予定調整に失敗しました。'}`
+                : `記録は保存済みです。${adjustment?.detail || '予定の確認が必要です。'}`}
+            </span>
+            <button type="button" onClick={onReplan}>
+              {adjustment?.status === 'failed' ? '今後の予定を確認' : '計画全体を見直す'}
+            </button>
+          </div>
+        );
+      })()}
 
       {!activeRecords.length ? (
-        <Empty>有効な記録はありません。0問の報告も記録するとここに残ります。</Empty>
+        <Empty>まだ記録はありません。0問の報告も記録するとここに残ります。</Empty>
       ) : (
         <div className="overflow-x-auto">
           <table className="m-0 w-full border-collapse">
@@ -122,7 +124,7 @@ export function HistoryWorkspace({
               <tr>
                 <th>記録日</th>
                 <th>教材</th>
-                <th>追加完了数</th>
+                <th>記録した量</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -211,7 +213,6 @@ export function HistoryWorkspace({
                           </button>
                           <button
                             type="button"
-                            className="text-danger"
                             onClick={() => setCancelId(record.id)}
                           >
                             取消

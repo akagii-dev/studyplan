@@ -66,6 +66,7 @@ interface EditNotice {
   message: string;
   unplacedCount: number;
   outsideCount: number;
+  futureShortfallCount?: number;
 }
 
 function parseClockInput(text: string): number | null {
@@ -214,7 +215,7 @@ export function TodaySchedulePage({
     let effectiveCount = 0;
     let amountError = '';
     if (maxAddable <= 0) {
-      amountError = '今日の未消化分以外に追加できる残量がありません。';
+      amountError = '今日の予定分以外に残りがないため追加できません。';
     } else if (inspector.inputMode === 'count') {
       const trimmed = inspector.countText.trim();
       if (!/^\d+$/.test(trimmed)) {
@@ -425,14 +426,23 @@ export function TodaySchedulePage({
         const movedCount = done.moves.length;
         const unplacedCount = done.unplacedIds.length;
         const outsideCount = done.outsideStudyWindowIds.length;
+        const futureShortfallCount =
+          'futureShortfallCount' in done && typeof done.futureShortfallCount === 'number'
+            ? done.futureShortfallCount
+            : 0;
         if (options?.successMessage) {
-          setNotice({ message: options.successMessage(done), unplacedCount, outsideCount });
+          setNotice({
+            message: options.successMessage(done),
+            unplacedCount,
+            outsideCount,
+            futureShortfallCount,
+          });
         } else if (unplacedCount > 0 || outsideCount > 0 || movedCount > 0 || options?.emptyActionMessage) {
           const message =
             movedCount > 0
               ? `予定をずらしました（${movedCount}件移動）`
               : options?.emptyActionMessage ?? 'スケジュールを更新しました';
-          setNotice({ message, unplacedCount, outsideCount });
+          setNotice({ message, unplacedCount, outsideCount, futureShortfallCount });
         } else {
           setNotice(null);
         }
@@ -476,7 +486,7 @@ export function TodaySchedulePage({
       {
         successMessage: (res) =>
           res.offsetTotalCount > 0
-            ? `予定外の学習を追加しました（${summaryLabel || `${res.offsetTotalCount}件`}を相殺し明日以降へ繰越）`
+            ? `予定外の学習を追加しました（${summaryLabel || `${res.offsetTotalCount}件`}を相殺し明日以降へ繰越）${res.futureShortfallCount > 0 ? '。明日以降に収まらない分があります。' : ''}`
             : '予定外の学習を追加しました',
       },
     );
@@ -665,7 +675,11 @@ export function TodaySchedulePage({
             <span
               aria-hidden="true"
               className={`inline-block size-1.5 shrink-0 rounded-full ${
-                notice.unplacedCount > 0 || notice.outsideCount > 0 ? 'bg-warning' : 'bg-accent'
+                notice.unplacedCount > 0 ||
+                notice.outsideCount > 0 ||
+                (notice.futureShortfallCount ?? 0) > 0
+                  ? 'bg-warning'
+                  : 'bg-accent'
               }`}
             />
             <span>
@@ -916,7 +930,7 @@ export function TodaySchedulePage({
                           type="button"
                           disabled={busy}
                           onClick={() => setConfirmDeleteId(inspector.editingId)}
-                          className="min-h-9 px-3 py-1 text-[13px] text-error"
+                          className="min-h-9 px-3 py-1 text-[13px]"
                         >
                           <Trash2 size={14} aria-hidden="true" />
                           この予定を削除
@@ -994,7 +1008,7 @@ export function TodaySchedulePage({
                   </div>
 
                   <p className="m-0 text-[12px] text-muted tabular-nums">
-                    追加可能残量 {unplannedInfo.maxAddable}
+                    追加できる残り {unplannedInfo.maxAddable}
                     {unplannedInfo.unit}（1{unplannedInfo.unit}あたり {unplannedInfo.unitMinutes}分）
                   </p>
 
@@ -1102,7 +1116,7 @@ export function TodaySchedulePage({
                     </p>
                   ) : (
                     <p className="m-0 text-[12px] text-muted tabular-nums">
-                      追加予定: {unplannedInfo.effectiveCount}
+                      追加予定：{unplannedInfo.effectiveCount}
                       {unplannedInfo.unit}（約
                       {Math.round(unplannedInfo.effectiveCount * unplannedInfo.unitMinutes * 10) / 10}
                       分）
@@ -1234,18 +1248,19 @@ export function TodaySchedulePage({
                             )?.name ?? selectedSession.materialId)}
                       </h2>
                     </div>
-                    <p className="m-0 mt-1 text-[13px] text-muted tabular-nums">
-                      {clock(selectedSession.start)}–{clock(selectedSession.end)}
+                    <p className="m-0 mt-1 flex flex-wrap items-baseline gap-x-2 text-[13px] text-muted tabular-nums">
+                      <span>
+                        {clock(selectedSession.start)}–{clock(selectedSession.end)}
+                      </span>
                       {selectedSession.kind === 'study' && (
-                        <>
-                          {' · '}
+                        <span>
                           {selectedSession.round + 1}周目 {selectedSession.count}
                           {materialUnit(
                             state.settings.materials.find(
                               (m) => m.id === selectedSession.materialId,
                             )?.unit,
                           )}
-                        </>
+                        </span>
                       )}
                     </p>
                   </div>
@@ -1407,7 +1422,7 @@ export function TodaySchedulePage({
                                 disabled={busy}
                                 aria-label={`${label}を削除`}
                                 onClick={() => setConfirmDeleteId(ex.id)}
-                                className="min-h-9 px-2.5 py-1 text-[12px] text-error"
+                                className="min-h-9 px-2.5 py-1 text-[12px]"
                               >
                                 削除
                               </button>
@@ -1460,7 +1475,7 @@ export function TodaySchedulePage({
                 })}
               </ul>
             ) : (
-              <p className="mb-0 text-[13px] text-muted">まだ報告はありません。</p>
+              <p className="mb-0 text-[13px] text-muted">まだ記録はありません。</p>
             )}
           </section>
         </div>

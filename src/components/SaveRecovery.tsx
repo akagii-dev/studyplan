@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { lanMode } from '../runtime';
+import { errorMessage } from './common';
 
 /** Dimmed full-window layer that keeps a save dialog in front of the app. */
 export const saveOverlay =
@@ -29,7 +30,7 @@ export function SaveRecovery({
     try {
       await closeWithoutSaving();
     } catch (error) {
-      setError(String(error));
+      setError(errorMessage(error));
       setClosing(false);
     }
   }

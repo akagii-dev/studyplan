@@ -30,7 +30,7 @@ import {
 } from '../desktopGoogleCalendar';
 import { runBusyTask, useBusyTask } from '../hooks/busyTask';
 import { Page, pageNames } from './navigation';
-import { Warning } from '../components/common';
+import { Warning, errorMessage } from '../components/common';
 import { DuskShell } from '../fresh/DuskShell';
 import { TodaySchedulePage } from '../fresh/TodaySchedulePage';
 // 週間予定（復活時はコメント解除）:
@@ -338,7 +338,7 @@ export default function App() {
         today(),
         s.plan
           ? '変更した設定をもとに、今後の課題を再配分します。'
-          : '登録した目標・教材・時間枠から最初の統合計画を作成しました。',
+          : '登録した目標・教材・時間枠から最初の計画を作成しました。',
       );
     }))
       .then(() => setPage('replan'))
@@ -500,7 +500,7 @@ export default function App() {
                 <button
                   type="button"
                   className="min-h-11 whitespace-nowrap"
-                  onClick={() => void closeWithoutSync().catch((cause) => setError(String(cause)))}
+                  onClick={() => void closeWithoutSync().catch((cause) => setError(errorMessage(cause)))}
                 >
                   同期せずに終了
                 </button>
@@ -512,8 +512,8 @@ export default function App() {
       {closeSyncError && !closing && !restoring && !recovery && (
         <CloseSyncErrorDialog
           error={closeSyncError}
-          onRetry={() => void retryCloseSync().catch((cause) => setError(String(cause)))}
-          onCloseWithoutSync={() => void closeWithoutSync().catch((cause) => setError(String(cause)))}
+          onRetry={() => void retryCloseSync().catch((cause) => setError(errorMessage(cause)))}
+          onCloseWithoutSync={() => void closeWithoutSync().catch((cause) => setError(errorMessage(cause)))}
           onDismiss={dismissCloseSyncError}
         />
       )}

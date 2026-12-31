@@ -93,7 +93,8 @@ export function useCloseAfterSave(
           }
         } catch (error) {
           event.preventDefault();
-          onError(`保存を確認できないため終了を中止しました。${String(error)}`);
+          const detail = error instanceof Error ? error.message : String(error);
+          onError(`保存を確認できないため終了を中止しました。${detail}`);
         } finally {
           inFlight.current = false;
           setClosing(false);
@@ -105,10 +106,12 @@ export function useCloseAfterSave(
         else unlisten = stop;
       })
       .catch((error) => {
-        if (!disposed)
+        if (!disposed) {
+          const detail = error instanceof Error ? error.message : String(error);
           onError(
-            `終了時の保存確認を開始できませんでした。保存済みであることを確認してから終了してください。${String(error)}`,
+            `終了時の保存確認を開始できませんでした。保存済みであることを確認してから終了してください。${detail}`,
           );
+        }
       });
     return () => {
       disposed = true;

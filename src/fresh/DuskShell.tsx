@@ -184,10 +184,10 @@ export function DuskShell({
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => setPage(item.id)}
-                    className={`relative min-h-10 rounded-pill border-0 bg-transparent px-3.5 py-2 text-[14px] whitespace-nowrap max-[700px]:min-h-14 max-[700px]:w-full max-[700px]:min-w-0 max-[700px]:flex-col max-[700px]:gap-1 max-[700px]:rounded-none max-[700px]:px-1 max-[700px]:py-1.5 max-[700px]:text-[11px] max-[700px]:focus-visible:outline-offset-[-3px] ${
+                    className={`relative min-h-10 rounded-pill border-0 bg-transparent px-3.5 py-2 text-[14px] font-medium whitespace-nowrap max-[700px]:min-h-14 max-[700px]:w-full max-[700px]:min-w-0 max-[700px]:flex-col max-[700px]:gap-1 max-[700px]:rounded-none max-[700px]:px-1 max-[700px]:py-1.5 max-[700px]:text-[11px] max-[700px]:focus-visible:outline-offset-[-3px] ${
                       isActive
-                        ? 'active bg-glass font-semibold text-ink [box-shadow:var(--shadow-card),inset_0_1px_0_oklch(100%_0_0/0.35),0_0_0_1px_var(--border)] hover:enabled:bg-glass max-[700px]:bg-transparent max-[700px]:[box-shadow:none] max-[700px]:text-accent max-[700px]:hover:enabled:bg-transparent'
-                        : 'font-medium text-muted hover:enabled:bg-soft/60 hover:enabled:text-ink'
+                        ? 'active bg-glass text-ink [box-shadow:var(--shadow-card),inset_0_1px_0_oklch(100%_0_0/0.35),0_0_0_1px_var(--border)] hover:enabled:bg-glass max-[700px]:bg-transparent max-[700px]:[box-shadow:none] max-[700px]:text-accent max-[700px]:hover:enabled:bg-transparent'
+                        : 'text-muted hover:enabled:bg-soft/60 hover:enabled:text-ink'
                     }`}
                   >
                     <Icon

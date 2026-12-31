@@ -3,7 +3,7 @@ import { RefreshCw, Undo2, CheckCircle2 } from 'lucide-react';
 import { Session, today, clock } from '../domain/model';
 import { shortDate, shortDayLabel } from '../domain/calendar';
 import { approve, propose, proposeSettings, restartProposalStaleReason, undoPlan } from '../domain/planning';
-import { Empty, Props, duration, Warning } from './common';
+import { Empty, Props, duration, errorMessage, Warning } from './common';
 import { SetupImpact } from './SetupImpact';
 import { PLAN_CALCULATION_VERSION } from '../domain/sessionPolicy';
 import { summarizeShortfalls } from '../domain/shortfallGuidance';
@@ -213,7 +213,7 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
       setAck(false);
       setResult(success);
     } catch (e) {
-      err(String(e));
+      err(errorMessage(e));
     } finally {
       actingRef.current = false;
       setActing(false);
@@ -225,7 +225,7 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
       setEditing(true);
       err('');
     } catch (e) {
-      err(String(e));
+      err(errorMessage(e));
     }
   };
   const repairStudy = async (gap: StudyCoverageGap) => {
@@ -234,7 +234,7 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
       setEditing(true);
       err('');
     } catch (e) {
-      err(String(e));
+      err(errorMessage(e));
     }
   };
   // Partial proposals validate effective allocations in restartIssue, including fixed slots.
@@ -460,6 +460,25 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
               </li>)}
             </ul>
             {!finishes.length && <p>今後の予定はありません。</p>}
+            {plan.shortfalls.length > 0 && (
+              <section className="confirmation-panel" aria-labelledby="shortfall-heading">
+                <h3 id="shortfall-heading">今回の案で未配置の学習</h3>
+                <p>
+                  {`未配置 ${plan.shortfalls.length}件・${duration(plan.shortfalls.reduce((sum, x) => sum + x.minutes, 0)).replace(' ', '')}。${summarizeShortfalls(plan.shortfalls)}`}
+                </p>
+                <details className="mt-2">
+                  <summary>内訳を見る（{plan.shortfalls.length}件）</summary>
+                  {plan.shortfalls.map((x) => (
+                    <p key={`${x.materialId}-${x.round}`}>
+                      {displaySettings.materials.find((m) => m.id === x.materialId)?.name}（
+                      {x.round + 1}周目）：{x.count}
+                      {unitFor(x.materialId)}・{duration(x.minutes)}
+                      <small className="block">{x.reason}</small>
+                    </p>
+                  ))}
+                </details>
+              </section>
+            )}
             {(approvalBlocks.length > 0 || conflicts.length > 0 || p.unreported.length > 0) && (
               <section className={decision} aria-label="対応が必要な問題">
                 {approvalBlocks.length > 0 && !summaryBlocks.length && (
@@ -530,7 +549,7 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
                         setActing(true);
                         void update((s) => ({ ...s, proposal: null }))
                           .then(onFuture)
-                          .catch((error) => err(String(error)))
+                          .catch((error) => err(errorMessage(error)))
                           .finally(() => { actingRef.current = false; setActing(false); });
                       }}>
                         案を破棄して開始日を選び直す
@@ -607,7 +626,7 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
             <section className={decision} aria-labelledby="changed-settings-heading">
               <h3 id="changed-settings-heading">変更した条件</h3>
               {conditionChanges === null ? (
-                <p>以前の計画に条件の記録がないため、条件差分を判定できません。</p>
+                <p>以前の計画に条件の記録がないため、条件の変更点を比較できません。</p>
               ) : conditionChanges.length ? (
                 <ul>
                   {conditionChanges.map((change) => (
@@ -617,9 +636,6 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
               ) : (
                 <p>条件の変更はありません。</p>
               )}
-              {conditionChanges?.length ? (
-                <p className="hint">この内容で更新すると、上記の設定も計画と同時に反映します。</p>
-              ) : null}
             </section>
             <section className={decision} aria-labelledby="plan-impact-heading">
               <h3 id="plan-impact-heading">計画への主な影響</h3>
@@ -648,7 +664,7 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
                   予定量・開始・終了・学習日・未配置に変更はありません。
                 </p>
               ) : (
-                <p>最初の統合計画を作成します。</p>
+                <p>最初の計画を作成します。</p>
               )}
               <dl className="replan-totals mx-0 mt-[1rem] mb-0 flex flex-wrap gap-x-[1.5rem] gap-y-[0.75rem] max-[640px]:grid max-[640px]:grid-cols-[1fr] [&_dd]:m-0 [&_dd]:font-[750] [&_dt]:text-muted [&>div]:flex [&>div]:items-baseline [&>div]:gap-[0.5rem]">
                 {candidateWork.filter((row) => row.allocated || row.unplaced || previousUnplaced.get(`${row.materialId}/${row.round}`)).map((row) => (
@@ -660,24 +676,6 @@ export function Replan({ state, update, onCalendar, onFuture }: Props & { onCale
                 ))}
               </dl>
             </section>
-            {plan.shortfalls.length > 0 && (
-              <section className="confirmation-panel" aria-labelledby="shortfall-heading">
-                <h3 id="shortfall-heading">今回の案で未配置の課題</h3>
-                <p>
-                  {`未配置 ${plan.shortfalls.length}件・${duration(plan.shortfalls.reduce((sum, x) => sum + x.minutes, 0)).replace(' ', '')}：${summarizeShortfalls(plan.shortfalls)}`}
-                </p>
-                <details className="mt-2">
-                  <summary>内訳を見る（{plan.shortfalls.length}件）</summary>
-                  {plan.shortfalls.map((x) => (
-                    <p key={`${x.materialId}-${x.round}`}>
-                      {displaySettings.materials.find((m) => m.id === x.materialId)?.name} ·{' '}
-                      {x.round + 1}周目：{x.count}{unitFor(x.materialId)}（{duration(x.minutes)}）
-                      <small className="block">{x.reason}</small>
-                    </p>
-                  ))}
-                </details>
-              </section>
-            )}
             <PlanInsights state={state} plan={plan} preview flat />
             <section className="mt-[1.5rem] min-w-0">
               <h3>日ごとの予定量の差分</h3>

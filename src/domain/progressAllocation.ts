@@ -1,3 +1,4 @@
+import { materialUnit } from './calendarQuantity';
 import { addDays, remaining, type AppState, type Plan, type Session } from './model';
 import { recordTotals, createProgressBaseline } from './progressReflection';
 import { generatePlan } from './planner/generate';
@@ -401,7 +402,10 @@ export function allocateProgress(
         (s) => s.materialId === short.materialId && s.round === short.round,
       );
       if (generated) {
-        generated.reason = `${short.count}問の未配置を保持。今回の追加分：${generated.reason}`;
+        const unit = materialUnit(
+          state.settings.materials.find((m) => m.id === short.materialId)?.unit,
+        );
+        generated.reason = `${short.count}${unit}の未配置を保持。今回の追加分：${generated.reason}`;
         generated.count += short.count;
         generated.minutes += short.minutes;
       } else plan.shortfalls.push({ ...short });

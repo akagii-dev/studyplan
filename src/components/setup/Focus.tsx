@@ -67,7 +67,7 @@ export function Focus({ state, update }: Props) {
           onChange={(e) => patch('rest', +e.target.value)}
         />
       </Field>
-      <Field label="授業前後の移動・準備（各・分）" hint="各授業の前後に空ける時間です。">
+      <Field label="授業前後の移動・準備（各・分）">
         <input
           type="number"
           min="0"
@@ -124,7 +124,6 @@ export function Buffer({ state, update }: Props) {
           void update((x) => ({ ...x, settings: { ...x.settings, buffer }, proposal: null }))
         }
       />
-      <div className="note">20%は初期値です。自由に変更できます。</div>
     </section>
   );
 }

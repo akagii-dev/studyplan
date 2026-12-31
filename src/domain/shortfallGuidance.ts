@@ -39,7 +39,7 @@ function classifyReason(reason: string): CauseKind {
   if (/週の割当上限/.test(reason)) return 'buffer';
   if (/後続の/.test(reason)) return 'fixed';
   if (/空き枠|未配置です|足りません/.test(reason)) return 'capacity';
-  if (/先行する/.test(reason)) return 'chain';
+  if (/先行する|前の周回/.test(reason)) return 'chain';
   return 'general';
 }
 

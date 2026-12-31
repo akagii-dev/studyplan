@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { demoMode, lanMode } from '../runtime';
 import { getLanKey, setLanKey } from '../lanStore';
+import { errorMessage } from './common';
 
 export function Startup({
   error,
@@ -24,7 +25,7 @@ export function Startup({
       setKeyError('');
       retry();
     } catch (cause) {
-      setKeyError(String(cause));
+      setKeyError(errorMessage(cause));
     }
   };
   return (
@@ -84,7 +85,7 @@ export function Startup({
             {!demoMode && (
               <details className="startup-details mt-6 text-left">
                 <summary>エラーの詳細</summary>
-                <pre className="rounded-control bg-soft p-3 text-[12px] whitespace-pre-wrap wrap-anywhere">{error}</pre>
+                <p className="m-0 rounded-control bg-soft p-3 text-[12px] text-ink whitespace-pre-wrap wrap-anywhere">{error}</p>
               </details>
             )}
           </>

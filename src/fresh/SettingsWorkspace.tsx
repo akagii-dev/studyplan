@@ -26,10 +26,8 @@ import { demoMode } from '../runtime';
 import { Page } from '../app/navigation';
 import type { AvailabilityTarget } from '../components/setup/Availability';
 
-const rowClass = (error = false) =>
-  `grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3.5 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-2 ${
-    error ? 'border-s-2 border-s-error ps-3 -ms-3' : ''
-  }`;
+const rowClass = () =>
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3.5 max-[640px]:grid-cols-[minmax(0,1fr)] max-[640px]:gap-2';
 
 export function SettingsWorkspace({
   state,
@@ -236,11 +234,7 @@ export function SettingsWorkspace({
             </div>
 
             <div className="divide-y divide-line border-t border-b border-line">
-              <div
-                className={rowClass(
-                  !!invalidExam || (attempted && missing.some((issue) => issue.id === 'exams')),
-                )}
-              >
+              <div className={rowClass()}>
                 <div className="grid min-w-0 gap-0.5">
                   <b className="text-[14px] font-medium text-ink">試験・目標</b>
                   <span className={`text-[12px] ${invalidExam ? 'text-error' : 'text-muted'}`}>
@@ -277,12 +271,7 @@ export function SettingsWorkspace({
                 </div>
               </div>
 
-              <div
-                className={rowClass(
-                  !!invalidMaterial ||
-                    (attempted && missing.some((issue) => issue.id === 'materials')),
-                )}
-              >
+              <div className={rowClass()}>
                 <div className="grid min-w-0 gap-0.5">
                   <b className="text-[14px] font-medium text-ink">教材</b>
                   <span className={`text-[12px] ${invalidMaterial ? 'text-error' : 'text-muted'}`}>
@@ -329,11 +318,7 @@ export function SettingsWorkspace({
                 </div>
               </div>
 
-              <div
-                className={rowClass(
-                  !!invalidStudy || (attempted && missing.some((issue) => issue.id === 'study')),
-                )}
-              >
+              <div className={rowClass()}>
                 <div className="grid min-w-0 gap-0.5">
                   <b className="text-[14px] font-medium text-ink">勉強できる時間</b>
                   <span className={`text-[12px] ${invalidStudy ? 'text-error' : 'text-muted'}`}>
@@ -432,12 +417,12 @@ export function SettingsWorkspace({
               })}
               <div className={rowClass()}>
                 <div className="grid min-w-0 gap-0.5">
-                  <b className="text-[14px] font-medium text-ink">学習枠の期間</b>
+                  <b className="text-[14px] font-medium text-ink">勉強できる時間の対象期間</b>
                   <span className="text-[12px] text-muted">
                     {!state.settings.exams.length
                       ? '試験の設定後に確認'
                       : !studyCount
-                        ? '学習枠の設定後に確認'
+                        ? '勉強できる時間の設定後に確認'
                         : gaps.length
                           ? `未登録 ${gaps.length}期間`
                           : '設定済み'}

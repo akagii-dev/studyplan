@@ -33,18 +33,20 @@ export function FinishSteps(ctx: StepContext): QuestionView | undefined {
       title = '選んだ項目の修正が完了しました';
       content = (
         <>
-          <button className="primary" onClick={ctx.onEditItems}>
-            別の項目を修正する
-          </button>
           {state.plan && (
             <div className={statusBox}>
               <h3>計画に未反映</h3>
               <p>確定した変更は保存済みです。計画案を確認してから計画を更新します。</p>
             </div>
           )}
-          <button className="primary" onClick={onGenerate}>
-            この変更を含めて計画を見直す
-          </button>
+          <div className="actions">
+            <button className="primary" onClick={onGenerate}>
+              この変更を含めて計画を見直す
+            </button>
+            <button onClick={ctx.onEditItems}>
+              別の項目を修正する
+            </button>
+          </div>
         </>
       );
       break;

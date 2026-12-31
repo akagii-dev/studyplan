@@ -130,3 +130,28 @@ it('先行教材が1問も置けないとき後続教材を飛ばさず、順序
     '先行する「問題集」1周目',
   );
 });
+
+it('ページ単位の教材と60分以上の未配置は、教材の単位と時間表記および同一教材の前周回表現で示す', () => {
+  const state = fixture(30, 4, 30);
+  state.settings.materials[0].unit = 'ページ';
+  const result = plan(state);
+  expect(result.shortfalls[0].reason).toContain('1時間30分');
+
+  // 1周目が連続枠に入らず空き2分が残るとき、1分で置ける2周目は「前の周回（1周目）が未完了」と示す
+  const chained = fixture(3, 1, 2);
+  chained.settings.materials[0].unit = 'ページ';
+  chained.settings.materials[0].rounds = [
+    { completed: 0, minutes: 3 },
+    { completed: 0, minutes: 1 },
+  ];
+  const chainedResult = plan(chained);
+  const second = chainedResult.shortfalls.find((item) => item.round === 1)!;
+  expect(second.reason).toContain('前の周回（1周目）が未完了');
+
+  const tooShortBlock = fixture(2, 5, 20);
+  tooShortBlock.settings.materials[0].unit = 'ページ';
+  tooShortBlock.settings.block = 1;
+  tooShortBlock.settings.rest = 1;
+  const blockResult = plan(tooShortBlock);
+  expect(blockResult.shortfalls[0].reason).toContain('1ページに必要な2分の連続学習枠');
+});

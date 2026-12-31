@@ -56,7 +56,7 @@ function groupEventsByDate(events: DesiredCalendarEvent[]) {
 const segmentFresh = (active: boolean) =>
   `min-h-11 min-w-11 max-w-full rounded-pill [border:0] px-4 py-2 text-[0.875rem] font-medium whitespace-nowrap ${
     active
-      ? 'bg-surface font-semibold text-ink [box-shadow:var(--shadow-card)] hover:enabled:bg-surface'
+      ? 'bg-surface text-ink [box-shadow:var(--shadow-card)] hover:enabled:bg-surface'
       : 'bg-transparent text-muted hover:enabled:bg-surface/60 hover:enabled:text-ink'
   }`;
 
@@ -433,9 +433,9 @@ export function GoogleCalendarSync({
             aria-label="読み込み中"
             className="grid gap-3 rounded-card bg-soft p-5"
           >
-            <div className="h-4 w-28 rounded-control bg-line/70 motion-safe:animate-pulse" />
-            <div className="h-11 w-full rounded-control bg-line/70 motion-safe:animate-pulse" />
-            <div className="h-11 w-36 rounded-control bg-line/70 motion-safe:animate-pulse" />
+            <div className="h-4 w-28 rounded-control bg-line/70" />
+            <div className="h-11 w-full rounded-control bg-line/70" />
+            <div className="h-11 w-36 rounded-control bg-line/70" />
           </section>
         ) : status === null ? (
           <section className="grid justify-items-start gap-3 rounded-card bg-soft p-5">
@@ -679,11 +679,7 @@ export function GoogleCalendarSync({
                     return (
                       <section
                         key={day.date}
-                        className={`grid gap-1.5 border-t border-line pt-3 first:border-t-0 first:pt-1 ${
-                          isToday
-                            ? 'border-s-[3px] border-s-accent ps-3'
-                            : ''
-                        }`}
+                        className="grid gap-1.5 border-t border-line pt-3 first:border-t-0 first:pt-1"
                       >
                         <div className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
                           <div className="flex flex-wrap items-center gap-2">
@@ -697,7 +693,7 @@ export function GoogleCalendarSync({
                             )}
                           </div>
                           <span className="text-[0.8125rem] text-muted">
-                            {day.taskCount}枠 / {formatDurationJa(day.scheduledMinutes)}
+                            {day.taskCount}枠・{formatDurationJa(day.scheduledMinutes)}
                           </span>
                         </div>
                         <ul className="m-0 grid list-none gap-1 p-0">

@@ -7,6 +7,7 @@ import { dateTime } from '../domain/planAudit';
 import { selectSaveDestination } from '../fileSave';
 import { lanMode } from '../runtime';
 import { confirmCheck } from './ui';
+import { errorMessage } from './common';
 
 function Summary({ state }: { state: AppState }) {
   const n = backupSummary(state);
@@ -43,7 +44,7 @@ export function Backup({
     let cancelled = false;
     void loadRestorePoint()
       .then((point) => { if (!cancelled) setPrevious(point); })
-      .catch((e) => { if (!cancelled) setError(String(e)); });
+      .catch((e) => { if (!cancelled) setError(errorMessage(e)); });
     return () => { cancelled = true; };
   }, [state]);
   const unavailable = busy || saving;
@@ -63,7 +64,7 @@ export function Backup({
       await onExport(path);
       setMessage(`${lanMode ? 'ダウンロードを開始しました' : '保存しました'}：${path}`);
     } catch (e) {
-      setError(String(e));
+      setError(errorMessage(e));
     } finally {
       locked.current = false;
       setBusy(false);
@@ -89,7 +90,7 @@ export function Backup({
         setMode('file');
       }
     } catch (e) {
-      if (ticket === selected.current) setError(String(e));
+      if (ticket === selected.current) setError(errorMessage(e));
     } finally {
       if (ticket === selected.current) setBusy(false);
     }
@@ -108,7 +109,7 @@ export function Backup({
       setMessage('復元しました。');
       setPrevious(await loadRestorePoint());
     } catch (e) {
-      setError(String(e));
+      setError(errorMessage(e));
     } finally {
       locked.current = false;
       setBusy(false);
@@ -133,35 +134,37 @@ export function Backup({
       </section>
       <section className="card">
         <h2>バックアップから復元</h2>
-        <label className="relative my-[18px] inline-flex cursor-pointer items-center gap-3 rounded-card border border-line bg-surface px-[18px] py-3 focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-accent">
-          <Upload size={18} />
-          ファイルを選択
-          <input
-            className="absolute inset-0 w-full cursor-pointer opacity-0"
-            aria-label="復元するバックアップ"
-            type="file"
-            accept=".json,.studyplan.json"
-            disabled={unavailable}
-            onChange={(e) => {
-              void readFile(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
-        </label>
-        {previous && (
-          <button
-            disabled={unavailable}
-            onClick={() => {
-              setMode('undo');
-              setChecked(false);
-              setError('');
-              setMessage('');
-            }}
-          >
-            <Undo2 size={16} />
-            前回の復元前に戻す
-          </button>
-        )}
+        <div className="actions mt-4">
+          <label className="relative inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-pill border border-control bg-transparent px-4 py-2 text-[14px] font-medium text-ink hover:bg-soft/60 focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-accent">
+            <Upload size={16} />
+            ファイルを選択
+            <input
+              className="absolute inset-0 w-full cursor-pointer opacity-0"
+              aria-label="復元するバックアップ"
+              type="file"
+              accept=".json,.studyplan.json"
+              disabled={unavailable}
+              onChange={(e) => {
+                void readFile(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {previous && (
+            <button
+              disabled={unavailable}
+              onClick={() => {
+                setMode('undo');
+                setChecked(false);
+                setError('');
+                setMessage('');
+              }}
+            >
+              <Undo2 size={16} />
+              前回の復元前に戻す
+            </button>
+          )}
+        </div>
         {mode && candidate && (
           <section className="confirmation-panel" aria-label="バックアップ復元の確認">
             <h3>{mode === 'file' ? file!.name : '前回の復元前のデータ'}</h3>

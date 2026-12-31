@@ -32,7 +32,7 @@ export const pageNames: Record<Page, string> = {
   history: '記録履歴',
   settings: '設定',
   commute: '通学時間',
-  today: '今日の詳細',
+  today: '今日のスケジュール',
   setup: '初期設定',
   addExam: '試験を追加',
   addMaterial: '教材を追加',

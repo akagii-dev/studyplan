@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Exam, addDays, today, uid, examColors, contrastTextOn } from '../../domain/model';
 import { validateSettings } from '../../domain/planning';
 import { Empty, Field, Props, useDraft } from '../common';
-import { badge, choices, iconButton } from '../ui';
+import { badge, choices, iconButton, split } from '../ui';
 const colors = examColors.map((color) => color.value);
 export function Exams({
   state,
@@ -43,7 +43,7 @@ export function Exams({
     err('');
   }
   return (
-    <div className={form.id ? 'split' : ''}>
+    <div className={form.id ? split : ''}>
       {form.id && (
         <section className="card">
           <h2>試験・目標を設定してください</h2>
@@ -110,11 +110,13 @@ export function Exams({
               {error}
             </p>
           )}
-          <button data-submit className="primary" onClick={save}>
-            <Plus size={17} />
-            {form.id ? '試験を更新する' : '試験を追加する'}
-          </button>
-          {form.id && <button onClick={() => set(blank)}>編集を終了</button>}
+          <div className="actions">
+            <button data-submit className="primary" onClick={save}>
+              <Plus size={17} />
+              {form.id ? '試験を更新する' : '試験を追加する'}
+            </button>
+            {form.id && <button onClick={() => set(blank)}>編集を終了</button>}
+          </div>
         </section>
       )}
       <section>
@@ -154,9 +156,11 @@ export function Exams({
               <p>
                 {e.start} → {e.target}
               </p>
-              <div className="flex gap-[9px] [&>span]:rounded-card [&>span]:bg-soft [&>span]:px-[7px] [&>span]:py-[3px] [&>span]:text-[12px] [&>span]:text-muted">
-                <span>復習 {e.reviewDays}日</span>
-              </div>
+              {e.reviewDays > 0 && (
+                <div className="flex gap-[9px] [&>span]:rounded-card [&>span]:bg-soft [&>span]:px-[7px] [&>span]:py-[3px] [&>span]:text-[12px] [&>span]:text-muted">
+                  <span>復習 {e.reviewDays}日</span>
+                </div>
+              )}
               {!state.plan?.settingsSnapshot?.exams.some((x) => x.id === e.id) && (
                 <p className="hint">計画に未反映</p>
               )}

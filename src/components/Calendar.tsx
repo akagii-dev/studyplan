@@ -17,7 +17,7 @@ import { usePlanningClock } from '../hooks/usePlanningClock';
 import { CalendarQuantityDetails } from './CalendarQuantity';
 import { calendarDisplayQuantity, materialUnit } from '../domain/calendarQuantity';
 import { CalendarDaySummary } from './CalendarDaySummary';
-import { Empty, Field, Props, duration, weekdays, /* ScheduleViewSwitch, */ ProgressValue, Warning } from './common';
+import { Empty, Field, Props, duration, weekdays, ProgressValue, Warning } from './common';
 import { PlanRestartDisclosure, PlanStatusStrip } from './PlanRestartDisclosure';
 import { StudyCoverageNotice } from './SetupImpact';
 import { displayPlanSessions } from '../domain/planDisplay';
@@ -239,7 +239,7 @@ export function Calendar({
           )}
         <div className="actions mt-2.5">
           {s.kind === 'study' && s.date <= clockDate && (
-            <button className="primary small px-3 py-1.5 text-[12px]" onClick={() => onRecord(s)}>
+            <button className="small px-3 py-1.5 text-[12px]" onClick={() => onRecord(s)}>
               進捗を記録
             </button>
           )}
@@ -315,7 +315,7 @@ export function Calendar({
         <>
           <h4>この日の学習実績</h4>
           {dayRecords(selected)}
-          {!recordsOn(selected).length && <p className="hint">まだ報告はありません。</p>}
+          {!recordsOn(selected).length && <p className="hint">まだ記録はありません。</p>}
         </>
     </aside>
   );
@@ -342,6 +342,7 @@ export function Calendar({
               aria-expanded={settingsOpen} aria-controls={settingsId}
               onClick={() => {
                 setSyncOpen(false);
+                setShowDay(false);
                 setSettingsOpen(open => !open);
               }}
               onKeyDown={event => {
@@ -361,6 +362,7 @@ export function Calendar({
                 aria-expanded={syncOpen}
                 onClick={() => {
                   closeSettings();
+                  setShowDay(false);
                   setSyncOpen(true);
                 }}
               >

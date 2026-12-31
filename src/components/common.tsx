@@ -65,6 +65,11 @@ export function Empty({ children }: { children: ReactNode }) {
   );
 }
 
+/** Extract readable error message without raw "Error: " prefix. */
+export function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
 export function duration(n: number) {
   return n >= 60
     ? `${Math.floor(n / 60)}時間${Math.round((n % 60) * 10) / 10 ? ` ${Math.round((n % 60) * 10) / 10}分` : ''}`
@@ -150,7 +155,7 @@ export function ProgressValue({
 const switchOption = (active: boolean) =>
   `min-h-11 min-w-11 max-w-full rounded-pill border-0 px-4 py-2 text-[14px] font-medium whitespace-normal wrap-anywhere ${
     active
-      ? 'active bg-surface font-semibold text-ink [box-shadow:var(--shadow-card)] hover:enabled:bg-surface'
+      ? 'active bg-surface text-ink [box-shadow:var(--shadow-card)] hover:enabled:bg-surface'
       : 'bg-transparent text-muted hover:enabled:bg-surface/60 hover:enabled:text-ink'
   }`;
 
@@ -187,7 +192,7 @@ export function ScheduleViewSwitch({ calendar, onSwitch }: { calendar: boolean; 
   );
 }
 
-/** Notices already closed in this session, so revisiting a screen does not repeat them. */
+/** Notices explicitly dismissed in this session, so revisiting a screen does not repeat them. */
 const seenShortfallNotices = new Set<string>();
 
 /**
@@ -205,11 +210,15 @@ export function ShortfallToast({ state, onReview }: { state: AppState; onReview?
     seenShortfallNotices.add(signature);
     setClosed(true);
   }, [signature]);
+  const autoClose = useCallback(() => {
+    setClosed(true);
+  }, []);
   if (!shortfalls.length || closed) return null;
   return (
     <Toast
       tone="warning"
       onDismiss={dismiss}
+      onAutoClose={autoClose}
       action={
         onReview && (
           <button type="button" className="min-h-8 justify-self-start px-2.5 py-1 text-[12px]" onClick={onReview}>

@@ -16,6 +16,12 @@
 
 ## 各版の記録
 
+### v2.18.0（2027-01-01）
+
+- `deslop-ui` 基準の UI 点検（摺りガラス以外）と日本語・不足分（未配置）エラー全体の見直しを実施（`src/domain/planner/generate.ts`・`src/domain/progressAllocation.ts`・`src/domain/shortfallGuidance.ts`・`src/domain/setupIssues.ts`・`src/components/common.tsx`・`src/components/Toast.tsx`・`src/components/Replan.tsx`・`src/components/ProgressReceiptView.tsx`・`src/components/Calendar.tsx`・`src/components/CalendarDaySummary.tsx`・`src/components/GoogleCalendarSync.tsx`・`src/components/Backup.tsx`・`src/components/LanSharing.tsx`・`src/components/ResetSetup.tsx`・`src/components/Startup.tsx`・`src/components/SaveRecovery.tsx`・`src/components/GuidedRevision.tsx`・`src/components/setup/*`・`src/components/guided-setup/FinishSteps.tsx`・`src/fresh/*`・`src/app/App.tsx`・`src/app/navigation.ts`・`src/styles/base.css`）。
+- `pnpm verify` 成功（`eslint . --max-warnings 0`・`tsc --noEmit`・`vitest run` 43ファイル・501件・`vite build`）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui` 成功（106件、広幅・狭幅・WCAG 2.2 AA 検査含む）。
+- 未実施：Windows/Tauri ネイティブ WebView2 E2E（`pnpm test:ui`）、配布インストーラー（`StudyPlan-2.18.0-setup.exe`）の隔離アカウントでの起動・インストール試験、iPhone 実機の LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.17.0（2027-01-01）
 
 - Google カレンダー同期の固まりとレート制限対策を実装（`src-tauri/src/google_calendar.rs`・`src-tauri/src/lib.rs`・`src/desktopGoogleCalendar.ts`・`src/components/GoogleCalendarSync.tsx`・`src/hooks/useCloseAfterSave.ts`・`src/hooks/usePersistentAppState.ts`・`src/app/App.tsx`）。OAuth 待機中の共通ロック保持を廃止し、ローカル状態読書きロックと同期ロックの分離、`google_calendar_cancel_auth` / `google_calendar_cancel_sync` による即時キャンセル、書込み間隔 0.2 秒以上のペーシング、レート制限時の指数バックオフ再試行（1・2・4・8 秒、最大 5 回）とエラー文改善、書込み件数に応じたタイムアウト延長、終了時同期オーバーレイ・同期ダイアログ・再認証ダイアログからの中断／「同期せずに終了」操作を追加。

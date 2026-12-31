@@ -1,4 +1,5 @@
 import { startOfWeek } from '../calendar';
+import { materialUnit } from '../calendarQuantity';
 import {
   addDays,
   AppState,
@@ -1048,16 +1049,25 @@ export function generatePlan(
       conflicts.push(
         `${week.from}〜${week.to}の週の割当上限${week.limit}分を、固定・保持予定が${Math.ceil(week.used - week.limit)}分超えています。固定予定または週の学習可能枠・余裕率を見直してください。`,
       );
+  const formatShortfallDuration = (minutes: number) => {
+    const rounded = Math.max(0, Math.round(minutes));
+    if (rounded < 60) return `${rounded}分`;
+    const hours = Math.floor(rounded / 60);
+    const mins = rounded % 60;
+    return mins > 0 ? `${hours}時間${mins}分` : `${hours}時間`;
+  };
   const shortfallReason = (t: (typeof tasks)[number]) => {
     const due = deadline(t);
-    const need = t.left * t.minutes;
+    const unit = materialUnit(t.m.unit);
+    const need = Math.round(t.left * t.minutes);
+    const needText = formatShortfallDuration(need);
     const relevant = capacities.filter((cap) => eligible(t, cap.date));
     if (!relevant.length)
-      return `${due}までが学習期限ですが、再配分の対象日に学習できる日がありません。`;
+      return `${due}までが学習期限ですが、対象期間に学習できる日がありません。`;
     const raw = relevant.flatMap((cap) => cap.slots);
     if (!raw.length) return `${due}までの学習可能枠がありません。`;
     if (raw.every(([start, end]) => end - start + EPS < t.minutes))
-      return `1問に必要な${t.minutes}分の連続学習枠が${due}までにありません。`;
+      return `1${unit}に必要な${t.minutes}分の連続学習枠が${due}までにありません。`;
     const open = relevant.map((cap) => {
       const occupied: Interval[] = sessions
         .filter((session) => session.date === cap.date)
@@ -1067,12 +1077,13 @@ export function generatePlan(
     });
     const free = open.flatMap((day) => day.slots);
     const total = free.reduce((sum, [start, end]) => sum + end - start, 0);
+    const totalText = formatShortfallDuration(Math.floor(total));
     if (total + EPS >= t.minutes && relevant.every((cap) => weeklyRoom(cap.date) + EPS < t.minutes))
-      return `${due}までの週の割当上限に、1問分の${t.minutes}分を入れる空きがありません。`;
+      return `${due}までの週の割当上限に、1${unit}分の${t.minutes}分を入れる空きがありません。`;
     if (total + EPS < need)
-      return `${due}までの空き枠は${Math.floor(total)}分、未配置の必要時間は${need}分です。`;
+      return `${due}までの空き枠は${totalText}、未配置の必要時間は${needText}です。`;
     if (free.every(([start, end]) => end - start + EPS < t.minutes))
-      return `ほかの予定を除くと、1問に必要な${t.minutes}分の連続枠が${due}までに残っていません。`;
+      return `ほかの予定を除くと、1${unit}に必要な${t.minutes}分の連続枠が${due}までに残っていません。`;
     const predecessor = tasks.find(
       (before) =>
         precedes(before, t) &&
@@ -1080,7 +1091,9 @@ export function generatePlan(
           (retention?.unplaced?.[JSON.stringify([before.m.id, before.round])] ?? 0) > 0),
     );
     if (predecessor)
-      return `先行する「${predecessor.m.name}」${predecessor.round + 1}周目が未完了のため、${due}までに配分できません。`;
+      return predecessor.m.id === t.m.id
+        ? `前の周回（${predecessor.round + 1}周目）が未完了のため、${due}までに配分できません。`
+        : `先行する「${predecessor.m.name}」${predecessor.round + 1}周目が未完了のため、${due}までに配分できません。`;
     // Slots after a kept successor are free in time but cannot hold this work: it must precede it.
     const { last } = taskBounds.get(t)!;
     if (last.date < due || last.time < 1440) {
@@ -1092,10 +1105,10 @@ export function generatePlan(
           (x) => x.kind === 'study' && x.count > 0 && x.date === last.date && x.start === last.time,
         );
         const name = state.settings.materials.find((m) => m.id === successor?.materialId)?.name;
-        return `${due}までの空き枠はありますが、${name ? `後続の「${name}」${successor!.round + 1}周目の予定` : '後続の予定'}より前に置ける枠が足りず、${need}分が未配置です。`;
+        return `${due}までの空き枠はありますが、${name ? `後続の「${name}」${successor!.round + 1}周目の予定` : '後続の予定'}より前に置ける枠が足りず、${needText}が未配置です。`;
       }
     }
-    return `${due}までに${need}分が未配置です。残る空き枠は${Math.floor(total)}分、1問に${t.minutes}分必要です。`;
+    return `${due}までに${needText}が未配置です。残る空き枠は${totalText}、1${unit}に${t.minutes}分必要です。`;
   };
   const plan: Plan = {
     id: nextId(),

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { resetSetup, restoreReset } from '../domain/model';
-import { Props } from './common';
+import { Props, errorMessage } from './common';
 import { confirmCheck } from './ui';
 export function ResetSetup({ state, update }: Props) {
   const [mode, setMode] = useState<'questions' | 'all' | 'restore' | null>(null);
@@ -19,7 +19,7 @@ export function ResetSetup({ state, update }: Props) {
       await update((s) => (mode === 'restore' ? restoreReset(s) : resetSetup(s, mode === 'all')));
       choose(null);
     } catch (e) {
-      setError(String(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -30,7 +30,7 @@ export function ResetSetup({ state, update }: Props) {
       <p>やり直す範囲を選んでください。確認するまでは変更されません。</p>
       <div className="actions">
         <button onClick={() => choose('questions')}>質問の進行だけ最初に戻す</button>
-        <button className="text-danger" onClick={() => choose('all')}>
+        <button onClick={() => choose('all')}>
           設定・計画・記録を初期化する
         </button>
         {state.resetBackup && (
@@ -62,7 +62,11 @@ export function ResetSetup({ state, update }: Props) {
             変更される範囲を確認しました
           </label>
           <div className="actions">
-            <button disabled={!checked || busy} onClick={() => void apply()}>
+            <button
+              className={mode === 'all' ? 'text-danger' : undefined}
+              disabled={!checked || busy}
+              onClick={() => void apply()}
+            >
               {mode === 'restore' ? '復元を確定する' : '初期化を確定する'}
             </button>
             <button disabled={busy} onClick={() => choose(null)}>

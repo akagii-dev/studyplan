@@ -16,6 +16,14 @@
 
 ## 各版の記録
 
+### v2.17.0（2027-01-01）
+
+- Google カレンダー同期の固まりとレート制限対策を実装（`src-tauri/src/google_calendar.rs`・`src-tauri/src/lib.rs`・`src/desktopGoogleCalendar.ts`・`src/components/GoogleCalendarSync.tsx`・`src/hooks/useCloseAfterSave.ts`・`src/hooks/usePersistentAppState.ts`・`src/app/App.tsx`）。OAuth 待機中の共通ロック保持を廃止し、ローカル状態読書きロックと同期ロックの分離、`google_calendar_cancel_auth` / `google_calendar_cancel_sync` による即時キャンセル、書込み間隔 0.2 秒以上のペーシング、レート制限時の指数バックオフ再試行（1・2・4・8 秒、最大 5 回）とエラー文改善、書込み件数に応じたタイムアウト延長、終了時同期オーバーレイ・同期ダイアログ・再認証ダイアログからの中断／「同期せずに終了」操作を追加。
+- v2.16.1 以降の累積変更として、「今日」画面の通常行での予定超過同時相殺・記録済み追加分からの後付け相殺（`Plan.todayOffsetUsed`）、終了時同期の認証切れからの再認証、前面ダイアログ・通知の不透明化、カレンダー上部の試験凡例削除、設定の二重線解消、ローカルビルド自動版番号・`pnpm desktop:install`・`pnpm clean` を含む。
+- `pnpm lan:assets` 成功、`cargo test` 成功（59件）、`cargo clippy --all-targets -- -D warnings` 成功（0警告）、`pnpm verify` 成功（`eslint . --max-warnings 0`・`tsc --noEmit`・`vitest run` 43ファイル・500件・`vite build`）、`PLAYWRIGHT_CHANNEL=msedge pnpm verify:ui` 成功（106件、認証・同期キャンセル・終了時オーバーレイ中止／同期せず終了・Axe WCAG 2.2 AA 検査含む）、`pnpm demo:smoke` 成功。
+- `pnpm test:ui`（Windows/Tauri ネイティブ E2E）は 15 件中 13 件成功・2 件失敗。失敗 2 件はいずれも既存テストが最新 UI に追従していないもの（表示色 16 色期待と非表示の週間予定参照）で、今回の変更起因ではない。
+- 未実施：実 Google アカウントでの手動同期確認、配布インストーラー（`StudyPlan-2.17.0-setup.exe`）の隔離アカウントでの起動・インストール試験、iPhone 実機の LAN 接続、スクリーンリーダーでの読み上げ。
+
 ### v2.16.1（2026-12-16）
 
 - 「配分・組み替え」（`ScheduleOrganizer`）の HTML5 ネイティブ D&D をポインターイベント方式へ置き換え、`src-tauri/tauri.conf.json` へ `"dragDropEnabled": false` を追加して Windows デスクトップ版 WebView2 のドロップ干渉を解消。
